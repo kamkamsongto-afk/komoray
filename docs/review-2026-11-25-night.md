@@ -135,7 +135,7 @@ branch ที่ขึ้น staging: `claude/staging-25nov-night` · Modal stag
 - [ ] เปิด https://staging.komoray.com/share-v1.jpg ชอบรูปนี้ไหม (รูปที่จะขึ้นตอนแชร์ลิงก์ใน Facebook / LINE / X) เปลี่ยนรูปหรือข้อความได้
 - [ ] เปิด https://staging.komoray.com/abc ต้องเห็น **Page not found** มีปุ่ม **Go to the home page** และ **My projects** กดได้ทั้งสองปุ่ม
 - [ ] เปิด **Pricing**, **My projects**, **My files** ชื่อบนแท็บเบราว์เซอร์ต้องต่างกันตามหน้า (หน้า `/edit` ขึ้นว่า **AI studio · Komoray**)
-- [ ] ตัวอย่างการ์ดตอนแชร์จะลองได้จริงหลังขึ้นเว็บจริง (รูปชี้ที่อยู่ของเว็บนั้น ๆ)
+- [ ] วางลิงก์ `https://staging.komoray.com` ในแชต LINE (ส่งหาตัวเองก็ได้) ควรขึ้นการ์ดพร้อมรูปและชื่อ
 
 ตรวจแล้วบนเครื่อง: ชื่อ คำอธิบาย และข้อมูลแชร์ของ 15 หน้า · ไฟล์ `sitemap.xml`, `favicon.ico`, `apple-touch-icon.png`, `share-v1.jpg` เปิดได้ · หน้าไม่พบทั้งธีมสว่าง มืด และจอมือถือ · **ยังไม่ได้ลอง:** แชร์ลิงก์จริงใน Facebook / LINE, ไอคอนบนหน้าจอ iPhone
 ไม่แตะข้อความ Terms / Privacy / Refund จึงยังไม่มีคำอธิบายของสามหน้านั้นแยก · ไม่ต้อง deploy Modal และไม่เข้าเกณฑ์ต้องรีวิว
