@@ -191,11 +191,14 @@ export async function startListening(key: string, email?: string | null): Promis
 	if (!status.allowed || !email) return { error: NO_INVITE, status: 403 };
 
 	const [started, done, failed] = await Promise.all([
-		getJson<{ startedAt?: string }>(siblingKey(key, "analyze.json")),
+		getJson<{ startedAt?: string; audioFirst?: boolean }>(siblingKey(key, "analyze.json")),
 		exists(siblingKey(key, "edit.json")),
 		exists(siblingKey(key, "analyze-error.json")),
 	]);
-	const running = started?.startedAt && !done && !failed && Date.now() - new Date(started.startedAt).getTime() < JOB_TOO_OLD_MS;
+	// A big video (audioFirst) may run as long as settleDeadListen gives it: asked again after 30 minutes, speech-to-text
+	// was started, and paid for, a second time while the first was still at work.
+	const limit = started?.audioFirst ? BIG_JOB_TOO_OLD_MS : JOB_TOO_OLD_MS;
+	const running = started?.startedAt && !done && !failed && Date.now() - new Date(started.startedAt).getTime() < limit;
 	if (running) return { error: "This video is already being listened to. Please wait for it to finish.", status: 409 };
 	if (status.unlimited) return {};
 

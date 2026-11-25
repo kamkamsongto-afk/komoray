@@ -3159,10 +3159,12 @@ def audio(video_url: str, output_url: str, error_url: str | None = None) -> dict
             result = subprocess.run(audio_command(video_url, out), capture_output=True, text=True)
             if result.returncode != 0 or not audio_whole(video_url, out):
                 src = Path(tmp) / "source"
-                urllib.request.urlretrieve(video_url, src)
+                urllib.request.urlretrieve(video_url, src)  # raises if the file did not all arrive
                 result = subprocess.run(audio_command(str(src), out), capture_output=True, text=True)
-                if result.returncode != 0 or not audio_whole(str(src), out):
-                    raise RuntimeError(f"ffmpeg failed or the sound is shorter than the video: {result.stderr[-600:]}")
+                # Read from the whole file, a sound shorter than the picture is how the video is (it failed the job for good
+                # before), so it only has to be there.
+                if result.returncode != 0 or not out.exists() or out.stat().st_size == 0:
+                    raise RuntimeError(f"ffmpeg failed: {result.stderr[-600:]}")
             put(output_url, out.read_bytes(), "audio/flac")
             return {"ok": True, "bytes": out.stat().st_size}
     except Exception as err:
