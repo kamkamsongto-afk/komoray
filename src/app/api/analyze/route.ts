@@ -9,6 +9,7 @@ import { copyObject, deleteObject, exists, getJson, putObject, siblingKey, signe
 import { mergeThaiEdit } from "@/lib/thai-words";
 import { AUDIO_FILE, continueAudioFirst, needsAudioFirst, startAudio } from "@/lib/audio-first";
 import { startTranscription } from "@/lib/transcribe";
+import { noteFolder } from "@/lib/upload-ledger";
 import { readOptions } from "@/lib/upload-options";
 
 // Finding silences lives in the video's folder:
@@ -34,6 +35,8 @@ export async function POST(request: Request) {
 	const { user } = await currentUser();
 	const listen = await startListening(key, user?.email);
 	if ("error" in listen) return Response.json({ error: listen.error }, { status: listen.status });
+	// A video put to use counts as theirs, also one whose row never came through an upload here (lib/upload-ledger.ts).
+	if (user) await noteFolder(user.id, key.split("/")[1]).catch(() => {});
 
 	const env = getCloudflareContext().env as unknown as AnalyzeEnv;
 	try {

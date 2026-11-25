@@ -3,6 +3,7 @@ import { type AccessStatus, hashEmail } from "@/lib/access";
 import { planFor } from "@/lib/billing-store";
 import { myFilesBytes } from "@/lib/my-files-usage";
 import { getJson, listObjects, putObject } from "@/lib/r2";
+import { FOLDER_SETTLE_MS, forgetFolder, noteFolder, notedFolders } from "@/lib/upload-ledger";
 
 // Storage (coach 18 Nov; the Terms of Service, "Storage"):
 // - Everything in a person's projects counts: every file in uploads/<project id>/ (upload, preview copies, finished
@@ -42,12 +43,28 @@ export async function projectBytes(ids: string[]) {
 	return { used: Object.values(perProject).reduce((sum, bytes) => sum + bytes, 0), perProject, gone };
 }
 
-// The signed-in person's projects (the database only returns their own rows), and their My files (logos and fonts kept
-// once, lib/my-files.ts; coach 21 Nov: counted in the storage bar too). used: both together; files: My files alone.
+// The signed-in person's projects (the database only returns their own rows) together with the folders the server
+// noted as theirs (lib/upload-ledger.ts), so a row deleted straight in the database doesn't hide its files; and their
+// My files (logos and fonts kept once, lib/my-files.ts; coach 21 Nov: counted in the storage bar too).
+// used: both together; files: My files alone.
 export async function storageOf(supabase: SupabaseClient) {
 	const [{ data }, { data: who }] = await Promise.all([supabase.from("projects").select("id"), supabase.auth.getUser()]);
-	const [projects, files] = await Promise.all([projectBytes((data ?? []).map((row: { id: string }) => row.id)), who.user ? myFilesBytes(who.user.id) : Promise.resolve(0)]);
+	const rows = (data ?? []).map((row: { id: string }) => row.id);
+	const noted = who.user ? await notedFolders(who.user.id) : [];
+	const [projects, files] = await Promise.all([projectBytes([...new Set([...rows, ...noted.map((f) => f.id)])]), who.user ? myFilesBytes(who.user.id) : Promise.resolve(0)]);
+	if (who.user) await tidyFolders(who.user.id, new Set(rows), noted, projects.perProject);
 	return { ...projects, used: projects.used + files, files };
+}
+
+const NOTES_PER_ASK = 50; // one request may only make so many R2 calls: older projects are noted over a few asks
+
+// Notes the projects from before the notes were kept, and drops the note of a folder that has no row and has stayed
+// empty (a deleted project, an upload that never arrived). A note that couldn't be written is tried at the next ask.
+async function tidyFolders(userId: string, rows: Set<string>, noted: { id: string; at: number }[], bytes: Record<string, number>) {
+	const known = new Set(noted.map((f) => f.id));
+	const missing = [...rows].filter((id) => !known.has(id)).slice(0, NOTES_PER_ASK);
+	const empty = noted.filter((f) => !rows.has(f.id) && !bytes[f.id] && Date.now() - f.at > FOLDER_SETTLE_MS).slice(0, NOTES_PER_ASK);
+	await Promise.all([...missing.map((id) => noteFolder(userId, id)), ...empty.map((f) => forgetFolder(userId, f.id))]).catch(() => {});
 }
 
 // What to say when adding `adding` bytes would go over their storage, else null. No cap: never.

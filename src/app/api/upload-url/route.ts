@@ -3,8 +3,9 @@ import { OWNER_FILE } from "@/lib/admin-activity";
 import { bytesOfGb, fileTooBig } from "@/lib/limits";
 import { putObject, signedUrl } from "@/lib/r2";
 import { uploadBlocked } from "@/lib/storage";
-import { currentUser } from "@/lib/supabase/server";
-import { uploadLimitReached } from "@/lib/upload-limit";
+import { currentUser, isAdmin } from "@/lib/supabase/server";
+import { noteFolder } from "@/lib/upload-ledger";
+import { countUpload, uploadLimitReached } from "@/lib/upload-limit";
 import { uploadName } from "@/lib/upload-name";
 
 // Only videos, and not too big, so strangers can't fill the bucket with junk.
@@ -40,6 +41,11 @@ export async function POST(request: Request) {
 	const safeName = uploadName(filename ?? "video", contentType);
 	const id = crypto.randomUUID();
 	const key = `uploads/${id}/${safeName}`;
+
+	// Written down on our side before the row (lib/upload-ledger.ts): its owner can delete the row.
+	const over = await countUpload(user.id, id, isAdmin(user.email));
+	if (over) return Response.json({ error: over }, { status: 429 });
+	if (!(await noteFolder(user.id, id).then(() => true, () => false))) return Response.json({ error: "Could not save your project" }, { status: 500 });
 
 	// Remember whose video this is, so only they can see it and work on it.
 	const { error } = await supabase.from("projects").insert({ id, video_key: key, filename: filename ?? "video", size });

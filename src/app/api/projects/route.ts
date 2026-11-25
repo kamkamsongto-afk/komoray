@@ -3,6 +3,7 @@ import { OWNER_FILE } from "@/lib/admin-activity";
 import { copyObject, deleteObject, exists, getJson, listObjects, putObject, siblingKey, VIDEO_KEY } from "@/lib/r2";
 import { currentUser, ownsVideo } from "@/lib/supabase/server";
 import { uploadBlocked } from "@/lib/storage";
+import { noteFolder } from "@/lib/upload-ledger";
 import { uploadLimitReached } from "@/lib/upload-limit";
 
 // Files a copy leaves behind: the finished video and a part of it (Make video makes them again), jobs, locks, progress
@@ -59,6 +60,8 @@ export async function POST(request: Request) {
 	// A copy takes as much storage as what it copies (lib/storage.ts): not over the plan's storage either.
 	const full = await uploadBlocked(supabase, access, files.reduce((sum, f) => sum + f.size, 0));
 	if (full) return Response.json({ error: full, storageFull: true }, { status: 413 });
+	// Noted as theirs before anything is copied into it (lib/upload-ledger.ts).
+	if (!(await noteFolder(user.id, id).then(() => true, () => false))) return Response.json({ error: "Could not duplicate this video. Please try again." }, { status: 500 });
 	const copied: string[] = [];
 	// allSettled: every copy has finished (or failed) before any clean-up, so none lands after it.
 	const results = await Promise.allSettled(

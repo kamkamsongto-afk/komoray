@@ -5,8 +5,9 @@ import { hmac, verifyCallback } from "@/lib/callback";
 import { bytesOfGb, fileTooBig, MAX_FILE_GB } from "@/lib/limits";
 import { exists, getJson, putObject, signedUrl } from "@/lib/r2";
 import { GB, roomLeft, storageFull } from "@/lib/storage";
-import { currentUser } from "@/lib/supabase/server";
-import { uploadLimitReached } from "@/lib/upload-limit";
+import { currentUser, isAdmin } from "@/lib/supabase/server";
+import { noteFolder } from "@/lib/upload-ledger";
+import { countUpload, uploadLimitReached } from "@/lib/upload-limit";
 import { uploadName } from "@/lib/upload-name";
 
 // Upload from a phone without signing in there. The computer (signed in) makes a link with a
@@ -31,6 +32,7 @@ type Handoff = {
 	size?: number;
 	maxGb?: number; // the plan's biggest file, from when the QR was made (the phone isn't signed in)
 	room?: number | null; // bytes left in their storage then (lib/storage.ts); null or missing: no cap
+	unlimited?: boolean; // no daily upload limit (the admin), from when the QR was made
 };
 
 const handoffKey = (id: string) => `uploads/${id}/phone.json`;
@@ -60,7 +62,7 @@ export async function POST(request: Request) {
 		if (room === 0) return Response.json({ error: storageFull(access, (access.storageGb ?? 0) * GB, 1) }, { status: 413 });
 		const id = crypto.randomUUID();
 		const expires = Date.now() + LINK_MINUTES * 60 * 1000;
-		const handoff: Handoff = { userId: user.id, expires, status: "waiting", maxGb: access.maxGb, room };
+		const handoff: Handoff = { userId: user.id, expires, status: "waiting", maxGb: access.maxGb, room, unlimited: isAdmin(user.email) };
 		await putObject(handoffKey(id), JSON.stringify(handoff), "application/json");
 		const t = `${id}.${expires}.${await hmac(secret(), `phone:${id}.${expires}`)}`;
 		return Response.json({ id, link: new URL(`/phone?t=${t}`, request.url).toString(), expires });
@@ -86,6 +88,12 @@ export async function POST(request: Request) {
 			}
 			const filename = String(body.filename ?? "video");
 			const key = `uploads/${id}/${uploadName(filename, contentType)}`;
+			// Counted when the code is first used (another try with the same code is the same upload). Not left to the claim:
+			// the computer may never claim it, and many codes can be made before any is used.
+			if (!handoff.key) {
+				const over = await countUpload(handoff.userId, id, handoff.unlimited === true);
+				if (over) return Response.json({ error: over }, { status: 429 });
+			}
 			await putObject(handoffKey(id), JSON.stringify({ ...handoff, status: "uploading", key, filename, size }), "application/json");
 			return Response.json({ uploadUrl: await signedUrl(key, "PUT", UPLOAD_LINK_SECONDS, contentType, undefined, size) });
 		}
@@ -111,6 +119,9 @@ export async function POST(request: Request) {
 		// The video becomes the computer user's project, like an upload made on the computer.
 		const { error } = await supabase.from("projects").insert({ id, video_key: handoff.key, filename: handoff.filename, size: handoff.size });
 		if (error) return Response.json({ error: "Could not save your project" }, { status: 500 });
+		// Its folder is noted now, not when the phone sent it: a video never claimed isn't shown anywhere, so it mustn't fill
+		// their storage. A note that fails here is written at the next storage count or listen (the row is there).
+		await noteFolder(user.id, id).catch(() => {});
 		await putObject(`uploads/${id}/${OWNER_FILE}`, JSON.stringify({ email: user.email?.toLowerCase() }), "application/json").catch(() => {}); // for the Activity tab, never worth failing an upload
 		await putObject(handoffKey(id), JSON.stringify({ ...handoff, status: "claimed" }), "application/json");
 		return Response.json({ status: "claimed", key: handoff.key, filename: handoff.filename });
