@@ -131,6 +131,15 @@ branch ที่ขึ้น staging: `claude/staging-25nov-night` · Modal stag
 ตรวจแล้ว: รายการฟอนต์ลองในเบราว์เซอร์ทดสอบด้วยฟอนต์จำลอง (ชื่อยาวเลื่อน ถังขยะไม่ถูกบัง) · ฝั่งคลิปจริงเลือกฟอนต์ถูกทั้งกรณีมีไฟล์และไฟล์หาย · ค่าฟอนต์บันทึกแล้วอ่านกลับได้และนับว่าใช้อยู่ · **ยังไม่ได้ลอง:** อัปฟอนต์จริง, ตัวอักษรในตัวอย่างเทียบคลิปจริง, หน้าจอกล่อง Cutout
 ต้อง deploy Modal และรีวิวก่อนรวม (โค้ดคู่) · ฟอนต์ของตัวเองใช้ได้ตามแพ็กเหมือน Banner
 
+## 14. หน้าตาตอนแชร์ลิงก์ ชื่อหน้า ไอคอน และหน้าไม่พบ (`claude/share-preview`)
+- [ ] เปิด https://staging.komoray.com/share-v1.jpg ชอบรูปนี้ไหม (รูปที่จะขึ้นตอนแชร์ลิงก์ใน Facebook / LINE / X) เปลี่ยนรูปหรือข้อความได้
+- [ ] เปิด https://staging.komoray.com/abc ต้องเห็น **Page not found** มีปุ่ม **Go to the home page** และ **My projects** กดได้ทั้งสองปุ่ม
+- [ ] เปิด **Pricing**, **My projects**, **My files** ชื่อบนแท็บเบราว์เซอร์ต้องต่างกันตามหน้า (หน้า `/edit` ขึ้นว่า **AI studio · Komoray**)
+- [ ] ตัวอย่างการ์ดตอนแชร์จะลองได้จริงหลังขึ้นเว็บจริง (รูปชี้ที่อยู่ของเว็บนั้น ๆ)
+
+ตรวจแล้วบนเครื่อง: ชื่อ คำอธิบาย และข้อมูลแชร์ของ 15 หน้า · ไฟล์ `sitemap.xml`, `favicon.ico`, `apple-touch-icon.png`, `share-v1.jpg` เปิดได้ · หน้าไม่พบทั้งธีมสว่าง มืด และจอมือถือ · **ยังไม่ได้ลอง:** แชร์ลิงก์จริงใน Facebook / LINE, ไอคอนบนหน้าจอ iPhone
+ไม่แตะข้อความ Terms / Privacy / Refund จึงยังไม่มีคำอธิบายของสามหน้านั้นแยก · ไม่ต้อง deploy Modal และไม่เข้าเกณฑ์ต้องรีวิว
+
 ## ผมตรวจอะไรแล้ว
 
 - ทุก branch และ branch รวม: `tsc` ผ่าน, `py_compile` ผ่าน
@@ -165,6 +174,7 @@ branch ที่ขึ้น staging: `claude/staging-25nov-night` · Modal stag
 | `claude/subtitle-overlap` (รวม `checks` ไว้ด้วย) | ใช่ | ใช่ (โค้ดคู่) |
 | `claude/relisten-backup` | ไม่ | ใช่ (อัปโหลดและค่าใช้จ่าย) |
 | `claude/cutout-fonts` | ใช่ | ใช่ (โค้ดคู่) |
+| `claude/share-preview` | ไม่ | ไม่ |
 
 รวมทีละ branch ได้ ข้อที่แก้ `render.py` ต้อง deploy Modal ตัวจริงก่อน push · `bg-rotate` กับ `zoom-out-edges` แก้จุดเดียวกันใน `render.py` ผมรวมไว้ถูกต้องแล้วใน branch staging ถ้าผ่านทุกข้อ รวม `claude/staging-25nov-night` ทีเดียวได้เลย
 
