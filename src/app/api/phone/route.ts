@@ -77,7 +77,8 @@ export async function POST(request: Request) {
 			const contentType = String(body.contentType ?? "");
 			const size = Number(body.size);
 			if (!ALLOWED_TYPES.includes(contentType)) return Response.json({ error: "Only .mp4 and .mov videos are allowed" }, { status: 400 });
-			const maxGb = Math.min(handoff.maxGb ?? MAX_FILE_GB, MAX_FILE_GB);
+			// The plan's biggest file as the computer's sign-in had it (the admin's is bigger than MAX_FILE_GB: it was cut to it).
+			const maxGb = handoff.maxGb ?? MAX_FILE_GB;
 			if (!Number.isInteger(size) || size <= 0 || size > bytesOfGb(maxGb)) return Response.json({ error: fileTooBig(maxGb) }, { status: 400 });
 			if (typeof handoff.room === "number" && size > handoff.room) {
 				return Response.json({ error: "This video doesn't fit in your storage. Delete videos on My projects on your computer, then make a new QR code." }, { status: 413 });
