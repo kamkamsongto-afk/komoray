@@ -1,5 +1,5 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { deleteObject, exists, getJson, listObjects, putIfAbsent, putObject, siblingKey } from "@/lib/r2";
+import { deleteObject, exists, getJson, listObjects, objectMark, putIfAbsent, putObject, siblingKey } from "@/lib/r2";
 import { justClaimed } from "@/lib/listen-state";
 import { isAdmin } from "@/lib/supabase/server";
 import { ALL_FEATURES, type Features, NO_FEATURES, readFeatures } from "@/lib/features";
@@ -185,7 +185,14 @@ export async function removePerson(email: string) {
 	await deleteObject(await personKey(email));
 }
 
-// May this video be listened to now? Takes the minutes the first time. On success, usageKey says what a failed job gives back.
+// A charge for listening gets a record of its own: one written over an earlier one would hand that one's minutes back
+// (a project deleted and made again under the same id, or a file swapped after it was paid for).
+async function chargeListen(email: string, id: string, minutes: number, status: AccessStatus) {
+	return (await takeMinutes(email, id, minutes, status, true)) ?? (await takeMinutes(email, `${id}-again-${crypto.randomUUID()}`, minutes, status, true));
+}
+
+// May this video be listened to now? Takes the minutes the first time, and again if another file has taken its place.
+// On success, usageKey says what a failed job gives back.
 export async function startListening(key: string, email?: string | null): Promise<{ error: string; status: number } | { usageKey?: string }> {
 	const status = await accessFor(email);
 	if (!status.allowed || !email) return { error: NO_INVITE, status: 403 };
@@ -200,11 +207,22 @@ export async function startListening(key: string, email?: string | null): Promis
 	if (status.unlimited) return {};
 
 	const recordKey = siblingKey(key, "access.json");
-	const record = await getJson<{ listens: number; at?: string }>(recordKey);
+	const record = await getJson<{ listens: number; at?: string; file?: string }>(recordKey);
 	if (record) {
 		if (justClaimed(record.at, Boolean(started?.startedAt), done || failed, Date.now())) return { error: "This video is already being listened to. Please wait for it to finish.", status: 409 };
 		if (record.listens >= LISTENS_PER_VIDEO) return { error: `This video has been listened to ${LISTENS_PER_VIDEO} times. Please email hello@komoray.com for more.`, status: 429 };
-		await putObject(recordKey, JSON.stringify({ listens: record.listens + 1, at: new Date().toISOString() }), "application/json");
+	}
+	// Which file this is: its name and R2's fingerprint of its bytes. Read before its length, so a file swapped in between
+	// is seen as another one next time.
+	const mark = await objectMark(key);
+	if (!mark) return { error: "We could not read this video. Please try again.", status: 400 };
+	const file = `${key}:${mark}`;
+	const noted = (listens: number) => JSON.stringify({ listens, at: new Date().toISOString(), file });
+	// Listening again is free for the file that was paid for, and only that one: the owner can put another in its place
+	// (an upload link still open, or their own row pointed elsewhere). A record from before 25 Nov names no file and is
+	// taken at its word.
+	if (record && (!record.file || record.file === file)) {
+		await putObject(recordKey, noted(record.listens + 1), "application/json");
 		return {};
 	}
 
@@ -218,10 +236,12 @@ export async function startListening(key: string, email?: string | null): Promis
 	if (minutes > status.left) return { error: outOfMinutes(status, minutes), status: 429 };
 
 	// The same video sent twice at once: only one request gets past here, so speech-to-text is paid for once.
-	if (!(await putIfAbsent(recordKey, JSON.stringify({ listens: 1, at: new Date().toISOString() }), "application/json"))) {
+	if (!record && !(await putIfAbsent(recordKey, noted(1), "application/json"))) {
 		return { error: "This video is already being listened to. Please wait for it to finish.", status: 409 };
 	}
-	const taken = await takeMinutes(email, key.split("/")[1], minutes, status);
+	const taken = await chargeListen(email, key.split("/")[1], minutes, status);
+	// Another file in a listened-to folder: noted only once it is paid for.
+	if (record) await putObject(recordKey, noted(record.listens + 1), "application/json");
 	return { usageKey: taken?.usageKey };
 }
 

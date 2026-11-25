@@ -98,6 +98,14 @@ export async function objectSize(key: string) {
 	return res.ok ? Number(res.headers.get("content-length")) || 0 : 0;
 }
 
+// R2's fingerprint of a file's bytes (its ETag; a HEAD): changes when another file is put in its place. null: not there,
+// or it can't be told.
+export async function objectMark(key: string) {
+	const { client, objectUrl } = r2();
+	const res = await client.fetch(objectUrl(key), { method: "HEAD" });
+	return (res.ok && res.headers.get("etag")?.replace(/^W\/|"/g, "")) || null;
+}
+
 export async function exists(key: string) {
 	const { client, objectUrl } = r2();
 	const res = await client.fetch(objectUrl(key), { method: "HEAD" });
