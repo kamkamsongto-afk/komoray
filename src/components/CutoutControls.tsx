@@ -125,8 +125,9 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 	const updateInsert = (id: string, patch: Partial<Insert>) => setInserts(layers.inserts.map((i) => (i.id === id ? { ...i, ...patch } : i)));
 	// The first time you are made smaller over the video itself, it is blurred and darkened for you: at full strength you
 	// would be seen twice. The sliders beside it change that.
+	const SHRUNK_DIM = 0.35; // darker than Blur background's own: the full-size you behind has to step back
 	const softened = (layer: { dim?: number; blur?: number; speakerScale?: number }, scale: number) =>
-		scale !== 1 && (layer.speakerScale ?? 1) === 1 && layer.dim === undefined && layer.blur === undefined ? { blur: BACKDROP.blurry.blur, dim: BACKDROP.blurry.dim } : {};
+		scale !== 1 && (layer.speakerScale ?? 1) === 1 && layer.dim === undefined && layer.blur === undefined ? { blur: BACKDROP.blurry.blur, dim: SHRUNK_DIM } : {};
 	const startAt = () => round(Math.min(now(), Math.max(0, total - 1)));
 
 	// look: a template, Darken background or Blur background (coach, 12 Nov). It is a text like any other, with its backdrop set.
