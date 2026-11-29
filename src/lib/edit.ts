@@ -1,3 +1,4 @@
+import { addedSound, type AddedWords, carryAdds, MAX_ADDS, readAdds, shownWords, squash } from "./added-words";
 import { mendBackwardWords, PACES, PADDING } from "./silences";
 
 type Span = { start: number; end: number };
@@ -33,12 +34,13 @@ export type HandEdits = { manual?: Span[]; keep?: Span[] };
 
 // Every cut for the final video: the silences and the deleted words (minus what was kept by hand),
 // plus the hand cuts.
-export function allCuts(edit: { duration: number; cuts: Span[]; words: Span[]; deleted?: number[] } & HandEdits): EditCut[] {
+export function allCuts(edit: { duration: number; cuts: Span[]; words: Span[]; deleted?: number[]; fixes?: Fix[] } & HandEdits): EditCut[] {
 	// The hand cuts as they are saved (to the millisecond, joined). The browser held a drag's raw seconds while the
 	// video got the saved ones: a cut edge near half a frame moved a word across it, the preview's subtitle lines no
 	// longer matched the video's words, and Make video stopped (review, 29 Nov).
 	const manualCuts = asSaved(edit.manual ?? [], edit.duration);
-	const kept = asSaved(edit.keep ?? [], edit.duration);
+	// And the sound of words typed in where speech-to-text wrote none (lib/added-words.ts).
+	const kept = asSaved([...(edit.keep ?? []), ...addedSound(edit.fixes, edit.deleted, edit.words)], edit.duration);
 	const auto = [
 		...edit.cuts.map((c) => ({ start: c.start, end: c.end, reason: "silence" as const })),
 		...wordCuts(edit.words, edit.deleted ?? [], edit.duration),
@@ -96,7 +98,8 @@ export function readSpans(value: unknown, duration: number): Span[] | null {
 
 // Words the user retyped in the script: words from..to (positions in the transcript) read as `text`.
 // Deepgram's own words stay untouched, so cuts and deleted words keep working on the same positions.
-export type Fix = { from: number; to: number; text: string };
+// adds: words of the text that are said beside those words, not in them (lib/added-words.ts).
+export type Fix = { from: number; to: number; text: string; adds?: AddedWords[] };
 
 export const MAX_FIX_LENGTH = 2000;
 
@@ -138,21 +141,50 @@ export const LEAD_BREAK = /^(?:\s{2,}|\s*\n)/;
 export const TRAIL_BREAK = /\S(?:\s{2,}|\s*\n\s*)$/;
 // A fix's text as kept: trimmed, but a leading or a trailing break stays (as two spaces).
 export const fixText = (text: string) => (LEAD_BREAK.test(text) && text.trim() ? "  " : "") + text.trim() + (TRAIL_BREAK.test(text) ? "  " : "");
-function splitFix<W extends Span & { text: string }>(run: W[], text: string, cut?: ThaiCut): W[] {
+// Where each of a fix's typed-in words sits in its text, counted in letters with the spaces aside (AddedWords.at). One
+// whose letters aren't there, or that would share letters with the one before it, is left out.
+function addedRanges(text: string, adds: AddedWords[]) {
+	const all = squash(text);
+	let reach = 0;
+	return [...adds]
+		.sort((a, b) => a.at - b.at)
+		.flatMap((add) => {
+			if (add.at < reach || all.slice(add.at, add.at + add.text.length) !== add.text) return [];
+			reach = add.at + add.text.length;
+			return [{ from: add.at, to: reach, add }];
+		});
+}
+
+function splitFix<W extends Span & { text: string }>(run: W[], text: string, cut?: ThaiCut, adds: AddedWords[] = []): W[] {
 	const pieces: string[] = [];
 	const spaced: boolean[] = [];
 	const broken: boolean[] = [];
+	const addedAs: (AddedWords | undefined)[] = [];
 	const gaps = text.trim().match(/\s+/g) ?? [];
 	const lead = LEAD_BREAK.test(text);
-	for (const [n, chunk] of text.trim().split(/\s+/).entries()) {
-		const words = cut && THAI_LETTER.test(chunk) ? cut(chunk).filter((w) => w.trim()) : [chunk];
-		for (const [k, word] of (words.length ? words : [chunk]).entries()) {
-			pieces.push(word);
-			spaced.push(n > 0 && k === 0);
-			broken.push(k === 0 && (n > 0 ? LINE_BREAK.test(gaps[n - 1]) : lead));
+	const ranges = addedRanges(text, adds);
+	let letter = 0; // how many letters, spaces aside, came before
+	for (const [n, whole] of text.trim().split(/\s+/).entries()) {
+		// Cut where typed-in words begin and end, so a word is wholly one or the other.
+		const typed = ranges.length ? squash(whole) : whole;
+		const edges = ranges.flatMap((r) => [r.from - letter, r.to - letter]).filter((e) => e > 0 && e < typed.length);
+		const marks = [0, ...[...new Set(edges)].sort((a, b) => a - b), typed.length];
+		let first = true;
+		for (let m = 0; m + 1 < marks.length; m++) {
+			const chunk = typed.slice(marks[m], marks[m + 1]);
+			const added = ranges.find((r) => letter + marks[m] >= r.from && letter + marks[m] < r.to)?.add;
+			const words = cut && THAI_LETTER.test(chunk) ? cut(chunk).filter((w) => w.trim()) : [chunk];
+			for (const word of words.length ? words : [chunk]) {
+				pieces.push(word);
+				spaced.push(n > 0 && first);
+				broken.push(first && (n > 0 ? LINE_BREAK.test(gaps[n - 1]) : lead));
+				addedAs.push(added);
+				first = false;
+			}
 		}
+		letter += typed.length;
 	}
-	if (pieces.length === 1) {
+	if (pieces.length === 1 && !ranges.length) {
 		// One word over a pause: timed on its longest stretch of speech, not across the pause. Subtitles place a word
 		// at its middle, and the middle of "ส|่วน|ใหญ่" (263.00-264.04 s) fell in the 263.35-263.62 s silence that was cut,
 		// so the fixed word vanished from the subtitles (VID20261112093656, 13 Nov).
@@ -193,8 +225,22 @@ function splitFix<W extends Span & { text: string }>(run: W[], text: string, cut
 	};
 	// As many words as were said, none Thai (spelling fixed, or only two spaces typed for a new line): each keeps the time
 	// it was said, so the Highlight look doesn't drift from the voice.
-	const same = pieces.length === run.length && !THAI_LETTER.test(text);
-	const times = same ? run.map((w) => ({ start: w.start, end: w.end })) : alignedTimes(run, pieces, share);
+	// The words said in these words' own time: all of them, unless some were typed in beside them.
+	const said = pieces.filter((_, k) => !addedAs[k]);
+	const same = said.length === run.length && !THAI_LETTER.test(text);
+	const timed = same ? run.map((w) => ({ start: w.start, end: w.end })) : said.length ? alignedTimes(run, said, share) : [];
+	let next = 0;
+	const times: Span[] = pieces.map((_, k) => (addedAs[k] ? { start: 0, end: 0 } : timed[next++]));
+	// Typed-in words share the sound found for them (a stand-in word as long as that sound).
+	for (const { add } of ranges) {
+		const its = pieces.flatMap((_, k) => (addedAs[k] === add ? [k] : []));
+		if (!its.length) continue;
+		const found = share([{ ...run[0], start: add.start, end: add.end }], its.map((k) => pieces[k]));
+		its.forEach((k, n) => (times[k] = found[n]));
+	}
+	// Never out of order: should typed-in words and the words around them disagree about time, the fix is timed as if
+	// none had been typed in (a line that ends before it starts is worse than a word a little early).
+	if (ranges.length && times.some((t, k) => k > 0 && t.start < times[k - 1].start - 0.001)) return splitFix(run, text, cut);
 	return pieces.map((piece, k) => {
 		// glue: cut out of words typed together ("ของโค้ช"), so a subtitle line never breaks before it (coach 16 Nov).
 		const glue = k > 0 && !spaced[k];
@@ -265,7 +311,7 @@ export function fixedWords<W extends Span & { text: string }>(saved: W[], fixes:
 		}
 		// A fix is gone only when every word under it is.
 		const allGone = Array.from({ length: fix.to - fix.from + 1 }, (_, k) => fix.from + k).every((k) => gone.has(k));
-		for (const w of splitFix(words.slice(fix.from, fix.to + 1), fix.text, cut)) push(allGone ? { ...w, gone: true as const } : w);
+		for (const w of splitFix(words.slice(fix.from, fix.to + 1), fix.text, cut, fix.adds)) push(allGone ? { ...w, gone: true as const } : w);
 		if (TRAIL_BREAK.test(fix.text)) breakNext = true;
 		i = fix.to;
 	}
@@ -343,12 +389,16 @@ export function withNeighbours(words: { index: number; last: number; text: strin
 }
 
 // Put a fix on words from..to, replacing any fix it overlaps. The original text (or nothing) removes it.
-export function setFix(fixes: Fix[], from: number, to: number, text: string, original: string): Fix[] {
+// words: the clip's, and cut: the Thai dictionary, so words typed in earlier keep their sound (carryAdds).
+export function setFix(fixes: Fix[], from: number, to: number, text: string, original: string, added: AddedWords[] = [], words: { text: string }[] = [], cut?: ThaiCut): Fix[] {
 	const kept = fixes.filter((f) => f.to < from || f.from > to);
 	const clean = fixText(text);
 	// Too long: nothing changes, and the box says so. Cutting it here made the end of the text vanish from the script and the subtitles.
 	if (clean.length > MAX_FIX_LENGTH) return fixes;
-	if (clean.trim() && clean !== original) kept.push({ from, to, text: clean });
+	// Words typed in before keep the place found for them (carryAdds); added: the ones just typed.
+	const carried = carryAdds(shownWords(fixes, words, from, to, cut), clean, added, cut);
+	const adds = [...carried, ...added].sort((a, b) => a.at - b.at).slice(0, MAX_ADDS);
+	if (clean.trim() && clean !== original) kept.push({ from, to, text: clean, ...(adds.length ? { adds } : {}) });
 	return kept.sort((a, b) => a.from - b.from);
 }
 
@@ -358,9 +408,10 @@ export function readFixes(value: unknown, count: number): Fix[] | null {
 	const fixes: Fix[] = [];
 	for (const f of value as Partial<Fix>[]) {
 		const { from, to, text } = f ?? {};
+		const adds = readAdds(f?.adds);
 		if (!Number.isInteger(from) || !Number.isInteger(to) || typeof text !== "string") return null;
 		if (from! < 0 || to! < from! || to! >= count || !text.trim() || text.length > MAX_FIX_LENGTH) return null;
-		fixes.push({ from: from!, to: to!, text: fixText(text) });
+		fixes.push({ from: from!, to: to!, text: fixText(text), ...(adds.length ? { adds } : {}) });
 	}
 	fixes.sort((a, b) => a.from - b.from);
 	return fixes.every((f, i) => i === 0 || f.from > fixes[i - 1].to) ? fixes : null;

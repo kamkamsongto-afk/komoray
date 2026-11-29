@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, Columns2, Crop, Film, FolderInput, GripHorizont
 import { type CSSProperties, Fragment, memo, type PointerEvent as ReactPointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { KIND_NOTE, learnFromFix } from "@/lib/word-rules";
 import { fixesNeedThaiCut, loadThaiCut, useThaiCut } from "@/lib/thai-cut";
+import { addedSound, findAddedWords, wordsOf } from "@/lib/added-words";
 import { allCuts, findInside, type Fix, fixedWords, LEAD_BREAK, LINE_BREAK, MAX_FIX_LENGTH, mergeSpans, normText, setFix, subtractSpans, TRAIL, TRAIL_BREAK, withNeighbours, type WordFix } from "@/lib/edit";
 import { BANNER, BANNER_FILE, type Banner } from "@/lib/banners";
 import { cleanInsertName, type CutoutLayers, INSERT, type Insert } from "@/lib/behind";
@@ -324,7 +325,7 @@ export function ScriptView({
 		};
 	}, [playing]);
 	// What the script marks with ✂️: the silences still cut, and the parts cut by hand.
-	const shownCuts = useMemo(() => mergeSpans([...subtractSpans(cuts, keep), ...manual]), [cuts, keep, manual]);
+	const shownCuts = useMemo(() => mergeSpans([...subtractSpans(cuts, [...keep, ...addedSound(fixes, deleted, words)]), ...manual]), [cuts, keep, manual, fixes, deleted, words]);
 	const items = useMemo(() => layout(words, shownCuts, fixes), [words, shownCuts, fixes]);
 	// Retyping words: the transcript positions being fixed, what showed before and what is in the box now.
 	const [editing, setEditing] = useState<{ from: number; to: number; text: string; before: string; original: string } | null>(null);
@@ -427,8 +428,8 @@ export function ScriptView({
 	// Don't start the <video> player for a moment only to swap it for ours.
 	const deciding = Boolean(studio) && canStudio === null;
 	const segments = useMemo(
-		() => keepSegments(duration, allCuts({ duration, words, cuts, deleted, manual, keep })),
-		[duration, words, cuts, deleted, manual, keep],
+		() => keepSegments(duration, allCuts({ duration, words, cuts, deleted, manual, keep, fixes })),
+		[duration, words, cuts, deleted, manual, keep, fixes],
 	);
 	// Thai typed in becomes its words once newmm is here (loaded only for a video with Thai fixes, or Thai in the edit
 	// box: what a fix teaches needs it too, lib/thai-cut.ts).
@@ -627,13 +628,39 @@ export function ScriptView({
 			.map((w, k) => (k && w.space ? " " : "") + w.text)
 			.join("");
 
+	// The waveform (the timeline loads it): where typed-in words are said (lib/added-words.ts).
+	const peaksRef = useRef<{ peaks: Float32Array; seconds: number } | null>(null);
+	const takePeaks = useCallback((peaks: Float32Array, seconds: number) => {
+		peaksRef.current = { peaks, seconds };
+	}, []);
+
 	// remember: also into My words (the box's "Save + My words"); "Save (this video only)" leaves it out.
 	function saveEdit(text: string, remember = true) {
 		if (!editing || text.trim().length > MAX_FIX_LENGTH) return;
 		// Typed in the word next to it too ("ใช่" → "ไม่ใช่" right after "ไม่"): the fix covers that word, never repeats it.
 		const { from, to } = withNeighbours(wordItems, editing.from, editing.to, text, editing.before, isGone);
 		const original = from === editing.from && to === editing.to ? editing.original : originalText(from, to);
-		onFixesChange(setFix(fixes, from, to, text, original));
+		// Words typed in that speech-to-text never wrote go to the voice beside these words, which stays in the video.
+		const here = (f: Fix) => f.to >= from && f.from <= to;
+		const heard = !fixes.some(here); // what shows is the clip's own words, one each
+		const wave = peaksRef.current;
+		const added = wave
+			? findAddedWords({
+					words,
+					from,
+					to,
+					before: heard ? words.slice(from, to + 1).map((w) => fixThai(w.text)) : wordsOf(drawnText(from, to), thaiCut),
+					heard,
+					after: text,
+					cut: thaiCut,
+					manual,
+					taken: fixes.flatMap((f) => f.adds ?? []),
+					peaks: wave.peaks,
+					loaded: wave.seconds,
+					duration,
+				})
+			: [];
+		onFixesChange(setFix(fixes, from, to, text, original, added, words, thaiCut));
 		if (remember) learn(from, to, text, editing.before);
 		setEditing(null);
 	}
@@ -649,7 +676,7 @@ export function ScriptView({
 			const text = m.keep ? m.keep.join(replacement.trim()) : replacement.trim() && m.trail && !TRAIL.test(replacement.trim()) ? replacement.trim() + m.trail : replacement;
 			const span = withNeighbours(wordItems, m.from, m.to, text, drawnText(m.from, m.to), isGone);
 			if (skip?.(span)) continue;
-			next = setFix(next, span.from, span.to, text, originalText(span.from, span.to));
+			next = setFix(next, span.from, span.to, text, originalText(span.from, span.to), [], words, thaiCut);
 			if (norm(text) !== norm(originalText(span.from, span.to))) applied++; // widened onto words that already read so: nothing changed
 			if (span.from === m.from && span.to === m.to) plain.push(m);
 		}
@@ -1947,6 +1974,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 					onPickTake={pickTake}
 					onCut={cutRange}
 					onKeep={keepRange}
+					onPeaks={takePeaks}
 					onAuto={autoRange}
 					handSpans={handSpans}
 					zoomStyle={subtitle}

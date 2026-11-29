@@ -37,6 +37,7 @@ type Props = {
 	onListen: (from: number, to: number) => void; // play these words (in the Original if they are cut)
 	onCut: (start: number, end: number) => void; // cut this stretch of the source by hand
 	onKeep: (start: number, end: number) => void; // keep it (bring back what was cut there)
+	onPeaks?: (peaks: Float32Array, seconds: number) => void; // the waveform as it loads, and how far it has (it places typed-in words)
 	onAuto: (start: number, end: number) => void; // forget the hand cuts and keeps there (back to the automatic cuts)
 	handSpans: { start: number; end: number }[]; // where cuts were changed by hand (marked on the timeline)
 	zoomStyle: ZoomStyle;
@@ -176,6 +177,7 @@ export function Timeline({
 	onListen,
 	onCut,
 	onKeep,
+	onPeaks,
 	onAuto,
 	handSpans,
 	zoomStyle,
@@ -606,9 +608,17 @@ export function Timeline({
 		if (!audioUrl) return;
 		const abort = new AbortController();
 		let version = 0;
-		loadPeaks(audioUrl, (data) => setPeaks({ data, version: ++version }), abort.signal).catch(() => {});
+		loadPeaks(
+			audioUrl,
+			(data, loaded) => {
+				setPeaks({ data, version: ++version });
+				// All in: nothing more is coming, even where the sound ends a little before the video does.
+				onPeaks?.(data, loaded >= data.length ? Infinity : loaded / PEAKS_PER_SECOND);
+			},
+			abort.signal,
+		).catch(() => {});
 		return () => abort.abort();
-	}, [audioUrl]);
+	}, [audioUrl, onPeaks]);
 
 	useEffect(() => {
 		const el = scrollRef.current;
