@@ -165,6 +165,14 @@ const cases = {
 		{ kind: "behind", text: "hello", size: 200 },
 	],
 	two_rows: [-2, -20, -40].flatMap((spacing) => ["none", "pop"].map((motion) => ({ spacing, motion }))),
+	// The source's colour labels (as ffprobe names them) and the numbers every part's header must carry.
+	joined: [
+		{ colours: { color_primaries: "bt709", color_transfer: "bt709" }, numbers: [1, 1, 1] }, // the clip that froze: no matrix named
+		{ colours: {}, numbers: [1, 1, 1] },
+		{ colours: { color_primaries: "smpte170m", color_transfer: "smpte170m", color_space: "smpte170m" }, numbers: [6, 6, 6] },
+		{ colours: { color_primaries: "bt2020", color_transfer: "arib-std-b67", color_space: "bt2020nc" }, numbers: [9, 18, 9] },
+		{ colours: { color_primaries: "unknown", color_transfer: "something-new", color_space: "gbr" }, numbers: [1, 1, 1] },
+	],
 	wraps: [...["fade", "pop", "bounce", "pulse", "slideUp", "rollUp"].map((anim) => ({ anim })), ...["still", "fade", "flash", "zoom"].map((logo) => ({ logo }))],
 	layout_file: many(150, (k) => ({
 		size: pick(SIZES),
@@ -348,6 +356,7 @@ const web = {
 		return { moved, box: c.look === "box" ? S + 2 * style.BOX_PAD_Y : null };
 	},
 	two_rows: () => ({ drawn: true, leftToLibass: [] }),
+	joined: ({ numbers: [p, t, m] }) => ({ video: "copy", label: `h264_metadata=colour_primaries=${p}:transfer_characteristics=${t}:matrix_coefficients=${m}` }),
 	wraps: (c) => {
 		const preview = readFileSync(join(repo, "src/components/PlayerFrame.tsx"), "utf8");
 		const kept = c.logo ? /whiteSpace: "pre",(?:(?!whiteSpace)[\s\S]){0,400}?\{subtitle\.logo\}\s*<\/div>/ : /key=\{r\}(?:(?!<\/span>)[\s\S]){0,200}?whiteSpace: "pre",/;
@@ -398,7 +407,7 @@ const web = {
 const cs = (t) => Math.round(t * 100) / 100;
 const plain = (lines, look) => lines.map((l) => ({ from: cs(l.from), to: cs(l.to), text: (look === "two" ? l.text.replace(/\s+/g, "") : l.text.replace(/\s+/g, " ").trim()).toLowerCase() })).filter((l) => l.to - l.from > 0.015);
 
-const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, speaker: 0 };
+const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, speaker: 0, joined: 0 };
 let failed = 0;
 for (const name of Object.keys(cases)) {
 	const answer = python[name];

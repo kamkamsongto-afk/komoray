@@ -3313,14 +3313,41 @@ def cut_sound(sound: Path, start: float, end: float) -> Path:
     return out
 
 
-def join_parts(parts: list[Path], sound: Path | None, out: Path, frames: int) -> None:
-    """The parts one after the other, and the sound, into the final video. Copied: nothing is encoded again."""
-    listing = out.with_name("parts.txt")
-    listing.write_text("".join(f"file '{p.name}'\n" for p in parts), encoding="utf-8")
+# The colour labels in a video's header (H.264's own numbers) by ffprobe's names. One not listed here, or none, counts
+# as bt709, what players take a video this size to be.
+COLOUR_LABELS = {
+    "colour_primaries": ("color_primaries", {"bt709": 1, "bt470bg": 5, "smpte170m": 6, "bt2020": 9, "smpte432": 12}),
+    "transfer_characteristics": ("color_transfer", {"bt709": 1, "bt470bg": 5, "smpte170m": 6, "iec61966-2-1": 13, "bt2020-10": 14, "smpte2084": 16, "arib-std-b67": 18}),
+    "matrix_coefficients": ("color_space", {"bt709": 1, "bt470bg": 5, "smpte170m": 6, "bt2020nc": 9}),
+}
+
+
+def source_colours(path: Path) -> dict:
+    """The source video's colour labels as ffprobe names them ({} when it can't say)."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_space,color_primaries,color_transfer", "-of", "json", str(path)],
+        capture_output=True,
+        text=True,
+    )
+    return (json.loads(out.stdout or "{}").get("streams") or [{}])[0]
+
+
+def join_command(listing: Path, sound: Path | None, out: Path, colours: dict) -> list[str]:
+    """The parts one after the other, and the sound, into the final video. Copied: nothing is encoded again. Every
+    part's header gets the same colour labels (the source's): parts with a Cutout picture or Frame Me came out labelled
+    differently from the rest, and Facebook froze, then went black, where the label changed (coach, 29 Nov; docs/bugs.md)."""
+    label = "h264_metadata=" + ":".join(f"{name}={numbers.get(colours.get(key), 1)}" for name, (key, numbers) in COLOUR_LABELS.items())
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing)]
     if sound:
         cmd += ["-i", str(sound), "-map", "0:v:0", "-map", "1:a:0"]
-    cmd += ["-c", "copy", "-movflags", "+faststart", str(out)]
+    return cmd + ["-c", "copy", "-bsf:v", label, "-movflags", "+faststart", str(out)]
+
+
+def join_parts(parts: list[Path], sound: Path | None, out: Path, frames: int, source: Path) -> None:
+    """The final video from its parts (join_command)."""
+    listing = out.with_name("parts.txt")
+    listing.write_text("".join(f"file '{p.name}'\n" for p in parts), encoding="utf-8")
+    cmd = join_command(listing, sound, out, source_colours(source))
     result = subprocess.run(cmd, cwd=out.parent, capture_output=True, text=True)
     if result.returncode != 0:
         raise RuntimeError(f"ffmpeg failed joining the parts: {result.stderr[-600:]}")
@@ -3577,10 +3604,10 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
             report(PROGRESS_PICTURE, force=True)
             if lo is not None:
                 track, sound = polishing.result()
-                join_parts(files, track and cut_sound(track, lo / FPS, hi / FPS), out, hi - lo)
+                join_parts(files, track and cut_sound(track, lo / FPS, hi / FPS), out, hi - lo, src)
             elif len(spans) > 1:
                 track, sound = polishing.result()
-                join_parts(files, track, out, frames)
+                join_parts(files, track, out, frames, src)
             else:
                 polished = polishing.result() if polishing else None
                 sound = add_sound(out, polished) if polished else False
