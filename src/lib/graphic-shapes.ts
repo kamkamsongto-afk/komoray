@@ -3,11 +3,11 @@
 // random: the same style always gives the same points. The final video's twin is not written yet (modal_app/render.py).
 
 export type Point = [number, number];
-export type ArrowStyle = "classic" | "bighead" | "brush" | "curved" | "sharp" | "dashed";
+export type ArrowStyle = "classic" | "hand" | "brush" | "curved" | "sharp" | "dashed";
 
 export const ARROW_STYLES: Record<ArrowStyle, { name: string }> = {
 	classic: { name: "Classic" },
-	bighead: { name: "Big head" },
+	hand: { name: "Pointing hand" },
 	brush: { name: "Brush" },
 	curved: { name: "Curved" },
 	sharp: { name: "Sharp" },
@@ -56,6 +56,31 @@ const clockwise = (polygon: Point[]) => {
 	return area >= 0 ? polygon : [...polygon].reverse();
 };
 
+// A long rounded bar from one point to another, `half` thick on each side: a finger.
+function finger(from: Point, to: Point, half: number): Point[] {
+	const lean = Math.atan2(to[1] - from[1], to[0] - from[0]);
+	const round = (middle: Point, start: number): Point[] =>
+		Array.from({ length: 13 }, (_, i): Point => [middle[0] + half * Math.cos(start + (i * Math.PI) / 12), middle[1] + half * Math.sin(start + (i * Math.PI) / 12)]);
+	return [...round(to, lean - Math.PI / 2), ...round(from, lean + Math.PI / 2)];
+}
+
+// A hand pointing with its first finger: cuff, palm, thumb on top, three curled fingers. The thin gaps between the
+// pieces draw the fingers.
+function hand(): Point[][] {
+	const cuff: Point[] = [[-500, -118], [-478, -134], [-382, -134], [-372, -122], [-372, 222], [-384, 236], [-478, 236], [-500, 220]];
+	const palm: Point[] = [[-348, -112], [-262, -136], [-170, -150], [-40, -142], [-20, -18], [-20, 244], [-110, 258], [-240, 240], [-348, 196]];
+	const pieces = [
+		cuff,
+		palm,
+		finger([-170, -80], [438, -80], 62), // the pointing finger: its end is the tip, x = 500
+		finger([-214, -112], [-34, -208], 48), // thumb
+		finger([-110, 38], [132, 38], 44),
+		finger([-110, 134], [106, 134], 41),
+		finger([-120, 222], [50, 222], 36),
+	];
+	return pieces.map((polygon) => points(clockwise(polygon)));
+}
+
 // A bent shaft that grows thicker, arriving at the head almost level, so the tip still points the way that was picked.
 function curved(): Point[][] {
 	const [a, b, c]: Point[] = [[-478, 250], [-230, -50], [262, 0]];
@@ -82,12 +107,16 @@ function curved(): Point[][] {
 	return [[...edge(-1), ...edge(1).reverse()], head].map(points);
 }
 
-export function arrowShape(style: ArrowStyle): Point[][] {
+// The outline pointing right, to be turned to `angle` (degrees, clockwise). A hand that will point leftwards is mirrored
+// first, so its thumb stays on top instead of turning upside down.
+export function arrowShape(style: ArrowStyle, angle = 0): Point[][] {
+	const turned = ((angle % 360) + 360) % 360;
+	if (style === "hand" && turned > 90 && turned < 270) return hand().map((polygon) => clockwise(polygon.map(([x, y]): Point => [x, y === 0 ? 0 : -y])));
 	switch (style) {
 		case "classic":
 			return [headed(55, 170, 175)];
-		case "bighead":
-			return [headed(36, -10, 285)];
+		case "hand":
+			return hand();
 		case "sharp":
 			return [headed(36, 20, 215, 185)]; // swept-back barbs
 		case "dashed":
