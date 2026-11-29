@@ -176,6 +176,8 @@ export async function POST(request: Request) {
 		...(watermarkOn(access) && { watermark: WATERMARK.rev }),
 		// A font gone since: the same edit now makes a different picture, so the last video is not handed back.
 		...(lostFonts.size && { lostFonts: [...lostFonts].sort() }),
+		// A word that ends before it starts is now read mended (silences.ts): such a video is made again, no other.
+		...(edit.words.some((w) => w.end <= w.start) && { backwardWords: 1 }),
 	});
 	const before = await getJson<{ fingerprint?: string; stoppedAt?: string }>(siblingKey(key, files.job)).catch(() => null);
 	if (!again && before?.fingerprint === fingerprint && !before.stoppedAt && (await exists(finalKey))) return Response.json({ status: "done", unchanged: true });

@@ -163,6 +163,19 @@ if (bugs.includes("findSilences` ตัดช่วงเงียบระห�
 	check("Silences: nothing cut between two numbers said close together (25 Nov)", () =>
 		same(silences.findSilences({ duration: 2, words: [w("59", 0, 0.3), w("0", 0.9, 1.2), w("บาท", 1.25, 2)] }), []));
 }
+if (bugs.includes("`mendBackwardWords`")) {
+	check("A word saved ending before it starts stays in the subtitles and is not cut as a silence (29 Nov)", () => {
+		const timeline = lib("src/lib/timeline");
+		const { fixedWords } = lib("src/lib/edit");
+		const { cutThaiWords } = lib("src/lib/newmm");
+		const words = [w("มัน", 31.24, 31.54), w("ส้าง", 33.4, 32.58), w("ความรู้สึก", 33.64, 34.36)];
+		const fixed = fixedWords(words, [{ from: 1, to: 2, text: "สร้างความรู้สึก" }], cutThaiWords);
+		const segments = timeline.keepSegments(40, [{ start: 31.463, end: 32.633 }, { start: 32.648, end: 32.924 }]);
+		const shown = timeline.subtitleLines(fixed, segments).flatMap((l) => l.parts.map((p) => p.text.trim())).join("");
+		const cut = silences.findSilences({ duration: 40, words }).filter((c) => c.start < 33.6 && c.end > 33.4);
+		return same([shown.includes("สร้างความรู้สึก"), cut], [true, []]);
+	});
+}
 if (bugs.includes("`uploadName`")) {
 	check("Uploads: no name can land on a file Komoray writes (25 Nov)", () => {
 		const { uploadName } = lib("src/lib/upload-name");
