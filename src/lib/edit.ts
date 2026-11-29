@@ -1,4 +1,4 @@
-import { PACES, PADDING } from "./silences";
+import { mendBackwardWords, PACES, PADDING } from "./silences";
 
 type Span = { start: number; end: number };
 export type EditCut = Span & { reason: "silence" | "words" | "manual" };
@@ -244,7 +244,8 @@ function alignedTimes<W extends Span & { text: string }>(run: W[], pieces: strin
 // cut: Thai typed with no spaces becomes its words (left out: such a fix stays one word).
 // deleted: those words get gone: true, so a word deleted in the script never shows in the subtitles even when part of
 // its sound was dragged back in on the timeline (placeWord in timeline.ts, place_word in render.py).
-export function fixedWords<W extends Span & { text: string }>(words: W[], fixes: Fix[] = [], cut?: ThaiCut, deleted: number[] = []): (W & { gone?: true })[] {
+export function fixedWords<W extends Span & { text: string }>(saved: W[], fixes: Fix[] = [], cut?: ThaiCut, deleted: number[] = []): (W & { gone?: true })[] {
+	const words = mendBackwardWords(saved); // an old video's word that ends before it starts would vanish (silences.ts)
 	const byStart = new Map(fixes.map((f) => [f.from, f]));
 	const gone = new Set(deleted);
 	const out: (W & { gone?: true; br?: true })[] = [];
