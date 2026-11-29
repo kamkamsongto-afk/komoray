@@ -176,6 +176,53 @@ if (bugs.includes("`mendBackwardWords`")) {
 		return same([shown.includes("สร้างความรู้สึก"), cut], [true, []]);
 	});
 }
+if (bugs.includes("`findAddedWords`")) {
+	check("Words typed in that were never heard show where they are said, and that sound stays (29 Nov)", () => {
+		const A = lib("src/lib/added-words");
+		const E = lib("src/lib/edit");
+		const timeline = lib("src/lib/timeline");
+		const { cutThaiWords } = lib("src/lib/newmm");
+		// "เรา" 1.0-1.5, a voice nobody wrote down at 2.1-2.8, "ดี" 3.4-3.8.
+		const words = [w("เรา", 1.0, 1.5), w("ดี", 3.4, 3.8)];
+		const peaks = Array.from({ length: 1000 }, (_, p) => ([[100, 150], [210, 280], [340, 380]].some(([a, b]) => p >= a && p < b) ? 0.3 : 0.001));
+		const cuts = silences.findSilences({ duration: 10, words });
+		const find = (from, to, before, after, more) => A.findAddedWords({ words, from, to, before, after, had: false, manual: [], peaks, duration: 10, ...more });
+		const shown = (fixes, deleted = [], manual = []) => {
+			const segments = timeline.keepSegments(10, E.allCuts({ duration: 10, words, cuts, fixes, deleted, manual }));
+			const fixed = E.fixedWords(words, fixes, cutThaiWords, deleted);
+			return { kept: segments.some((s) => 75 >= s.trim && 75 <= s.trim + s.frames), times: fixed.map((x) => [x.text, x.start, x.end]) };
+		};
+		const after = find(0, 0, "เรา", "เรารู้สึก");
+		const before = find(1, 1, "ดี", "รู้สึกดี");
+		const middle = find(0, 1, "เราดี", "เรารู้สึกดี");
+		const place = { text: "รู้สึก", start: 2.1, end: 2.8 };
+		const fixes = E.setFix([], 0, 0, "เรารู้สึก", "เรา", after);
+		const saved = E.readFixes(JSON.parse(JSON.stringify(fixes)), 2);
+		// Typed onto what was typed in before: one place for all of it. Corrected: found again from what was heard.
+		const more = find(0, 0, "เรารู้สึก", "เรารู้สึกว่า", { had: true });
+		const twice = E.setFix(fixes, 0, 0, "เรารู้สึกว่า", "เรา", more)[0].adds.map((a) => a.text);
+		const again = find(0, 0, "เรารู้สึก", "เรารู้ตัว", { had: true });
+		const got = [
+			[after, before, middle],
+			shown(saved),
+			shown(fixes, [0]).kept,
+			shown(E.setFix([], 1, 1, "รู้สึกดี", "ดี", before)).times,
+			[find(0, 0, "เรา", "เรารู้สึก", { manual: [{ start: 1.5, end: 3.4 }] }), find(1, 1, "ดี", "ดีมาก"), find(0, 0, "เรา", "เขา"), find(0, 0, "เรา", "เราๆ")],
+			twice,
+			again,
+		];
+		return same(got, [
+			[place, place, place],
+			{ kept: true, times: [["เรา", 1.0, 1.5], ["รู้สึก", 2.1, 2.8], ["ดี", 3.4, 3.8]] },
+			false,
+			[["เรา", 1.0, 1.5], ["รู้สึก", 2.1, 2.8], ["ดี", 3.4, 3.8]],
+			[null, null, null, null],
+			["รู้สึกว่า"],
+			{ text: "รู้ตัว", start: 2.1, end: 2.8 },
+		]);
+	});
+}
+
 if (bugs.includes("`uploadName`")) {
 	check("Uploads: no name can land on a file Komoray writes (25 Nov)", () => {
 		const { uploadName } = lib("src/lib/upload-name");
