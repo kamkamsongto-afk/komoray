@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp, Columns2, Crop, Film, FolderInput, GripHorizont
 import { type CSSProperties, Fragment, memo, type PointerEvent as ReactPointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { KIND_NOTE, learnFromFix } from "@/lib/word-rules";
 import { fixesNeedThaiCut, loadThaiCut, useThaiCut } from "@/lib/thai-cut";
-import { addedSound, findAddedWords } from "@/lib/added-words";
+import { addedSound, findAddedWords, wordsOf } from "@/lib/added-words";
 import { allCuts, findInside, type Fix, fixedWords, LEAD_BREAK, LINE_BREAK, MAX_FIX_LENGTH, mergeSpans, normText, setFix, subtractSpans, TRAIL, TRAIL_BREAK, withNeighbours, type WordFix } from "@/lib/edit";
 import { BANNER, BANNER_FILE, type Banner } from "@/lib/banners";
 import { cleanInsertName, type CutoutLayers, INSERT, type Insert } from "@/lib/behind";
@@ -325,7 +325,7 @@ export function ScriptView({
 		};
 	}, [playing]);
 	// What the script marks with ✂️: the silences still cut, and the parts cut by hand.
-	const shownCuts = useMemo(() => mergeSpans([...subtractSpans(cuts, [...keep, ...addedSound(fixes, deleted)]), ...manual]), [cuts, keep, manual, fixes, deleted]);
+	const shownCuts = useMemo(() => mergeSpans([...subtractSpans(cuts, [...keep, ...addedSound(fixes, deleted, words)]), ...manual]), [cuts, keep, manual, fixes, deleted, words]);
 	const items = useMemo(() => layout(words, shownCuts, fixes), [words, shownCuts, fixes]);
 	// Retyping words: the transcript positions being fixed, what showed before and what is in the box now.
 	const [editing, setEditing] = useState<{ from: number; to: number; text: string; before: string; original: string } | null>(null);
@@ -629,9 +629,9 @@ export function ScriptView({
 			.join("");
 
 	// The waveform (the timeline loads it): where typed-in words are said (lib/added-words.ts).
-	const peaksRef = useRef<Float32Array | null>(null);
-	const takePeaks = useCallback((peaks: Float32Array) => {
-		peaksRef.current = peaks;
+	const peaksRef = useRef<{ peaks: Float32Array; seconds: number } | null>(null);
+	const takePeaks = useCallback((peaks: Float32Array, seconds: number) => {
+		peaksRef.current = { peaks, seconds };
 	}, []);
 
 	// remember: also into My words (the box's "Save + My words"); "Save (this video only)" leaves it out.
@@ -641,8 +641,25 @@ export function ScriptView({
 		const { from, to } = withNeighbours(wordItems, editing.from, editing.to, text, editing.before, isGone);
 		const original = from === editing.from && to === editing.to ? editing.original : originalText(from, to);
 		// Words typed in that speech-to-text never wrote go to the voice beside these words, which stays in the video.
-		const had = fixes.some((f) => f.adds?.length && f.to >= from && f.from <= to);
-		const added = peaksRef.current ? findAddedWords({ words, from, to, before: drawnText(from, to), had, after: text, manual, peaks: peaksRef.current, duration }) : null;
+		const here = (f: Fix) => f.to >= from && f.from <= to;
+		const heard = !fixes.some(here); // what shows is the clip's own words, one each
+		const wave = peaksRef.current;
+		const added = wave
+			? findAddedWords({
+					words,
+					from,
+					to,
+					before: heard ? words.slice(from, to + 1).map((w) => fixThai(w.text)) : wordsOf(drawnText(from, to), thaiCut),
+					heard,
+					after: text,
+					cut: thaiCut,
+					manual,
+					taken: fixes.flatMap((f) => f.adds ?? []),
+					peaks: wave.peaks,
+					loaded: wave.seconds,
+					duration,
+				})
+			: [];
 		onFixesChange(setFix(fixes, from, to, text, original, added));
 		if (remember) learn(from, to, text, editing.before);
 		setEditing(null);

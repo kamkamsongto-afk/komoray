@@ -1,4 +1,4 @@
-import { addedSound, type AddedWords, readAdds, squash } from "./added-words";
+import { addedSound, type AddedWords, carryAdds, readAdds, squash } from "./added-words";
 import { mendBackwardWords, PACES, PADDING } from "./silences";
 
 type Span = { start: number; end: number };
@@ -40,7 +40,7 @@ export function allCuts(edit: { duration: number; cuts: Span[]; words: Span[]; d
 	// longer matched the video's words, and Make video stopped (review, 29 Nov).
 	const manualCuts = asSaved(edit.manual ?? [], edit.duration);
 	// And the sound of words typed in where speech-to-text wrote none (lib/added-words.ts).
-	const kept = asSaved([...(edit.keep ?? []), ...addedSound(edit.fixes, edit.deleted)], edit.duration);
+	const kept = asSaved([...(edit.keep ?? []), ...addedSound(edit.fixes, edit.deleted, edit.words)], edit.duration);
 	const auto = [
 		...edit.cuts.map((c) => ({ start: c.start, end: c.end, reason: "silence" as const })),
 		...wordCuts(edit.words, edit.deleted ?? [], edit.duration),
@@ -141,14 +141,18 @@ export const LEAD_BREAK = /^(?:\s{2,}|\s*\n)/;
 export const TRAIL_BREAK = /\S(?:\s{2,}|\s*\n\s*)$/;
 // A fix's text as kept: trimmed, but a leading or a trailing break stays (as two spaces).
 export const fixText = (text: string) => (LEAD_BREAK.test(text) && text.trim() ? "  " : "") + text.trim() + (TRAIL_BREAK.test(text) ? "  " : "");
-// Where each of a fix's typed-in words sits in its text, counted in letters with the spaces aside. The same letters
-// twice: the last ones for words said after the run, else the first. One no longer in the text is left out.
-function addedRanges(run: Span[], text: string, adds: AddedWords[]) {
+// Where each of a fix's typed-in words sits in its text, counted in letters with the spaces aside (AddedWords.at). One
+// whose letters aren't there, or that would share letters with the one before it, is left out.
+function addedRanges(text: string, adds: AddedWords[]) {
 	const all = squash(text);
-	return adds.flatMap((add) => {
-		const from = add.start >= run[run.length - 1].end - 0.001 ? all.lastIndexOf(add.text) : all.indexOf(add.text);
-		return from < 0 ? [] : [{ from, to: from + add.text.length, add }];
-	});
+	let reach = 0;
+	return [...adds]
+		.sort((a, b) => a.at - b.at)
+		.flatMap((add) => {
+			if (add.at < reach || all.slice(add.at, add.at + add.text.length) !== add.text) return [];
+			reach = add.at + add.text.length;
+			return [{ from: add.at, to: reach, add }];
+		});
 }
 
 function splitFix<W extends Span & { text: string }>(run: W[], text: string, cut?: ThaiCut, adds: AddedWords[] = []): W[] {
@@ -158,7 +162,7 @@ function splitFix<W extends Span & { text: string }>(run: W[], text: string, cut
 	const addedAs: (AddedWords | undefined)[] = [];
 	const gaps = text.trim().match(/\s+/g) ?? [];
 	const lead = LEAD_BREAK.test(text);
-	const ranges = addedRanges(run, text, adds);
+	const ranges = addedRanges(text, adds);
 	let letter = 0; // how many letters, spaces aside, came before
 	for (const [n, whole] of text.trim().split(/\s+/).entries()) {
 		// Cut where typed-in words begin and end, so a word is wholly one or the other.
@@ -180,7 +184,7 @@ function splitFix<W extends Span & { text: string }>(run: W[], text: string, cut
 		}
 		letter += typed.length;
 	}
-	if (pieces.length === 1) {
+	if (pieces.length === 1 && !ranges.length) {
 		// One word over a pause: timed on its longest stretch of speech, not across the pause. Subtitles place a word
 		// at its middle, and the middle of "ส|่วน|ใหญ่" (263.00-264.04 s) fell in the 263.35-263.62 s silence that was cut,
 		// so the fixed word vanished from the subtitles (VID20261112093656, 13 Nov).
@@ -382,24 +386,14 @@ export function withNeighbours(words: { index: number; last: number; text: strin
 }
 
 // Put a fix on words from..to, replacing any fix it overlaps. The original text (or nothing) removes it.
-export function setFix(fixes: Fix[], from: number, to: number, text: string, original: string, added?: AddedWords | null): Fix[] {
+export function setFix(fixes: Fix[], from: number, to: number, text: string, original: string, added: AddedWords[] = []): Fix[] {
 	const kept = fixes.filter((f) => f.to < from || f.from > to);
 	const clean = fixText(text);
 	// Too long: nothing changes, and the box says so. Cutting it here made the end of the text vanish from the script and the subtitles.
 	if (clean.length > MAX_FIX_LENGTH) return fixes;
-	// Words typed in before, still in the text, keep the place found for them. One found in the same sound as the new
-	// words is part of them now (typed onto what was typed in earlier).
-	let fresh = added;
-	const adds: AddedWords[] = [];
-	for (const old of fixes.filter((f) => !kept.includes(f)).flatMap((f) => f.adds ?? [])) {
-		if (!squash(clean).includes(old.text)) continue;
-		if (!fresh || old.end <= fresh.start || old.start >= fresh.end) adds.push(old);
-		else if (!fresh.text.includes(old.text)) {
-			const joined = [old.text + fresh.text, fresh.text + old.text].find((t) => squash(clean).includes(t));
-			if (joined) fresh = { text: joined, start: Math.min(old.start, fresh.start), end: Math.max(old.end, fresh.end) };
-		}
-	}
-	if (fresh) adds.push(fresh);
+	// Words typed in before keep the place found for them (carryAdds); added: the ones just typed.
+	const replaced = fixes.filter((f) => !kept.includes(f));
+	const adds = [...replaced.flatMap((f) => carryAdds(f, clean, added)), ...added].sort((a, b) => a.at - b.at);
 	if (clean.trim() && clean !== original) kept.push({ from, to, text: clean, ...(adds.length ? { adds } : {}) });
 	return kept.sort((a, b) => a.from - b.from);
 }

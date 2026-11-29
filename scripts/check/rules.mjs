@@ -177,49 +177,79 @@ if (bugs.includes("`mendBackwardWords`")) {
 	});
 }
 if (bugs.includes("`findAddedWords`")) {
+	const A = lib("src/lib/added-words");
+	const E = lib("src/lib/edit");
+	const timeline = lib("src/lib/timeline");
+	const { cutThaiWords } = lib("src/lib/newmm");
+	// A waveform 100 s long: quiet, with a voice in each of these seconds.
+	const wave = (...voices) => Array.from({ length: 10000 }, (_, p) => (voices.some(([a, b]) => p >= Math.round(a * 100) && p < Math.round(b * 100)) ? 0.3 : 0.001));
+	// words: the clip's; from, to: the words the box was opened on; typed: what was saved.
+	const find = (words, from, to, typed, voices, more = {}) =>
+		A.findAddedWords({ words, from, to, before: words.slice(from, to + 1).map((x) => x.text), heard: true, after: typed, cut: cutThaiWords, manual: [], taken: [], peaks: wave(...voices, ...words.filter((x) => x.end > x.start).map((x) => [x.start, x.end])), loaded: 100, duration: 100, ...more });
+	const spots = (adds) => adds.map((a) => [a.text, a.at, a.start, a.end]);
+	// "เรา" 1.0-1.5, a voice nobody wrote down at 2.1-2.8, "ดี" 3.4-3.8.
+	const words = [w("เรา", 1.0, 1.5), w("ดี", 3.4, 3.8)];
+	const heardIt = [[2.1, 2.8]];
 	check("Words typed in that were never heard show where they are said, and that sound stays (29 Nov)", () => {
-		const A = lib("src/lib/added-words");
-		const E = lib("src/lib/edit");
-		const timeline = lib("src/lib/timeline");
-		const { cutThaiWords } = lib("src/lib/newmm");
-		// "เรา" 1.0-1.5, a voice nobody wrote down at 2.1-2.8, "ดี" 3.4-3.8.
-		const words = [w("เรา", 1.0, 1.5), w("ดี", 3.4, 3.8)];
-		const peaks = Array.from({ length: 1000 }, (_, p) => ([[100, 150], [210, 280], [340, 380]].some(([a, b]) => p >= a && p < b) ? 0.3 : 0.001));
-		const cuts = silences.findSilences({ duration: 10, words });
-		const find = (from, to, before, after, more) => A.findAddedWords({ words, from, to, before, after, had: false, manual: [], peaks, duration: 10, ...more });
-		const shown = (fixes, deleted = [], manual = []) => {
-			const segments = timeline.keepSegments(10, E.allCuts({ duration: 10, words, cuts, fixes, deleted, manual }));
-			const fixed = E.fixedWords(words, fixes, cutThaiWords, deleted);
-			return { kept: segments.some((s) => 75 >= s.trim && 75 <= s.trim + s.frames), times: fixed.map((x) => [x.text, x.start, x.end]) };
-		};
-		const after = find(0, 0, "เรา", "เรารู้สึก");
-		const before = find(1, 1, "ดี", "รู้สึกดี");
-		const middle = find(0, 1, "เราดี", "เรารู้สึกดี");
-		const place = { text: "รู้สึก", start: 2.1, end: 2.8 };
+		const after = find(words, 0, 0, "เรารู้สึก", heardIt);
 		const fixes = E.setFix([], 0, 0, "เรารู้สึก", "เรา", after);
 		const saved = E.readFixes(JSON.parse(JSON.stringify(fixes)), 2);
-		// Typed onto what was typed in before: one place for all of it. Corrected: found again from what was heard.
-		const more = find(0, 0, "เรารู้สึก", "เรารู้สึกว่า", { had: true });
-		const twice = E.setFix(fixes, 0, 0, "เรารู้สึกว่า", "เรา", more)[0].adds.map((a) => a.text);
-		const again = find(0, 0, "เรารู้สึก", "เรารู้ตัว", { had: true });
-		const got = [
-			[after, before, middle],
-			shown(saved),
-			shown(fixes, [0]).kept,
-			shown(E.setFix([], 1, 1, "รู้สึกดี", "ดี", before)).times,
-			[find(0, 0, "เรา", "เรารู้สึก", { manual: [{ start: 1.5, end: 3.4 }] }), find(1, 1, "ดี", "ดีมาก"), find(0, 0, "เรา", "เขา"), find(0, 0, "เรา", "เราๆ")],
-			twice,
-			again,
-		];
-		return same(got, [
-			[place, place, place],
-			{ kept: true, times: [["เรา", 1.0, 1.5], ["รู้สึก", 2.1, 2.8], ["ดี", 3.4, 3.8]] },
-			false,
-			[["เรา", 1.0, 1.5], ["รู้สึก", 2.1, 2.8], ["ดี", 3.4, 3.8]],
-			[null, null, null, null],
-			["รู้สึกว่า"],
-			{ text: "รู้ตัว", start: 2.1, end: 2.8 },
-		]);
+		const cuts = silences.findSilences({ duration: 10, words });
+		const shown = (list, deleted = []) => {
+			const segments = timeline.keepSegments(10, E.allCuts({ duration: 10, words, cuts, fixes: list, deleted }));
+			return [segments.some((s) => 75 >= s.trim && 75 <= s.trim + s.frames), E.fixedWords(words, list, cutThaiWords, deleted).map((x) => [x.text, x.start, x.end])];
+		};
+		return same(
+			[spots(after), spots(find(words, 1, 1, "รู้สึกดี", heardIt)), spots(find(words, 0, 1, "เรารู้สึกดี", heardIt)), shown(saved), shown(fixes, [0])[0], spots(find([w("ส้าง", 1.0, 1.5), words[1]], 0, 0, "สร้างความรู้สึก", heardIt))],
+			[[["รู้สึก", 3, 2.1, 2.8]], [["รู้สึก", 0, 2.1, 2.8]], [["รู้สึก", 3, 2.1, 2.8]], [true, [["เรา", 1.0, 1.5], ["รู้สึก", 2.1, 2.8], ["ดี", 3.4, 3.8]]], false, [["ความรู้สึก", 5, 2.1, 2.8]]],
+		);
+	});
+	check("Typed-in words: a spelling put right, a hand cut or a silent pause places nothing (review, 29 Nov)", () => {
+		const english = [w("walk", 1.0, 1.4), w("home", 2.4, 2.8)];
+		const tail = [[1.5, 1.9]];
+		const backward = [w("ส้าง", 33.4, 32.58), w("ความรู้สึก", 33.64, 34.36)];
+		return same(
+			[
+				find(english, 0, 0, "walked", tail), find(english, 1, 1, "unhome", tail), find([w("คร", 1.0, 1.4), english[1]], 0, 0, "ครับ", tail), find([w("มาก", 1.0, 1.2), w("ครับ", 1.2, 1.4), english[1]], 0, 1, "มากกครับ", tail),
+				find(words, 0, 0, "เขา", heardIt), find(words, 0, 0, "เราๆ", heardIt), find(words, 1, 1, "ดีมาก", heardIt),
+				find(words, 0, 0, "เรารู้สึก", heardIt, { manual: [{ start: 1.5, end: 3.4 }] }),
+				find(words, 0, 0, "เรารู้สึก", heardIt, { taken: [{ start: 2.1, end: 2.8 }] }),
+				find(words, 0, 0, "เรารู้สึก", heardIt, { loaded: 2.4 }),
+				find(backward, 0, 0, "สร้างความ", [[33.4, 33.6]]),
+			].map(spots),
+			Array.from({ length: 11 }, () => []),
+		);
+	});
+	check("Typed-in words: only the voice next to them, never a long stretch of the pause (review, 29 Nov)", () => {
+		const last = [w("say", 1.5, 2.0)];
+		const late = [w("ok", 20, 20.4)];
+		return same(
+			[
+				find(last, 0, 0, "say today", [[2.4, 2.9], [38, 38.3]]),
+				find(late, 0, 0, "well ok", [[0.3, 0.45], [19.2, 19.7]]),
+				find(last, 0, 0, "say today", [[14, 14.3]]),
+				find(last, 0, 0, "say today", [[2.1, 30]]),
+				find([w("A", 1.0, 1.5), w("go", 1.52, 1.9)], 1, 1, "so go", [[1.2, 1.5]]),
+				// Typed-in sound right beside a deleted word: the room kept round it stops at that word.
+				A.addedSound([{ from: 1, to: 1, adds: [{ text: "so", at: 0, start: 1.55, end: 1.8 }] }], [0], [w("A", 1.0, 1.5), w("go", 1.9, 2.2)]).map((s) => [s.start, Math.round(s.end * 100) / 100]),
+			].map((x) => (x[0] && "text" in x[0] ? spots(x) : x)),
+			[[["today", 3, 2.4, 2.9]], [["well", 0, 19.2, 19.7]], [], [], [], [[1.5, 1.9]]],
+		);
+	});
+	check("Typed-in words: they keep their place through later corrections, and go when taken out (review, 29 Nov)", () => {
+		const fix = (list, text, heard, adds = []) => E.setFix(list, 0, 0, text, heard, adds);
+		const one = fix([], "เรารู้สึก", "เรา", find(words, 0, 0, "เรารู้สึก", heardIt));
+		const kept = (list) => spots(list[0]?.adds ?? []);
+		const um = [w("um", 1.0, 1.3), w("fine", 3.4, 3.8)];
+		const welcome = E.setFix(E.setFix([], 0, 0, "um welcome", "um", find(um, 0, 0, "um welcome", heardIt)), 0, 0, "welcome", "um");
+		const first = [w("this", 1.0, 1.5), w("fine", 3.4, 3.8)];
+		const gone = E.setFix(E.setFix([], 0, 0, "this is", "this", find(first, 0, 0, "this is", heardIt)), 0, 0, "This", "this");
+		const go = [w("go", 1.0, 1.2), w("to", 1.2, 1.35), w("school", 3.4, 3.8)];
+		const twice = E.setFix([], 0, 2, "go to go school", "go to school", find(go, 0, 2, "go to go school", heardIt));
+		return same(
+			[kept(fix(one, "เรารู้ตัว", "เรา")), kept(fix(one, "เรารู้สึกว่า", "เรา")), kept(fix(one, "เขารู้สึก", "เรา")), kept(fix(one, "เราเลย", "เรา")).length <= 1, kept(gone), E.fixedWords(um, welcome).map((x) => [x.text, x.start, x.end])[0], E.fixedWords(go, twice).map((x) => x.start)],
+			[[["รู้ตัว", 3, 2.1, 2.8]], [["รู้สึกว่า", 3, 2.1, 2.8]], [["รู้สึก", 3, 2.1, 2.8]], true, [], ["welcome", 2.1, 2.8], [1.0, 1.2, 2.1, 3.4]],
+		);
 	});
 }
 

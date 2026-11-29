@@ -6,8 +6,9 @@ export const PEAKS_PER_SECOND = 100;
 const SAMPLES_PER_PEAK = AUDIO_RATE / PEAKS_PER_SECOND;
 const CHUNK = SAMPLES_PER_PEAK * 2 * 4096; // bytes per request: a whole number of peaks (~2 MB)
 
-// Calls onProgress with the peaks so far (0..1, loudest sample in each 1/100 s) after every chunk.
-export async function loadPeaks(url: string, onProgress: (peaks: Float32Array) => void, signal: AbortSignal) {
+// Calls onProgress with the peaks so far (0..1, loudest sample in each 1/100 s) after every chunk, and how many of
+// them are in (the rest still read 0).
+export async function loadPeaks(url: string, onProgress: (peaks: Float32Array, loaded: number) => void, signal: AbortSignal) {
 	let peaks: Float32Array | null = null;
 	for (let from = 0; ; from += CHUNK) {
 		const res = await fetch(url, { headers: { Range: `bytes=${from}-${from + CHUNK - 1}` }, signal });
@@ -29,7 +30,7 @@ export async function loadPeaks(url: string, onProgress: (peaks: Float32Array) =
 			}
 			peaks[first + p] = max / 32768;
 		}
-		onProgress(peaks);
+		onProgress(peaks, Math.min(peaks.length, Math.ceil((start + raw.byteLength) / 2 / SAMPLES_PER_PEAK)));
 		if (res.status === 200 || start + raw.byteLength >= total) break;
 	}
 }
