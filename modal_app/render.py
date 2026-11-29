@@ -1411,7 +1411,7 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
         moved = not (grow == 1 and turn == 0 and dx == 0 and dy == 0)
         zoom = picture_zoom(ins, d, size, "black" if moved and not ins.get("seeThrough") else "black@0")
         if grow == 1 and turn == 0 and dx == 0 and dy == 0:
-            parts.append(f"[{inputs['inserts'][j]}:v]fps={FPS},{hold}trim=duration={d:.3f},scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,{zoom}{fades}")
+            parts.append(f"[{inputs['inserts'][j]}:v]{to_video_rate(ins, ins.get('kind') == 'video')},{hold}trim=duration={d:.3f},scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,{zoom}{fades}")
         else:
             # Moved, turned or resized: the whole picture on black. Same as picturePlace in behind.ts.
             # Only what can land on the screen is kept, around the picture's middle so its place doesn't change.
@@ -1421,7 +1421,7 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
             angle = f"{turn}*PI/180"
             rotate = f",rotate={angle}:ow={2 * math.ceil(half_w)}:oh={2 * math.ceil(half_h)}:c=none" if turn else ""
             parts.append(
-                f"[{inputs['inserts'][j]}:v]fps={FPS},{hold}trim=duration={d:.3f},setpts=PTS-STARTPTS,scale={W}:{H}:force_original_aspect_ratio=increase,setsar=1,format=rgba,"
+                f"[{inputs['inserts'][j]}:v]{to_video_rate(ins, ins.get('kind') == 'video')},{hold}trim=duration={d:.3f},setpts=PTS-STARTPTS,scale={W}:{H}:force_original_aspect_ratio=increase,setsar=1,format=rgba,"
                 f"crop=w='min(iw,{reach})':h='min(ih,{reach})':exact=1,scale=iw*{grow}:ih*{grow}{rotate}[ipic{j}]"
             )
             # A picture with clear parts keeps them around it too, so the normal video shows there.
@@ -1582,7 +1582,7 @@ def frame_filters(parts: list[str], base: str, size: tuple[int, int], frames: li
             around = "black" if grow == 1 and dx == 0 and dy == 0 and turn == 0 else f"0x{str(f.get('backColor') or '#000000').lstrip('#')}"
             motion = bg_motion_filter(f.get("backMotion"), f.get("backAmount") if f.get("backAmount") is not None else INSERT_ZOOM, f.get("backSpeed") if f.get("backSpeed") is not None else 1.0, d, size, around)
             done = f"{motion}format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[fbf{j}]"
-            read = f"[{src['file']}:v]fps={FPS},{hold}trim=duration={d:.3f},"
+            read = f"[{src['file']}:v]{to_video_rate(f, f.get('media') == 'video')},{hold}trim=duration={d:.3f},"
             if grow == 1 and dx == 0 and dy == 0 and turn == 0:
                 parts.append(f"{read}scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,{done}")
             else:
@@ -1782,7 +1782,7 @@ def layout_filters(parts: list[str], base: str, size: tuple[int, int], layouts: 
                     f"crop={side}:{side}:x='{x}':y='{y}':exact=1,rotate={turn}*PI/180:ow={ow}:oh={oh}:c=0x{colour}"
                 )
             parts.append(
-                f"[{inputs[j]}:v]fps={FPS},{hold}trim=duration={d:.3f},scale=w='ceil(iw*{grow}/2)*2':h='ceil(ih*{grow}/2)*2',"
+                f"[{inputs[j]}:v]{to_video_rate(l, l.get('media') == 'video')},{hold}trim=duration={d:.3f},scale=w='ceil(iw*{grow}/2)*2':h='ceil(ih*{grow}/2)*2',"
                 f"{cut},setsar=1,"
                 f"{layout_file_zoom(l, d, (ow, oh))}format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[lyf{j}]"
             )
@@ -1908,7 +1908,7 @@ def banner_file_filters(parts: list[str], base: str, size: tuple[int, int], bann
         moving = b.get("media") == "video" or str(b.get("file", "")).endswith(".gif")
         hold = f"tpad=stop_mode=clone:stop_duration={d:.3f}," if moving else ""
         parts.append(
-            f"[{inputs[j]}:v]fps={FPS},{hold}trim=duration={d:.3f},setpts=PTS-STARTPTS,format=rgba,scale={w}:-2,setsar=1,"
+            f"[{inputs[j]}:v]{to_video_rate(b, b.get('media') == 'video')},{hold}trim=duration={d:.3f},setpts=PTS-STARTPTS,format=rgba,scale={w}:-2,setsar=1,"
             f"colorchannelmixer=aa={opacity:.2f},{shown}pad=iw+4:ih+4:2:2:color=black@0,{turned}{motion}"
             f"format=yuva420p,{fades}"
             f"setpts=PTS-STARTPTS+{a:.3f}/TB[bf{j}]"
@@ -1932,6 +1932,44 @@ def clip_seek(c: dict) -> list[str]:
     except (TypeError, ValueError):
         start = 0.0
     return ["-ss", f"{min(start, 3600.0):.3f}"] if start > 0 else []
+
+
+# Frame rates that, brought to 30 by repeating or dropping frames, stop and start a moving picture several times a
+# second: 24 and 25 fps, and 50. Clips at those are blended from the neighbouring frames instead. All others are left as
+# they are: blending a 29.97 fps clip mixed 4 frames in 5 for nothing (test 29 Nov).
+BLEND_RATES = ((23.0, 26.0), (48.0, 52.0))
+
+
+def clip_stream(path) -> dict:
+    """A clip's frame rates and pixel format as ffprobe gives them ({} when it can't say)."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate,r_frame_rate,pix_fmt", "-of", "json", str(path)],
+        capture_output=True,
+        text=True,
+    )
+    return (json.loads(out.stdout or "{}").get("streams") or [{}])[0]
+
+
+def to_video_rate(c: dict, video: bool) -> str:
+    """ffmpeg: an added picture or clip brought to the video's frames a second (Cutout pictures, Frame Me, Layout and
+    Banners). A clip whose frame rate is one of BLEND_RATES is blended (coach 29 Nov: the clip behind a frame shook).
+    Not a picture or GIF, not a clip with an uneven rate (its two rates then differ) or a see-through one."""
+    plain = f"fps={FPS}"
+    if not video or not c.get("path"):
+        return plain
+    stream = clip_stream(c["path"])
+    pixels = str(stream.get("pix_fmt") or "")
+    if not pixels.startswith("yuv") or pixels.startswith("yuva"):
+        return plain
+    rates = []
+    for key in ("avg_frame_rate", "r_frame_rate"):
+        top, _, under = str(stream.get(key) or "").partition("/")
+        try:
+            rates.append(float(top) / float(under or 1))
+        except (ValueError, ZeroDivisionError):
+            return plain
+    blend = any(all(low <= rate <= high for rate in rates) for low, high in BLEND_RATES)
+    return f"framerate=fps={FPS}" if blend else plain
 
 
 def banner_file_input(b: dict) -> list[str]:

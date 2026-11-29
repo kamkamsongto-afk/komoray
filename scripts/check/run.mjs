@@ -165,6 +165,17 @@ const cases = {
 		{ kind: "behind", text: "hello", size: 200 },
 	],
 	two_rows: [-2, -20, -40].flatMap((spacing) => ["none", "pop"].map((motion) => ({ spacing, motion }))),
+	// An added clip's frame rates as ffprobe gives them, and how it must be brought to 30: blended, or only counted.
+	rates: [
+		["25/1", "25/1", true], ["24/1", "24/1", true], ["24000/1001", "24000/1001", true], ["50/1", "50/1", true],
+		["30/1", "30/1", false], ["30000/1001", "30000/1001", false], ["60/1", "60/1", false], ["60000/1001", "60000/1001", false], ["12/1", "12/1", false],
+		["2997/125", "90/1", false], ["0/0", "25/1", false], // an uneven rate, and one that can't be read
+	]
+		.map(([avg, r, blend]) => ({ file: "a.mp4", media: "video", stream: { avg_frame_rate: avg, r_frame_rate: r, pix_fmt: "yuv420p" }, blend }))
+		.concat([
+			{ file: "a.mov", media: "video", stream: { avg_frame_rate: "25/1", r_frame_rate: "25/1", pix_fmt: "yuva444p10le" }, blend: false },
+			{ file: "a.jpg", media: "image", stream: { avg_frame_rate: "25/1", r_frame_rate: "25/1", pix_fmt: "yuvj420p" }, blend: false },
+		]),
 	// The source's colour labels (as ffprobe names them) and the numbers every part's header must carry.
 	joined: [
 		{ colours: { color_primaries: "bt709", color_transfer: "bt709" }, numbers: [1, 1, 1] }, // the clip that froze: no matrix named
@@ -356,6 +367,10 @@ const web = {
 		return { moved, box: c.look === "box" ? S + 2 * style.BOX_PAD_Y : null };
 	},
 	two_rows: () => ({ drawn: true, leftToLibass: [] }),
+	rates: ({ blend }) => {
+		const read = [blend ? "framerate=fps=30" : "fps=30"];
+		return { cutout: read, frame: read, layout: read, banner: read };
+	},
 	joined: ({ numbers: [p, t, m] }) => ({ video: "copy", label: `h264_metadata=colour_primaries=${p}:transfer_characteristics=${t}:matrix_coefficients=${m}` }),
 	wraps: (c) => {
 		const preview = readFileSync(join(repo, "src/components/PlayerFrame.tsx"), "utf8");
@@ -407,7 +422,7 @@ const web = {
 const cs = (t) => Math.round(t * 100) / 100;
 const plain = (lines, look) => lines.map((l) => ({ from: cs(l.from), to: cs(l.to), text: (look === "two" ? l.text.replace(/\s+/g, "") : l.text.replace(/\s+/g, " ").trim()).toLowerCase() })).filter((l) => l.to - l.from > 0.015);
 
-const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, speaker: 0, joined: 0 };
+const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, speaker: 0, joined: 0, rates: 0 };
 let failed = 0;
 for (const name of Object.keys(cases)) {
 	const answer = python[name];
