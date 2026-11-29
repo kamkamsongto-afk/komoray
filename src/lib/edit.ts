@@ -1,4 +1,4 @@
-import { addedSound, type AddedWords, carryAdds, readAdds, squash } from "./added-words";
+import { addedSound, type AddedWords, carryAdds, MAX_ADDS, readAdds, shownWords, squash } from "./added-words";
 import { mendBackwardWords, PACES, PADDING } from "./silences";
 
 type Span = { start: number; end: number };
@@ -238,6 +238,9 @@ function splitFix<W extends Span & { text: string }>(run: W[], text: string, cut
 		const found = share([{ ...run[0], start: add.start, end: add.end }], its.map((k) => pieces[k]));
 		its.forEach((k, n) => (times[k] = found[n]));
 	}
+	// Never out of order: should typed-in words and the words around them disagree about time, the fix is timed as if
+	// none had been typed in (a line that ends before it starts is worse than a word a little early).
+	if (ranges.length && times.some((t, k) => k > 0 && t.start < times[k - 1].start - 0.001)) return splitFix(run, text, cut);
 	return pieces.map((piece, k) => {
 		// glue: cut out of words typed together ("ของโค้ช"), so a subtitle line never breaks before it (coach 16 Nov).
 		const glue = k > 0 && !spaced[k];
@@ -386,14 +389,15 @@ export function withNeighbours(words: { index: number; last: number; text: strin
 }
 
 // Put a fix on words from..to, replacing any fix it overlaps. The original text (or nothing) removes it.
-export function setFix(fixes: Fix[], from: number, to: number, text: string, original: string, added: AddedWords[] = []): Fix[] {
+// words: the clip's, and cut: the Thai dictionary, so words typed in earlier keep their sound (carryAdds).
+export function setFix(fixes: Fix[], from: number, to: number, text: string, original: string, added: AddedWords[] = [], words: { text: string }[] = [], cut?: ThaiCut): Fix[] {
 	const kept = fixes.filter((f) => f.to < from || f.from > to);
 	const clean = fixText(text);
 	// Too long: nothing changes, and the box says so. Cutting it here made the end of the text vanish from the script and the subtitles.
 	if (clean.length > MAX_FIX_LENGTH) return fixes;
 	// Words typed in before keep the place found for them (carryAdds); added: the ones just typed.
-	const replaced = fixes.filter((f) => !kept.includes(f));
-	const adds = [...replaced.flatMap((f) => carryAdds(f, clean, added)), ...added].sort((a, b) => a.at - b.at);
+	const carried = carryAdds(shownWords(fixes, words, from, to, cut), clean, added, cut);
+	const adds = [...carried, ...added].sort((a, b) => a.at - b.at).slice(0, MAX_ADDS);
 	if (clean.trim() && clean !== original) kept.push({ from, to, text: clean, ...(adds.length ? { adds } : {}) });
 	return kept.sort((a, b) => a.from - b.from);
 }

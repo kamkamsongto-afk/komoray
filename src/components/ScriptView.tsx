@@ -660,7 +660,7 @@ export function ScriptView({
 					duration,
 				})
 			: [];
-		onFixesChange(setFix(fixes, from, to, text, original, added));
+		onFixesChange(setFix(fixes, from, to, text, original, added, words, thaiCut));
 		if (remember) learn(from, to, text, editing.before);
 		setEditing(null);
 	}
@@ -676,7 +676,7 @@ export function ScriptView({
 			const text = m.keep ? m.keep.join(replacement.trim()) : replacement.trim() && m.trail && !TRAIL.test(replacement.trim()) ? replacement.trim() + m.trail : replacement;
 			const span = withNeighbours(wordItems, m.from, m.to, text, drawnText(m.from, m.to), isGone);
 			if (skip?.(span)) continue;
-			next = setFix(next, span.from, span.to, text, originalText(span.from, span.to));
+			next = setFix(next, span.from, span.to, text, originalText(span.from, span.to), [], words, thaiCut);
 			if (norm(text) !== norm(originalText(span.from, span.to))) applied++; // widened onto words that already read so: nothing changed
 			if (span.from === m.from && span.to === m.to) plain.push(m);
 		}

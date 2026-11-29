@@ -612,7 +612,8 @@ export function Timeline({
 			audioUrl,
 			(data, loaded) => {
 				setPeaks({ data, version: ++version });
-				onPeaks?.(data, loaded / PEAKS_PER_SECOND);
+				// All in: nothing more is coming, even where the sound ends a little before the video does.
+				onPeaks?.(data, loaded >= data.length ? Infinity : loaded / PEAKS_PER_SECOND);
 			},
 			abort.signal,
 		).catch(() => {});

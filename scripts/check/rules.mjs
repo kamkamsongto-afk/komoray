@@ -236,19 +236,71 @@ if (bugs.includes("`findAddedWords`")) {
 			[[["today", 3, 2.4, 2.9]], [["well", 0, 19.2, 19.7]], [], [], [], [[1.5, 1.9]]],
 		);
 	});
-	check("Typed-in words: they keep their place through later corrections, and go when taken out (review, 29 Nov)", () => {
-		const fix = (list, text, heard, adds = []) => E.setFix(list, 0, 0, text, heard, adds);
-		const one = fix([], "เรารู้สึก", "เรา", find(words, 0, 0, "เรารู้สึก", heardIt));
-		const kept = (list) => spots(list[0]?.adds ?? []);
-		const um = [w("um", 1.0, 1.3), w("fine", 3.4, 3.8)];
-		const welcome = E.setFix(E.setFix([], 0, 0, "um welcome", "um", find(um, 0, 0, "um welcome", heardIt)), 0, 0, "welcome", "um");
-		const first = [w("this", 1.0, 1.5), w("fine", 3.4, 3.8)];
-		const gone = E.setFix(E.setFix([], 0, 0, "this is", "this", find(first, 0, 0, "this is", heardIt)), 0, 0, "This", "this");
-		const go = [w("go", 1.0, 1.2), w("to", 1.2, 1.35), w("school", 3.4, 3.8)];
-		const twice = E.setFix([], 0, 2, "go to go school", "go to school", find(go, 0, 2, "go to go school", heardIt));
+	// Saves in turn, as the edit box makes them: each finds the words typed in, then puts the fix.
+	const session = (clip, voices) => {
+		let fixes = [];
+		const peaks = wave(...voices, ...clip.map((x) => [x.start, x.end]));
+		return (from, to, typed) => {
+			const heard = !fixes.some((f) => f.to >= from && f.from <= to);
+			const showing = A.shownWords(fixes, clip, from, to, cutThaiWords);
+			const added = A.findAddedWords({ words: clip, from, to, before: showing.map((x) => x.text), heard, after: typed, cut: cutThaiWords, manual: [], taken: fixes.flatMap((f) => f.adds ?? []), peaks, loaded: Infinity, duration: 100 });
+			const original = clip.slice(from, to + 1).map((x) => x.text).join(/[ก-๙]/.test(clip[0].text) ? "" : " ");
+			fixes = E.setFix(fixes, from, to, typed, original, added, clip, cutThaiWords);
+			const shown = E.fixedWords(clip, fixes, cutThaiWords);
+			return { adds: fixes.flatMap((f) => f.adds ?? []).map((x) => [x.text, x.start]), times: shown.map((x) => [x.text, x.start]), inOrder: shown.every((x, k) => !k || x.start >= shown[k - 1].start - 0.001) };
+		};
+	};
+	// A heard word at 1.0, then silence with a voice at 2.0, then the next heard word.
+	const after = (first, second, typedFirst, ...then) => {
+		const save = session([w(first, 1.0, 1.5), w(second, 3.4, 3.8)], [[2.1, 2.8]]);
+		save(0, 0, typedFirst);
+		return then.map((text) => save(0, 0, text).adds);
+	};
+	// A voice at 2.1 before the heard word at 3.4.
+	const ahead = (heard, typedFirst, ...then) => {
+		const save = session([w("so", 1.0, 1.5), w(heard, 3.4, 3.8)], [[2.1, 2.8]]);
+		save(1, 1, typedFirst);
+		return then.map((text) => save(1, 1, text).adds);
+	};
+	check("Typed-in words: they keep their place through later corrections, and go when taken out (review, 29 Nov)", () =>
+		same(
+			[
+				after("เรา", "ดี", "เรารู้สึก", "เรารู้ตัว"), after("เรา", "ดี", "เรารู้สึก", "เรารู้สึกว่า"), after("เรา", "ดี", "เรารู้สึก", "เขารู้สึก"), after("เรา", "ดี", "เรารู้สึก", "เรา"),
+				ahead("cat", "my cat", "my hat"), ahead("there", "go there", "go where"), after("we", "go", "we should", "they should"), ahead("good", "very good", "very nice"),
+				ahead("good", "very good", "nice"), after("this", "fine", "this is", "This"), after("we", "go", "we should", "we."), after("um", "fine", "um welcome", "welcome"),
+			],
+			[
+				[[["รู้ตัว", 2.1]]], [[["รู้สึกว่า", 2.1]]], [[["รู้สึก", 2.1]]], [[]],
+				[[["my", 2.1]]], [[["go", 2.1]]], [[["should", 2.1]]], [[["very", 2.1]]],
+				[[]], [[]], [[]], [[["welcome", 2.1]]],
+			],
+		));
+	check("Typed-in words: a save over more words, or a second typed word, takes nothing away (review, 29 Nov)", () => {
+		const clip = [w("I", 0.2, 0.5), w("am", 0.6, 0.9), w("good", 3.4, 3.8)];
+		const wider = session(clip, [[2.1, 2.8]]);
+		wider(2, 2, "very good");
+		const same1 = wider(0, 2, "I am very good");
+		const two = session([w("we", 4.0, 4.4), w("go", 6.0, 6.4)], [[1.0, 1.5], [3.0, 3.5]]);
+		two(0, 0, "okay we");
+		const both = two(0, 0, "and okay we");
+		const twice = session([w("yes", 1.0, 1.4), w("fine", 3.4, 3.8)], [[2.1, 2.8]])(0, 0, "yes yes");
 		return same(
-			[kept(fix(one, "เรารู้ตัว", "เรา")), kept(fix(one, "เรารู้สึกว่า", "เรา")), kept(fix(one, "เขารู้สึก", "เรา")), kept(fix(one, "เราเลย", "เรา")).length <= 1, kept(gone), E.fixedWords(um, welcome).map((x) => [x.text, x.start, x.end])[0], E.fixedWords(go, twice).map((x) => x.start)],
-			[[["รู้ตัว", 3, 2.1, 2.8]], [["รู้สึกว่า", 3, 2.1, 2.8]], [["รู้สึก", 3, 2.1, 2.8]], true, [], ["welcome", 2.1, 2.8], [1.0, 1.2, 2.1, 3.4]],
+			[same1.adds, same1.times.map((x) => x[1]), both.adds.map((x) => x[1]).includes(3.0), both.inOrder, twice.adds],
+			[[["very", 2.1]], [0.2, 0.6, 2.1, 3.4], true, true, [["yes", 2.1]]],
+		);
+	});
+	check("Typed-in words: never out of order, and never a later sound in place of the one beside (review, 29 Nov)", () => {
+		// Retyped words ("Alpha"), then a word typed between them while the only unheard voice is further along.
+		const clip = [w("alpha", 1.0, 1.4), w("bravo", 1.7, 1.9), w("charlie", 3.0, 3.4), w("delta", 5.0, 5.4)];
+		const save = session(clip, [[3.8, 4.6]]);
+		save(0, 3, "Alpha bravo charlie delta");
+		const middle = save(0, 3, "Alpha hello bravo charlie delta");
+		const wrong = E.fixedWords(clip, [{ from: 1, to: 1, text: "bravo oh", adds: [{ text: "oh", at: 5, start: 0.2, end: 0.5 }] }], cutThaiWords);
+		const last = [w("say", 1.5, 2.0)];
+		const next = [w("go", 1.0, 1.4), w("now", 20, 20.4)];
+		return same(
+			[middle.adds, middle.inOrder, wrong.every((x, k) => !k || x.start >= wrong[k - 1].start), spots(find(last, 0, 0, "say today", [[38, 38.3]])), spots(find(next, 0, 0, "go there", [[18, 18.4]])), spots(find(next, 0, 0, "go to", [[1.7, 3.7], [6, 6.3]]))],
+			[[], true, true, [], [], []],
 		);
 	});
 }

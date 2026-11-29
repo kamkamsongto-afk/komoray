@@ -71,7 +71,8 @@ export function typedIn(before: string[], after: string, cut?: Cut): { text: str
 			for (let k = 1; k <= 4 && j + k <= m; k++) {
 				joined += now[j + k - 1];
 				const worth = alike(before[i], joined);
-				if (worth && worth + best[i + 1][j + k] > best[i][j]) {
+				// A tie goes to the earlier piece being the old word: a word said twice was typed after the first (review).
+				if (worth && worth + best[i + 1][j + k] >= best[i][j]) {
 					best[i][j] = worth + best[i + 1][j + k];
 					step[i][j] = k;
 				}
@@ -140,7 +141,7 @@ export function speechIn(peaks: ArrayLike<number>, from: number, to: number, wor
 const without = (spans: Span[], holes: Span[]) =>
 	holes.reduce((left, h) => left.flatMap((s) => (h.end <= s.start || h.start >= s.end ? [s] : [{ start: s.start, end: h.start }, { start: h.end, end: s.end }].filter((x) => x.end > x.start))), spans);
 
-// side: "after" the words before the gap, "before" the words after it, or between two of them.
+// side: where they were typed: "after" the words before the gap, "before" the words after it, or between two of them.
 function phraseIn(stretches: Span[], gap: Span, side: "after" | "before" | "between", letters: number): Span | null {
 	const longest = longestFor(letters);
 	const ordered = side === "before" ? [...stretches].reverse() : stretches;
@@ -151,10 +152,13 @@ function phraseIn(stretches: Span[], gap: Span, side: "after" | "before" | "betw
 		if (last && joined && Math.max(s.start - last.end, last.start - s.end) < SAME_PHRASE && joined.end - joined.start <= longest) phrases[phrases.length - 1] = joined;
 		else phrases.push({ ...s });
 	}
-	const fit = phrases.filter((p) => p.end - p.start <= longest && Math.min(p.start - gap.start, gap.end - p.end) <= NEAR);
-	if (!fit.length) return null;
-	// The one next to the word they were typed beside; between two words, the longest.
-	return side === "between" ? fit.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a)) : fit[0];
+	// Near the word they were typed beside, and no longer than they could take.
+	const away = (p: Span) => (side === "after" ? p.start - gap.start : side === "before" ? gap.end - p.end : Math.min(p.start - gap.start, gap.end - p.end));
+	const fits = (p: Span) => p.end - p.start <= longest && away(p) <= NEAR;
+	// Beside one word: only the first sound from it. If that one won't do, a later one isn't taken in its place.
+	if (side !== "between") return phrases.length && fits(phrases[0]) ? phrases[0] : null;
+	const fit = phrases.filter(fits);
+	return fit.length ? fit.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a)) : null;
 }
 
 const ms = (n: number) => Math.round(n * 1000) / 1000;
@@ -181,8 +185,9 @@ export function findAddedWords(o: {
 	const out: AddedWords[] = [];
 	for (const typed of typedIn(o.before, o.after, o.cut)) {
 		const side = typed.between === 0 ? "before" : typed.between === o.before.length ? "after" : "between";
-		// Said between word at - 1 and word at. Between retyped words there is no telling which two: every gap inside.
-		const places = side === "before" ? [o.from] : side === "after" ? [o.to + 1] : o.heard ? [o.from + typed.between] : Array.from({ length: o.to - o.from }, (_, k) => o.from + 1 + k);
+		// Said between word at - 1 and word at. Typed between words that were retyped, there is no telling which two:
+		// nothing is placed (a sound further along put the words out of order, review).
+		const places = side === "before" ? [o.from] : side === "after" ? [o.to + 1] : o.heard ? [o.from + typed.between] : [];
 		const found: Span[] = [];
 		for (const at of places) {
 			const gap = { start: words[at - 1]?.end ?? 0, end: words[at]?.start ?? o.duration };
@@ -201,49 +206,108 @@ export function findAddedWords(o: {
 	return out;
 }
 
-// Which letter of `now` each letter of `old` became (-1: gone), by the longest run of letters they share, in order.
-function matched(old: string, now: string) {
-	const [a, b] = [old.toLowerCase(), now.toLowerCase()];
-	const rows = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
-	for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) rows[i][j] = a[i] === b[j] ? rows[i + 1][j + 1] + 1 : Math.max(rows[i + 1][j], rows[i][j + 1]);
-	const to = new Array<number>(a.length).fill(-1);
-	for (let i = 0, j = 0; i < a.length && j < b.length; ) {
-		if (a[i] === b[j] && rows[i][j] === rows[i + 1][j + 1] + 1) to[i++] = j++;
-		else if (rows[i + 1][j] >= rows[i][j + 1]) i++;
-		else j++;
+type Fixed = { from: number; to: number; text: string; adds?: AddedWords[] };
+// A word as it shows, and the typed-in sound it belongs to (none: it was heard, or only respelled).
+type Shown = { text: string; add?: AddedWords };
+
+// A text as its words, none of them reaching across a place where typed-in words begin or end; each with where it
+// begins, counted in letters with the spaces aside, and the typed-in words it is part of.
+function marked(text: string, adds: AddedWords[], cut?: Cut) {
+	const out: (Shown & { at: number })[] = [];
+	let at = 0;
+	for (const chunk of text.replace(/ํา/g, "ำ").split(/\s+/).filter(Boolean)) {
+		const edges = adds.flatMap((a) => [a.at - at, a.at + a.text.length - at]).filter((e) => e > 0 && e < chunk.length);
+		const marks = [0, ...[...new Set(edges)].sort((a, b) => a - b), chunk.length];
+		for (let m = 0; m + 1 < marks.length; m++)
+			for (const word of wordsOf(chunk.slice(marks[m], marks[m + 1]), cut)) {
+				out.push({ text: word, at, add: adds.find((a) => at >= a.at && at < a.at + a.text.length) });
+				at += word.length;
+			}
 	}
-	return to;
+	return out;
 }
 
-// A fix is saved again: the words typed into it before keep their sound, wherever they are in the new text now. They are
-// what stands between the letters around them that stayed, so a spelling put right inside them is still them, and words
-// taken out are gone. fresh: words just found (their letters are theirs).
-export function carryAdds(old: { text: string; adds?: AddedWords[] }, now: string, fresh: AddedWords[]): AddedWords[] {
-	if (!old.adds?.length) return [];
-	const [was, is] = [squash(old.text), squash(now)];
-	if (was.length > MAX_ADD_LETTERS || is.length > MAX_ADD_LETTERS) return [];
-	const to = matched(was, is);
-	return old.adds.flatMap((add) => {
-		if (was.slice(add.at, add.at + add.text.length) !== add.text) return [];
-		let from = 0;
-		for (let i = add.at - 1; i >= 0; i--)
-			if (to[i] >= 0) {
-				from = to[i] + 1;
-				break;
-			}
-		let end = is.length;
-		for (let i = add.at + add.text.length; i < was.length; i++)
-			if (to[i] >= 0) {
-				end = to[i];
-				break;
-			}
-		for (const f of fresh) {
-			if (f.at >= from && f.at < end) end = f.at;
-			else if (from >= f.at && from < f.at + f.text.length) from = f.at + f.text.length;
+// The words from..to of the clip (words) as they show now, with the fixes there.
+export function shownWords(fixes: Fixed[], words: { text: string }[], from: number, to: number, cut?: Cut): Shown[] {
+	const out: Shown[] = [];
+	for (let i = from; i <= to && i < words.length; i++) {
+		const fix = fixes.find((f) => f.from <= i && f.to >= i);
+		if (!fix) {
+			out.push({ text: words[i].text });
+			continue;
 		}
-		// Nothing left, or so much new text that these are other words.
-		if (end <= from || end - from > add.text.length * 3 + 6) return [];
-		return [{ ...add, text: is.slice(from, end), at: from }];
+		const all = squash(fix.text);
+		out.push(...marked(fix.text, (fix.adds ?? []).filter((a) => all.slice(a.at, a.at + a.text.length) === a.text), cut));
+		i = fix.to;
+	}
+	return out;
+}
+
+// A stretch is saved again: the words typed into it before keep their sound. Every word that showed is matched to the
+// word that now stands for it (the same, respelled, or put in its place); a typed-in sound goes to the words that
+// stand for its own, and to words newly typed right after them that found no sound of their own. Words taken out are
+// gone, and a word that was heard never takes a typed word's sound. fresh: the words just found.
+export function carryAdds(showed: Shown[], now: string, fresh: AddedWords[], cut?: Cut): AddedWords[] {
+	if (!showed.some((s) => s.add)) return [];
+	const next = marked(now, fresh, cut);
+	const [n, m] = [showed.length, next.length];
+	if (!m || n > 400 || m > 600) return [];
+	const best = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(-Infinity));
+	// How each best step goes: how many old words and how many new it takes.
+	const step = Array.from({ length: n + 1 }, () => new Array<[number, number]>(m + 1));
+	best[n][m] = 0;
+	for (let i = n; i >= 0; i--)
+		for (let j = m; j >= 0; j--) {
+			const take = (a: number, b: number, worth: number) => {
+				const total = worth + best[i + a][j + b];
+				if (total >= best[i][j]) {
+					best[i][j] = total;
+					step[i][j] = [a, b];
+				}
+			};
+			if (j < m) take(0, 1, next[j].add ? 0 : -0.1); // newly there
+			if (i < n) take(1, 0, -0.1); // taken out
+			if (i < n && j < m && !next[j].add) take(1, 1, showed[i].add ? 0.2 : 0.3); // another word in its place
+			let old = "";
+			for (let a = 1; a <= 4 && i + a <= n; a++) {
+				if (showed[i + a - 1].add !== showed[i].add) break;
+				old += showed[i + a - 1].text;
+				let joined = "";
+				for (let b = 1; b <= 4 && j + b <= m; b++) {
+					if (next[j + b - 1].add) break;
+					joined += next[j + b - 1].text;
+					if (a > 1 && b > 1) break;
+					const worth = alike(old, joined);
+					if (worth) take(a, b, worth);
+				}
+			}
+		}
+	// Whose each new word is: a typed-in sound, "heard", or nobody yet (null: newly there).
+	const owner = new Array<AddedWords | "heard" | "fresh" | null>(m).fill(null);
+	for (let i = 0, j = 0; i < n || j < m; ) {
+		const [a, b] = step[i][j] ?? [i < n ? 1 : 0, j < m ? 1 : 0];
+		for (let x = 0; x < b; x++) owner[j + x] = next[j + x].add ? "fresh" : a ? (showed[i].add ?? "heard") : null;
+		i += a;
+		j += b;
+	}
+	for (let j = 0; j < m; j++) {
+		if (owner[j] !== null) continue;
+		const before = owner[j - 1];
+		if (before && typeof before === "object") owner[j] = before;
+	}
+	// At the very start, before a typed-in word and after nothing heard: it is said with that word.
+	for (let j = m - 2; j >= 0; j--) {
+		const after = owner[j + 1];
+		if (owner[j] === null && after && typeof after === "object" && owner.slice(0, j).every((o) => o === null)) owner[j] = after;
+	}
+	const all = squash(now);
+	return [...new Set(showed.flatMap((s) => (s.add ? [s.add] : [])))].flatMap((add) => {
+		const first = owner.indexOf(add);
+		if (first < 0) return [];
+		let last = first;
+		while (owner[last + 1] === add) last++;
+		const [from, end] = [next[first].at, next[last].at + next[last].text.length];
+		return [{ ...add, text: all.slice(from, end), at: from }];
 	});
 }
 
