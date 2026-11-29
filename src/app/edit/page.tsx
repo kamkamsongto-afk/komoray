@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SignInCard, useUser } from "@/components/Account";
 import type { BadTake } from "@/lib/bad-takes";
 import { HeaderMenu } from "@/components/HeaderMenu";
+import { RenderStatus } from "@/components/RenderStatus";
 import { ScriptView } from "@/components/ScriptView";
 import { TemplatesButton } from "@/components/TemplatesBox";
 import { VideoReady } from "@/components/VideoReady";
@@ -1097,12 +1098,15 @@ export default function EditPage() {
 							Notify me on my desktop
 						</label>
 					</HeaderMenu>
+					{render.status === "processing" && (
+						<RenderStatus percent={render.percent} part={render.part && `${clock(render.part.start)}–${clock(render.part.end)}`} stopping={stopping} onStop={() => void stopVideo()} />
+					)}
 					<button
 						onClick={() => void makeVideo()}
 						disabled={render.status === "processing"}
 						className="rounded-lg bg-blue-600 px-5 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
 					>
-						{render.status === "processing" ? `Making your ${render.part ? "part" : "video"}…${render.percent === undefined ? "" : ` ${render.percent}%`}` : render.status === "done" && !render.part ? "Make video again" : "Make video"}
+						{render.status === "processing" ? "Making…" : render.status === "done" && !render.part ? "Make video again" : "Make video"}
 					</button>
 				</div>
 			</header>
@@ -1222,21 +1226,7 @@ export default function EditPage() {
 					</button>
 				</div>
 			)}
-			{render.status === "processing" && (
-				<div className="flex flex-col gap-2">
-					<div className="h-2 w-full overflow-hidden rounded-full bg-foreground/10">
-						<div className="h-full rounded-full bg-blue-600 transition-[width] duration-500" style={{ width: `${render.percent ?? 0}%` }} />
-					</div>
-					<p className="flex flex-wrap items-center gap-2 text-sm text-foreground/70">
-						<span>
-							{render.percent === undefined ? "Getting started…" : `Making your ${render.part ? `part (${clock(render.part.start)}–${clock(render.part.end)})` : "video"}… ${render.percent}%`} Keep editing or switch tabs, you&apos;ll hear a ding when it&apos;s ready.
-						</span>
-						<button onClick={() => void stopVideo()} disabled={stopping} className="rounded-md bg-foreground px-3 py-1 text-xs font-medium text-background hover:opacity-85 disabled:opacity-60" title="Stop making it. Closing the page doesn't stop it.">
-							{stopping ? "Stopping…" : "Stop"}
-						</button>
-					</p>
-				</div>
-			)}
+			{render.status === "processing" && <p className="-mt-2 text-right text-xs text-foreground/55">Keep editing or switch tabs, you&apos;ll hear a ding when it&apos;s ready.</p>}
 			{render.status === "failed" && (
 				<p className={`text-sm ${render.stopped ? "text-foreground/60" : "text-red-500"}`}>
 					{render.part ? `This part could not be made: ${render.error}` : render.error}
