@@ -978,6 +978,16 @@ def layout_file_zoom(l: dict, seconds: float, size: tuple[int, int]) -> str:
     return bg_motion_filter(l.get("fileMotion"), l.get("fileMotionZoom") if l.get("fileMotionZoom") is not None else INSERT_ZOOM, l.get("fileMotionSpeed") if l.get("fileMotionSpeed") is not None else 1.0, seconds, size, f"0x{colour}")
 
 
+def speaker_places(inserts: list[dict], texts: list[dict]) -> tuple[list[tuple[dict, list[dict]]], list[dict]]:
+    """Who places a smaller speaker, and when (speakerLayer in behind.ts). First: each picture that doesn't hide them
+    and each text that makes them smaller, with the layers that take them over while those show (a later picture; for a
+    text, any picture and a later such text). Second: every layer during which the full-size speaker is not drawn."""
+    placing = [t for t in texts if t.get("speakerScale") is not None]
+    smalls = [(ins, inserts[n + 1 :]) for n, ins in enumerate(inserts) if not ins.get("hidden")]
+    smalls += [(t, [*inserts, *placing[n + 1 :]]) for n, t in enumerate(placing)]
+    return smalls, [*inserts, *placing]
+
+
 def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: dict, inputs: dict) -> str:
     """Puts the cutout layers on the joined video `base`, in the preview's order (PlayerFrame): text behind
     the speaker, then each picture or clip fading in over the whole picture, then the speaker cut out
@@ -986,16 +996,14 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
     W, H = size
     inserts = cutout.get("inserts") or []
     person = "matte" in inputs
-    smalls = [i for i in inserts if not i.get("hidden")] if person else []
-    # Two pictures at once: the speaker goes by the one on top, the later in the list (Bring forward, lib/layers.ts),
-    # as the preview does (PlayerFrame). So a smaller speaker is only drawn while no later picture shows, hidden or not.
-    later = {id(ins): "+".join(f"between(t,{float(k['start']):.3f},{float(k['end']):.3f})" for k in inserts[n + 1 :]) for n, ins in enumerate(inserts)}
+    smalls, taken = speaker_places(inserts, cutout.get("texts") or []) if person else ([], [])
     if person:
         parts.append(f"{base}split=2[cbg][cpic]")
         base = "[cbg]"
     # Darken / Blur background while a text shows (dim, blur in behind.ts): the picture under the speaker blurred (gblur's
     # sigma is CSS blur's px) with black laid over at dim, only for the text's time, fading in and out like backdropShown.
-    for j, t in enumerate(cutout.get("texts") or []):
+    # A see-through picture darkens and blurs the video under it the same way (added 29 Nov).
+    for j, t in enumerate([*(cutout.get("texts") or []), *[i for i in inserts if i.get("seeThrough")]]):
         dim, blur = float(t.get("dim") or 0), float(t.get("blur") or 0)
         if dim <= 0 and blur < 1:
             continue
@@ -1047,13 +1055,13 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
     if not person:
         return base
     parts.append(f"[cpic][cm]alphamerge,split={1 + len(smalls)}[cper]{''.join(f'[cps{j}]' for j in range(len(smalls)))}")
-    away = "+".join(f"between(t,{float(i['start']):.3f},{float(i['end']):.3f})" for i in inserts) or "0"
+    away = "+".join(f"between(t,{float(i['start']):.3f},{float(i['end']):.3f})" for i in taken) or "0"
     parts.append(f"{base}[cper]overlay=enable='not({away})'[cfull]")
     base = "[cfull]"
-    for j, ins in enumerate(smalls):
-        a, b, k = float(ins["start"]), float(ins["end"]), float(ins["speakerScale"])
+    for j, (ins, over) in enumerate(smalls):
+        a, b, k = float(ins["start"]), float(ins["end"]), float(ins.get("speakerScale", 1))
         w = max(2, round(W * k / 2) * 2)
-        x = float(ins["speakerX"]) * W - w / 2
+        x = float(ins.get("speakerX", 0.5)) * W - w / 2
         speaker = f"[cps{j}]"
         soft = float(ins.get("soft", INSERT_EDGE_FADE) or 0)
         if soft > 0:
@@ -1071,7 +1079,8 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
             f"{speaker}scale={w}:-2," + f"format=yuva420p,{alpha_fades(a, b, INSERT_FADE, fades_of(ins))}".rstrip(",") + f"[csm{j}]"
         )
         lift = float(ins.get("speakerLift", 0)) * H
-        on_top = f"*not({later[id(ins)]})" if later[id(ins)] else ""
+        blocked = "+".join(f"between(t,{float(k['start']):.3f},{float(k['end']):.3f})" for k in over)
+        on_top = f"*not({blocked})" if blocked else ""
         parts.append(f"{base}[csm{j}]overlay=x={x:.1f}:y=main_h-overlay_h-{lift:.1f}:enable='between(t,{a:.3f},{b:.3f}){on_top}'[cs{j}]")
         base = f"[cs{j}]"
     return base

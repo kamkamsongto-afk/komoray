@@ -50,12 +50,18 @@ export type BehindText = {
 	// None = as before. Same as the backdrop in cutout_filters (render.py).
 	dim?: number;
 	blur?: number;
+	// Added 29 Nov (coach: "you can always be made smaller"): while the text shows, a smaller speaker over the video
+	// itself (usually blurred or darkened), as with a picture (Insert). None of the three = as filmed.
+	speakerScale?: number;
+	speakerX?: number;
+	speakerLift?: number;
+	soft?: number;
 } & Fades; // Fade in / Fade out switches (lib/fades.ts). Added 20 Nov
 
 export const BACKDROP = { dim: { max: 0.8 }, blur: { max: 40 }, darken: { dim: 0.55 }, blurry: { blur: 14, dim: 0.15 } };
 
-// How far a text's backdrop shows at final-video second t: 0..1, fading in and out with BEHIND.fade.
-export function backdropShown(t: BehindText, at: number) {
+// How far a text's (or a see-through picture's) backdrop shows at final-video second t: 0..1, fading with BEHIND.fade.
+export function backdropShown(t: { start: number; end: number; dim?: number; blur?: number } & Fades, at: number) {
 	if ((!t.dim && !t.blur) || at < t.start || at >= t.end) return 0;
 	return fadeLevel(t, at, BEHIND.fade);
 }
@@ -75,6 +81,8 @@ export type Insert = {
 	name?: string; // what the Timeline calls it. Starts as the uploaded file's name; older videos have none (insertName)
 	// Added 10 Nov, so videos saved before may not have them: read with ?? (picMoved, picturePlace, speakerTransform).
 	speakerLift?: number; // how far the speaker's bottom edge is raised, share of the height
+	dim?: number; // a see-through picture: the video under it darkened and blurred, as a text's (added 29 Nov)
+	blur?: number;
 	picScale?: number; // 1 = just fills the screen
 	picX?: number; // the picture's middle, away from the screen's, share of the width
 	picY?: number; // same, share of the height
@@ -191,7 +199,26 @@ export function pictureWindow(i: Insert, t: number) {
 }
 export const insertName = (i: Insert) => i.name || (i.kind === "video" ? "Clip" : "Picture");
 export const cleanInsertName = (name: unknown) => String(name ?? "").replace(/[\n\r\t]/g, " ").trim().slice(0, BEHIND.maxName);
-export const speakerTransform = (i: Insert, boxWidth: number) => `translate(${(i.speakerX - 0.5) * boxWidth}px, ${-(i.speakerLift ?? 0) * 100}%) scale(${i.speakerScale})`;
+export const speakerTransform = (i: { speakerX: number; speakerLift?: number; speakerScale: number }, boxWidth: number) => `translate(${(i.speakerX - 0.5) * boxWidth}px, ${-(i.speakerLift ?? 0) * 100}%) scale(${i.speakerScale})`;
+
+// Who places the speaker at final-video second t: the picture on top (the later in the list); with none showing, the last
+// text that makes them smaller. Null: as filmed. shown: how far in it has faded. Same as speaker_places in render.py.
+export function speakerLayer(layers: CutoutLayers, t: number) {
+	const insert = layers.inserts.findLast((i) => insertShown(i, t) > 0);
+	const text = insert ? undefined : layers.texts.findLast((x) => x.speakerScale !== undefined && fadeLevel(x, t, BEHIND.fade) > 0 && t >= x.start && t < x.end);
+	const layer = insert ?? text;
+	if (!layer) return null;
+	return {
+		insert,
+		text,
+		shown: insert ? insertShown(insert, t) : fadeLevel(text!, t, BEHIND.fade),
+		hidden: insert?.hidden === true,
+		speakerScale: layer.speakerScale ?? 1,
+		speakerX: layer.speakerX ?? 0.5,
+		speakerLift: layer.speakerLift ?? 0,
+		soft: layer.soft ?? INSERT.edgeFade,
+	};
+}
 
 // How much of the speaker's box is on the screen, 0..1, as speakerTransform places it: scale of the screen wide and
 // tall, its middle at speakerX, its bottom edge raised by speakerLift.
@@ -276,6 +303,16 @@ const INSERT_FILE = /^(insert|media)-[a-zA-Z0-9-]{1,40}\.(jpg|png|webp|gif|mp4|m
 // A file Pic & Clip can keep. Its picker offers no other: readCutout would drop the whole item on save (review 26 Nov).
 export const canBeInsert = (file: string) => INSERT_FILE.test(file) || MY_REF.test(file);
 
+// A text's smaller speaker, checked: kept only when it really moves them.
+function readSpeaker(t: Record<string, unknown>) {
+	if (t.speakerScale === undefined) return {};
+	const speakerScale = round(num(t.speakerScale, INSERT.scale.min, INSERT.scale.max, 1));
+	const speakerX = round(num(t.speakerX, INSERT.stand.min, INSERT.stand.max, 0.5), 1000);
+	const speakerLift = round(num(t.speakerLift, INSERT.lift.min, INSERT.lift.max, 0), 1000);
+	if (speakerScale === 1 && speakerX === 0.5 && speakerLift === 0) return {};
+	return { speakerScale, speakerX, speakerLift, soft: round(num(t.soft, 0, INSERT.soft.max, INSERT.edgeFade)) };
+}
+
 export function readCutout(value: unknown): CutoutLayers | null {
 	if (!value || typeof value !== "object") return null;
 	const raw = value as { texts?: unknown; inserts?: unknown };
@@ -301,6 +338,7 @@ export function readCutout(value: unknown): CutoutLayers | null {
 			lineGap: Math.round(num(t.lineGap, BEHIND.lineGap.min, BEHIND.lineGap.max, 0)),
 			...(num(t.dim, 0, BACKDROP.dim.max, 0) > 0 && { dim: round(num(t.dim, 0, BACKDROP.dim.max, 0), 100) }),
 			...(num(t.blur, 0, BACKDROP.blur.max, 0) >= 1 && { blur: Math.round(num(t.blur, 0, BACKDROP.blur.max, 0)) }),
+			...readSpeaker(t),
 			...readFades(t),
 		});
 	}
@@ -325,6 +363,8 @@ export function readCutout(value: unknown): CutoutLayers | null {
 			picX: round(num(i.picX, -INSERT.picture.move, INSERT.picture.move, 0), 1000),
 			picY: round(num(i.picY, -INSERT.picture.move, INSERT.picture.move, 0), 1000),
 			picRotate: Math.round(num(i.picRotate, -INSERT.picture.rotate, INSERT.picture.rotate, 0)),
+			...(num(i.dim, 0, BACKDROP.dim.max, 0) > 0 && { dim: round(num(i.dim, 0, BACKDROP.dim.max, 0), 100) }),
+			...(num(i.blur, 0, BACKDROP.blur.max, 0) >= 1 && { blur: Math.round(num(i.blur, 0, BACKDROP.blur.max, 0)) }),
 			seeThrough: i.seeThrough === true && !/\.(mp4|mov)$/.test(i.file),
 			picMotion: isBgMotion(i.picMotion) ? i.picMotion : "still",
 			picZoom: round(num(i.picZoom, INSERT.zoom.min, INSERT.zoom.max, INSERT.zoom.start)),

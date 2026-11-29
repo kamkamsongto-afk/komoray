@@ -4,7 +4,7 @@ import { Pause, Play, RotateCw } from "lucide-react";
 import { Anton, Bebas_Neue, Chakra_Petch, Fira_Sans, Kanit, Mitr, Poppins, Prompt, Sarabun, Itim, Sriracha, Pattaya, Chonburi, Charm, Mali, Bai_Jamjuree, K2D, Krub, Kodchasan, Trirong, Maitree, Bangers, Pacifico, Lobster, Abril_Fatface, Alfa_Slab_One, Righteous, Archivo_Black, Titan_One } from "next/font/google";
 import { type CSSProperties, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { BANNER_ANIMS, BANNER_FILE, BANNER_SCALE, BANNER_TOP, type Banner, bannerFileSrc, bannerFit, bannerInk, bannerMotion, bannerPad, bannerRoll, bannerRows, bannerStrokeShadow, bannerTall } from "@/lib/banners";
-import { backdropShown, behindMotion, type CutoutLayers, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerOnScreen, speakerTransform } from "@/lib/behind";
+import { backdropShown, behindMotion, type BehindText, type CutoutLayers, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerLayer, speakerOnScreen, speakerTransform } from "@/lib/behind";
 import { bgStyle } from "@/lib/bg-motion";
 import { clipGain, soundOf } from "@/lib/clip-sound";
 import { type FrameMe, FRAME, frameAt, frameBackMoved, frameBackPlace, frameBackWindow, frameShown, framePicture, frameRect, shapeMask, shapePolygon } from "@/lib/frame-me";
@@ -262,7 +262,7 @@ type Props = {
 	// Cutout (lib/behind.ts): text behind the speaker, pictures and clips behind a smaller speaker.
 	// person: the canvas the cut-out speaker is drawn on; files: a link to each inserted picture or clip.
 	// onInsert: the speaker dragged or resized on the video, while paused.
-	cutout?: { layers: CutoutLayers; files: Record<string, string>; person: ReactNode; onInsert?: (id: string, patch: Partial<Insert>) => void };
+	cutout?: { layers: CutoutLayers; files: Record<string, string>; person: ReactNode; onInsert?: (id: string, patch: Partial<Insert>) => void; onText?: (id: string, patch: Partial<BehindText>) => void };
 	// Frame Me (lib/frame-me.ts): the picture and the cutout layers inside a shape, over a background.
 	// onFrameChange: the frame dragged or resized on the video, while paused (left out: it can't be moved here).
 	frames?: FrameMe[];
@@ -724,27 +724,32 @@ mode === "move"
 	// Under the subtitles, in this order: text behind the speaker, an inserted picture or clip (fading in
 	// over the whole picture), then the cut-out speaker: full size over the text, or smaller in front of an
 	// insert (or hidden). Same order and sizes as the final video (render.py).
-	function cutoutLayers({ layers, files, person, onInsert }: NonNullable<Props["cutout"]>) {
-		// Two at once: the speaker goes by the one on top, the later in the list (lib/layers.ts), as the final video does
-		// (cutout_filters only draws a smaller speaker while no later picture shows, Codex review 12 Nov).
-		const insert = layers.inserts.findLast((i) => insertShown(i, outTime) > 0) as Insert | undefined;
-		const shown = insert ? insertShown(insert, outTime) : 0;
-		const soft = (insert?.soft ?? INSERT.edgeFade) * 100;
+	function cutoutLayers({ layers, files, person, onInsert, onText }: NonNullable<Props["cutout"]>) {
+		// Who places the speaker now: the picture on top, else a text that makes them smaller (speakerLayer), as the final
+		// video does (speaker_places).
+		const placed = speakerLayer(layers, outTime);
+		const soft = (placed?.soft ?? 0) * 100;
 		// Soft edges: melting at the left, right and bottom, clear towards the top. Same as cutout_filters in render.py.
 		const edges = `linear-gradient(to right, transparent 0%, #000 ${soft}%, #000 ${100 - soft}%, transparent 100%), linear-gradient(to top, transparent 0%, #000 ${soft}%)`;
-		const personStyle: CSSProperties = insert
+		const personStyle: CSSProperties = placed
 			? {
 					...(soft > 0 ? { maskImage: edges, WebkitMaskImage: edges, maskComposite: "intersect", WebkitMaskComposite: "source-in" } : {}),
 					transformOrigin: "50% 100%",
-					transform: speakerTransform(insert, boxWidth),
-					opacity: insert.hidden ? 0 : shown,
+					transform: speakerTransform(placed, boxWidth),
+					opacity: placed.hidden ? 0 : placed.shown,
 				}
 			: {};
+		// What a drag on the video changes: that picture's numbers, or that text's.
+		const move = (patch: { speakerScale?: number; speakerX?: number; speakerLift?: number }) => {
+			if (placed?.insert) onInsert?.(placed.insert.id, patch);
+			else if (placed?.text) onText?.(placed.text.id, patch);
+		};
+		const movable = Boolean(placed && !placed.hidden && (placed.insert ? onInsert : onText));
 		return (
 			<>
 				{/* Darken / Blur background while a text shows (BehindText dim, blur), under the text and the speaker. Blur in
 				    screen px (the video's px times scale), as gblur's sigma in cutout_filters is the video's px. */}
-				{layers.texts.map((t) => {
+				{[...layers.texts, ...layers.inserts.filter((i) => i.seeThrough)].map((t) => {
 					const show = backdropShown(t, outTime);
 					if (!show) return null;
 					const blur = t.blur ? `blur(${(t.blur * scale).toFixed(2)}px)` : undefined;
@@ -809,7 +814,7 @@ mode === "move"
 				</div>
 				{/* While paused: drag the speaker to move them, a top corner to resize them. Writes the same numbers as the sliders.
 				    Only once they are cut out (person): before that an empty box could be dragged off the screen unseen. */}
-				{insert && !insert.hidden && !insert.seeThrough && person && !playing && onInsert && (
+				{placed && movable && person && !playing && (
 					<div
 						title="Drag to move yourself. Drag a corner to resize."
 						onClick={(e) => speakerMoved.current && e.stopPropagation()}
@@ -820,7 +825,7 @@ mode === "move"
 							const r = e.currentTarget.getBoundingClientRect();
 							const corner = (e.target as HTMLElement).dataset.corner !== undefined;
 							const ax = r.left + r.width / 2;
-							speakerDrag.current = { corner, x: e.clientX, y: e.clientY, ax, ay: r.bottom, from: Math.hypot(e.clientX - ax, e.clientY - r.bottom), scale: insert.speakerScale, speakerX: insert.speakerX, lift: insert.speakerLift ?? 0 };
+							speakerDrag.current = { corner, x: e.clientX, y: e.clientY, ax, ay: r.bottom, from: Math.hypot(e.clientX - ax, e.clientY - r.bottom), scale: placed.speakerScale, speakerX: placed.speakerX, lift: placed.speakerLift };
 						}}
 						onPointerMove={(e) => {
 							const d = speakerDrag.current;
@@ -830,30 +835,30 @@ mode === "move"
 							if (d.corner) {
 								const scale = d.scale * (Math.hypot(e.clientX - d.ax, e.clientY - d.ay) / Math.max(1, d.from));
 								const speakerScale = Math.round(Math.min(INSERT.scale.max, Math.max(INSERT.scale.min, scale)) * 100) / 100;
-								const at = { speakerX: insert.speakerX, speakerLift: insert.speakerLift ?? 0 };
+								const at = { speakerX: placed.speakerX, speakerLift: placed.speakerLift };
 								// Made small out near an edge, they would leave the screen: brought along.
-								onInsert(insert.id, { speakerScale, ...(speakerOnScreen({ speakerScale, ...at }) < SPEAKER_LOST && speakerDragged(at.speakerX, at.speakerLift, speakerScale)) });
+								move({ speakerScale, ...(speakerOnScreen({ speakerScale, ...at }) < SPEAKER_LOST && speakerDragged(at.speakerX, at.speakerLift, speakerScale)) });
 							} else {
-								onInsert(insert.id, speakerDragged(d.speakerX + (e.clientX - d.x) / box.clientWidth, d.lift - (e.clientY - d.y) / box.clientHeight, insert.speakerScale, { speakerX: d.speakerX, speakerLift: d.lift }));
+								move(speakerDragged(d.speakerX + (e.clientX - d.x) / box.clientWidth, d.lift - (e.clientY - d.y) / box.clientHeight, placed.speakerScale, { speakerX: d.speakerX, speakerLift: d.lift }));
 							}
 						}}
 						onPointerUp={() => (speakerDrag.current = null)}
 						className="absolute inset-0 cursor-move outline-2 -outline-offset-2 outline-blue-400 outline-dashed"
-						style={{ zIndex: 1, touchAction: "none", transformOrigin: "50% 100%", transform: speakerTransform(insert, boxWidth) }}
+						style={{ zIndex: 1, touchAction: "none", transformOrigin: "50% 100%", transform: speakerTransform(placed, boxWidth) }}
 					>
 						{["top-0 left-0", "top-0 right-0"].map((at) => (
-							<span key={at} data-corner="" className={`absolute ${at} h-4 w-4 cursor-nwse-resize rounded-sm bg-blue-400`} style={{ transform: `scale(${1 / insert.speakerScale})` }} />
+							<span key={at} data-corner="" className={`absolute ${at} h-4 w-4 cursor-nwse-resize rounded-sm bg-blue-400`} style={{ transform: `scale(${1 / placed.speakerScale})` }} />
 						))}
 					</div>
 				)}
-				{insert && !insert.hidden && !insert.seeThrough && person && onInsert && speakerOnScreen(insert) < SPEAKER_LOST && (
+				{placed && movable && person && speakerOnScreen(placed) < SPEAKER_LOST && (
 					<div className="pointer-events-none absolute inset-x-0 top-1/4 flex justify-center px-2" style={{ zIndex: 3 }}>
 						<button
 							type="button"
 							onPointerDown={(e) => e.stopPropagation()}
 							onClick={(e) => {
 								e.stopPropagation(); // not also play
-								onInsert(insert.id, { speakerX: 0.25, speakerLift: 0 });
+								move({ speakerX: placed.insert ? 0.25 : 0.5, speakerLift: 0 });
 							}}
 							className="pointer-events-auto rounded-full bg-blue-600 px-3 py-1.5 text-center text-xs font-medium text-white shadow-lg hover:bg-blue-700"
 						>
