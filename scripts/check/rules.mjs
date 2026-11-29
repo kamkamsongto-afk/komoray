@@ -289,6 +289,18 @@ if (bugs.includes("`findAddedWords`")) {
 			[[["very", 2.1]], [0.2, 0.6, 2.1, 3.4], true, true, [["yes", 2.1]]],
 		);
 	});
+	check("Typed-in words: a Thai one that joins its neighbour into one word keeps its sound (review, 29 Nov)", () => {
+		// "ควม" heard, "รัก" typed after it, then the first word's spelling put right: the dictionary reads "ความรัก".
+		const save = session([w("ควม", 1.0, 1.5), w("ดี", 3.4, 3.8)], [[2.1, 2.8]]);
+		save(0, 0, "ควมรัก");
+		const respelled = save(0, 0, "ความรัก");
+		const both = session([w("ความ", 1.0, 1.5), w("ดี", 3.4, 3.8)], [[2.1, 2.8]]);
+		both(1, 1, "รักดี");
+		const wider = both(0, 1, "ความรักดี");
+		// Taken out, it stays out.
+		const gone = both(0, 1, "ความดี");
+		return same([respelled.adds, wider.adds, gone.adds, respelled.inOrder], [[["รัก", 2.1]], [["รัก", 2.1]], [], true]);
+	});
 	check("Typed-in words: never out of order, and never a later sound in place of the one beside (review, 29 Nov)", () => {
 		// Retyped words ("Alpha"), then a word typed between them while the only unheard voice is further along.
 		const clip = [w("alpha", 1.0, 1.4), w("bravo", 1.7, 1.9), w("charlie", 3.0, 3.4), w("delta", 5.0, 5.4)];
