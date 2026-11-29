@@ -4,6 +4,8 @@ import { Pause, Play, RotateCw } from "lucide-react";
 import { Anton, Bebas_Neue, Chakra_Petch, Fira_Sans, Kanit, Mitr, Poppins, Prompt, Sarabun, Itim, Sriracha, Pattaya, Chonburi, Charm, Mali, Bai_Jamjuree, K2D, Krub, Kodchasan, Trirong, Maitree, Bangers, Pacifico, Lobster, Abril_Fatface, Alfa_Slab_One, Righteous, Archivo_Black, Titan_One } from "next/font/google";
 import { type CSSProperties, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { BANNER_ANIMS, BANNER_FILE, BANNER_SCALE, BANNER_TOP, type Banner, bannerFileSrc, bannerFit, bannerInk, bannerMotion, bannerPad, bannerRoll, bannerRows, bannerStrokeShadow, bannerTall } from "@/lib/banners";
+import type { Graphic } from "@/lib/graphics";
+import { GraphicLayer } from "./GraphicLayer";
 import { backdropShown, behindMotion, type CutoutLayers, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerOnScreen, speakerTransform } from "@/lib/behind";
 import { bgStyle } from "@/lib/bg-motion";
 import { clipGain, soundOf } from "@/lib/clip-sound";
@@ -257,6 +259,8 @@ type Props = {
 	zoom?: number; // Auto zoom for pictures that don't zoom themselves (the <video> player)
 	banners?: Banner[];
 	onBannersChange?: (banners: Banner[]) => void; // dragged or resized on the video (while paused)
+	graphics?: Graphic[]; // motion graphics (lib/graphics.ts)
+	onGraphicsChange?: (graphics: Graphic[]) => void; // dragged on the video (while paused)
 	speed?: number;
 	onSpeedChange?: (speed: number) => void; // left out: this player can't change speed
 	// Cutout (lib/behind.ts): text behind the speaker, pictures and clips behind a smaller speaker.
@@ -554,6 +558,8 @@ export function PlayerFrame({
 	zoom = 1,
 	banners = [],
 	onBannersChange,
+	graphics = [],
+	onGraphicsChange,
 	speed = 1,
 	onSpeedChange,
 	cutout,
@@ -1231,6 +1237,7 @@ lineHeight: `${row.size * size}px`,
 							</div>
 						);
 					})}
+					<GraphicLayer graphics={graphics} time={outTime} width={W} height={H} onChange={playing ? undefined : onGraphicsChange} />
 					{subtitle.logoImage ? (
 						// The logo picture, logoSize px wide, in its corner (the overlay in render.py). Keyed by the picture,
 						// so another Brand Kit's logo starts out loading, never showing the last one (LogoPicture).

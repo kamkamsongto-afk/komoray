@@ -1,8 +1,8 @@
 // A motion graphic on the video (docs/motion-graphics.md): so far the arrows. Its movement is a few key moments with
 // straight lines between them, so the preview and the final video (graphic_events in modal_app/render.py) work out the
 // very same place and strength for every instant. Sizes in px of the final video; times in its seconds.
-import { ARROW_LENGTH, type ArrowStyle, arrowShape, type Point } from "./graphic-shapes";
-import { graphicRounds, type GraphicTiming } from "./graphic-timing";
+import { ARROW_LENGTH, ARROW_STYLES, type ArrowStyle, arrowShape, type Point } from "./graphic-shapes";
+import { ARROW_TIMING, graphicRounds, type GraphicTiming, readTiming } from "./graphic-timing";
 
 // fade: fades in and out where it is. slide: comes in from the video's edge, the way it points. bounce: keeps nudging.
 export type GraphicAnim = "fade" | "slide" | "bounce";
@@ -107,4 +107,58 @@ export function graphicOutline(g: Pick<Graphic, "style" | "angle" | "size">, wid
 	const shape = arrowShape(g.style, g.angle);
 	const place = (list: Point[][]) => list.map((polygon) => polygon.map(([x, y]): Point => [scale * (x * cos - y * sin), scale * (x * sin + y * cos)]));
 	return { fill: place(shape.fill), marks: place(shape.marks) };
+}
+
+export const MAX_GRAPHICS = 20; // MAX_GRAPHICS in render.py
+export const GRAPHIC_SECONDS = 6; // a new strip's length: two rounds with the usual timing
+
+export const newArrow = (start: number, end: number): Graphic => ({
+	id: crypto.randomUUID(),
+	kind: "arrow",
+	start,
+	end,
+	style: "classic",
+	angle: 0,
+	x: 0.5,
+	y: 0.35,
+	size: 0.35,
+	color: "#FFE600",
+	edge: 0,
+	edgeColor: "#000000",
+	anim: "fade",
+	timing: ARROW_TIMING,
+});
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const within = (value: unknown, min: number, max: number, other: number, by: number) => (typeof value === "number" && Number.isFinite(value) ? Math.round(Math.min(max, Math.max(min, value)) * by) / by : other);
+
+// Graphics sent by the browser, checked. Null if it isn't a list.
+export function readGraphics(value: unknown): Graphic[] | null {
+	if (!Array.isArray(value)) return null;
+	const out: Graphic[] = [];
+	for (const raw of value.slice(0, MAX_GRAPHICS) as Partial<Record<keyof Graphic, unknown>>[]) {
+		if (raw?.kind !== "arrow") continue;
+		const start = Number(raw.start);
+		const end = Number(raw.end);
+		if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) continue;
+		const usual = newArrow(0, 1);
+		const angle = within(raw.angle, -360000, 360000, 0, 10);
+		out.push({
+			id: String(raw.id ?? "").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 40) || usual.id,
+			kind: "arrow",
+			start: Math.round(start * 100) / 100,
+			end: Math.round(end * 100) / 100,
+			style: typeof raw.style === "string" && Object.hasOwn(ARROW_STYLES, raw.style) ? (raw.style as ArrowStyle) : usual.style,
+			angle: ((angle % 360) + 360) % 360,
+			x: within(raw.x, 0, 1, usual.x, 1000),
+			y: within(raw.y, 0, 1, usual.y, 1000),
+			size: within(raw.size, GRAPHIC.size.min, GRAPHIC.size.max, usual.size, 1000),
+			color: typeof raw.color === "string" && HEX.test(raw.color) ? raw.color.toUpperCase() : usual.color,
+			edge: within(raw.edge, GRAPHIC.edge.min, GRAPHIC.edge.max, usual.edge, 1),
+			edgeColor: typeof raw.edgeColor === "string" && HEX.test(raw.edgeColor) ? raw.edgeColor.toUpperCase() : usual.edgeColor,
+			anim: typeof raw.anim === "string" && Object.hasOwn(GRAPHIC_ANIMS, raw.anim) ? (raw.anim as GraphicAnim) : usual.anim,
+			timing: readTiming(raw.timing, ARROW_TIMING),
+		});
+	}
+	return out;
 }

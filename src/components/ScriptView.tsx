@@ -1,12 +1,13 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Columns2, Crop, Film, FolderInput, GripHorizontal, Layers, type LucideIcon, Palette, Pencil, Scissors, Search, Shapes, Sparkles, Tag, Trash2, Type, Undo2, X, ZoomIn } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, Crop, Film, FolderInput, GripHorizontal, Layers, type LucideIcon, MoveUpRight, Palette, Pencil, Scissors, Search, Shapes, Sparkles, Tag, Trash2, Type, Undo2, X, ZoomIn } from "lucide-react";
 import { type CSSProperties, Fragment, memo, type PointerEvent as ReactPointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { KIND_NOTE, learnFromFix } from "@/lib/word-rules";
 import { fixesNeedThaiCut, loadThaiCut, useThaiCut } from "@/lib/thai-cut";
 import { addedSound, findAddedWords, wordsOf } from "@/lib/added-words";
 import { allCuts, findInside, type Fix, fixedWords, LEAD_BREAK, LINE_BREAK, MAX_FIX_LENGTH, mergeSpans, normText, setFix, subtractSpans, TRAIL, TRAIL_BREAK, withNeighbours, type WordFix } from "@/lib/edit";
 import { BANNER, BANNER_FILE, type Banner } from "@/lib/banners";
+import type { Graphic } from "@/lib/graphics";
 import { cleanInsertName, type CutoutLayers, INSERT, type Insert } from "@/lib/behind";
 import { addToLibrary, filesInUse, type LibraryItem, loadLibrary, projectFileSrc } from "@/lib/media-library";
 import type { useCutout } from "@/lib/use-cutout";
@@ -21,6 +22,7 @@ import { type PreviewHandle, PreviewPlayer } from "./PreviewPlayer";
 import { type StudioMedia, StudioPlayer } from "./StudioPlayer";
 import { type ControlSection, SubtitleControls } from "./SubtitleControls";
 import { BannerControls } from "./BannerControls";
+import { GraphicControls } from "./GraphicControls";
 import { CutoutControls } from "./CutoutControls";
 import { FrameControls } from "./FrameControls";
 import type { FrameMe } from "@/lib/frame-me";
@@ -230,6 +232,8 @@ type Props = {
 	startKit?: string; // the Brand Kit picked when uploading (lib/upload-options.ts)
 	banners: Banner[];
 	onBannersChange: (banners: Banner[]) => void;
+	graphics: Graphic[];
+	onGraphicsChange: (graphics: Graphic[]) => void;
 	// Cutout (lib/behind.ts): text behind the speaker, pictures and clips behind a smaller speaker.
 	cutoutLayers: CutoutLayers;
 	onCutoutChange: (layers: CutoutLayers) => void;
@@ -249,12 +253,13 @@ type Props = {
 
 // What can be opened under the video. Nothing is open at first: the editor stays calm, and every
 // setting is a click away (here, or by clicking its part of the timeline).
-type Panel = ControlSection | "banners" | "cutout" | "frame" | "layout" | "import";
+type Panel = ControlSection | "banners" | "graphic" | "cutout" | "frame" | "layout" | "import";
 const SCRIPT_HEIGHT = "komoray.scriptHeight"; // the script box's dragged height, px
 const PANELS: { id: Panel; icon: LucideIcon; name: string }[] = [
 	{ id: "text", icon: Type, name: "Subtitles" },
 	{ id: "zoom", icon: ZoomIn, name: "Zoom" },
 	{ id: "banners", icon: Tag, name: "Banners" },
+	{ id: "graphic", icon: MoveUpRight, name: "Motion" }, // arrows that point at things (coach 29 Nov)
 	{ id: "cutout", icon: Layers, name: "Cutout" }, // only for people with Cutout on (/admin)
 	{ id: "frame", icon: Shapes, name: "Frame Me" }, // the speaker in a shape, nothing cut out (coach, 12 Nov)
 	{ id: "layout", icon: Columns2, name: "Layout" }, // the screen split: you and a picture or clip (coach, 14 Nov)
@@ -294,6 +299,8 @@ export function ScriptView({
 	startKit,
 	banners,
 	onBannersChange,
+	graphics,
+	onGraphicsChange,
 	cutoutLayers,
 	onCutoutChange,
 	cutout,
@@ -339,6 +346,7 @@ export function ScriptView({
 	const [speed, setSpeed] = useState(1); // the preview's; outlives the player, which is made again after the Original
 	const [panel, setPanel] = useState<Panel | null>(null);
 	const [focusBanner, setFocusBanner] = useState<string | null>(null);
+	const [focusGraphic, setFocusGraphic] = useState<string | null>(null);
 	const [focusCutout, setFocusCutout] = useState<string | null>(null);
 	const [focusFrame, setFocusFrame] = useState<string | null>(null);
 	const [focusLayout, setFocusLayout] = useState<string | null>(null);
@@ -447,7 +455,7 @@ export function ScriptView({
 	// Into it, not at its very start (still fading in, so it looked as if nothing was there), and left where it is if
 	// already well inside it (coach, 17 Nov: spotInside). One just added isn't in the lists yet: half a second in.
 	const reveal = (id: string, start: number) => {
-		const thing = [...banners, ...cutoutLayers.texts, ...cutoutLayers.inserts, ...frames, ...layouts].find((x) => x.id === id);
+		const thing = [...banners, ...graphics, ...cutoutLayers.texts, ...cutoutLayers.inserts, ...frames, ...layouts].find((x) => x.id === id);
 		const spot = thing && thing.start === start ? spotInside(thing.start, thing.end, toOutSeconds(timeRef.current, segments)) : start + 0.5;
 		jump(toSourceSeconds(Math.min(spot, totalFrames(segments) / FPS), segments));
 		setRevealed((s) => ({ id, n: (s?.n ?? 0) + 1 }));
@@ -1311,6 +1319,8 @@ if (!panel) return;
 							onPlayingChange={setPlaying}
 							banners={banners}
 							onBannersChange={onBannersChange}
+							graphics={graphics}
+							onGraphicsChange={onGraphicsChange}
 							frames={frames}
 							onFrameChange={panel === "frame" ? changeFrame : undefined}
 							layouts={layouts}
@@ -1339,6 +1349,8 @@ if (!panel) return;
 							onPlayingChange={setPlaying}
 							banners={banners}
 							onBannersChange={onBannersChange}
+							graphics={graphics}
+							onGraphicsChange={onGraphicsChange}
 							frames={frames}
 							onFrameChange={panel === "frame" ? changeFrame : undefined}
 							layouts={layouts}
@@ -1447,7 +1459,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 									<X className="h-4 w-4" aria-hidden />
 								</button>
 							</div>
-					{panel !== "banners" && panel !== "cutout" && panel !== "frame" && panel !== "layout" && panel !== "import" && (
+					{panel !== "banners" && panel !== "graphic" && panel !== "cutout" && panel !== "frame" && panel !== "layout" && panel !== "import" && (
 						<SubtitleControls
 							style={panel === "zoom" && zoomDraft ? zoomDraft : subtitle}
 							onChange={panel === "zoom" ? setZoomDraft : onSubtitleChange}
@@ -1682,6 +1694,17 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							onUseInPicClip={cutout.on ? putInPicClip : undefined}
 							usedNow={filesInUse({ banners, cutout: cutoutLayers, frames, layouts })}
 							onUploading={importUploading}
+						/>
+					)}
+					{panel === "graphic" && (
+						<GraphicControls
+							graphics={graphics}
+							onChange={onGraphicsChange}
+							now={() => toOutSeconds(timeRef.current, segments)}
+							total={totalFrames(segments) / FPS}
+							focus={focusGraphic}
+							fresh={fresh}
+							onReveal={reveal}
 						/>
 					)}
 					{panel === "banners" && (
@@ -1981,6 +2004,12 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 					zoomEditing={mode === "preview" && panel === "zoom"}
 					onOpenZoom={() => (panel === "zoom" ? setPanel(null) : openPanel("zoom"))}
 					onOpenSubtitles={() => openPanel("text")}
+					graphics={graphics}
+					onGraphicsChange={onGraphicsChange}
+					onOpenGraphics={(id) => {
+						setFocusGraphic(id);
+						openPanel("graphic");
+					}}
 					banners={banners}
 					onBannersChange={onBannersChange}
 					onOpenBanners={(id) => {
