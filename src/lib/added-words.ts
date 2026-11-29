@@ -211,12 +211,13 @@ type Fixed = { from: number; to: number; text: string; adds?: AddedWords[] };
 type Shown = { text: string; add?: AddedWords };
 
 // A text as its words, none of them reaching across a place where typed-in words begin or end; each with where it
-// begins, counted in letters with the spaces aside, and the typed-in words it is part of.
-function marked(text: string, adds: AddedWords[], cut?: Cut) {
+// begins, counted in letters with the spaces aside, and the typed-in words it is part of. splits: more places no word
+// may reach across.
+function marked(text: string, adds: AddedWords[], cut?: Cut, splits: number[] = []) {
 	const out: (Shown & { at: number })[] = [];
 	let at = 0;
 	for (const chunk of text.replace(/ํา/g, "ำ").split(/\s+/).filter(Boolean)) {
-		const edges = adds.flatMap((a) => [a.at - at, a.at + a.text.length - at]).filter((e) => e > 0 && e < chunk.length);
+		const edges = [...adds.flatMap((a) => [a.at, a.at + a.text.length]), ...splits].map((e) => e - at).filter((e) => e > 0 && e < chunk.length);
 		const marks = [0, ...[...new Set(edges)].sort((a, b) => a - b), chunk.length];
 		for (let m = 0; m + 1 < marks.length; m++)
 			for (const word of wordsOf(chunk.slice(marks[m], marks[m + 1]), cut)) {
@@ -249,7 +250,16 @@ export function shownWords(fixes: Fixed[], words: { text: string }[], from: numb
 // gone, and a word that was heard never takes a typed word's sound. fresh: the words just found.
 export function carryAdds(showed: Shown[], now: string, fresh: AddedWords[], cut?: Cut): AddedWords[] {
 	if (!showed.some((s) => s.add)) return [];
-	const next = marked(now, fresh, cut);
+	// A typed-in Thai word still there letter for letter, in a text no shorter than before, stays a word of its own: the
+	// dictionary may now read it and its neighbour as one ("ความ" + "รัก" = "ความรัก"), and its sound was lost with it.
+	const all = squash(now);
+	const shorter = all.length < showed.reduce((sum, s) => sum + squash(s.text).length, 0);
+	const splits = showed.flatMap((s) => {
+		if (!s.add || shorter || !THAI.test(s.add.text)) return [];
+		const at = all.indexOf(s.add.text);
+		return at >= 0 && at === all.lastIndexOf(s.add.text) ? [at, at + s.add.text.length] : [];
+	});
+	const next = marked(now, fresh, cut, splits);
 	const [n, m] = [showed.length, next.length];
 	if (!m || n > 400 || m > 600) return [];
 	const best = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(-Infinity));
@@ -300,7 +310,6 @@ export function carryAdds(showed: Shown[], now: string, fresh: AddedWords[], cut
 		const after = owner[j + 1];
 		if (owner[j] === null && after && typeof after === "object" && owner.slice(0, j).every((o) => o === null)) owner[j] = after;
 	}
-	const all = squash(now);
 	return [...new Set(showed.flatMap((s) => (s.add ? [s.add] : [])))].flatMap((add) => {
 		const first = owner.indexOf(add);
 		if (first < 0) return [];
