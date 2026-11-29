@@ -380,7 +380,29 @@ def speaker(cases):
     return out
 
 
-SECTIONS = {f.__name__: f for f in (graphics, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, framing, logo, words, layout_file, frame_back, wraps)}
+def joined(cases):
+    """The command join_parts runs: copied, and every part given the source's colour labels. Facebook froze a video
+    whose parts were labelled differently (29 Nov). No video is read or made."""
+    import tempfile
+
+    real = r.subprocess, r.source_colours, r.duration_of
+    out = []
+    try:
+        for c in cases:
+            ran = []
+            r.subprocess = types.SimpleNamespace(run=lambda cmd, **k: ran.append(cmd) or types.SimpleNamespace(returncode=0, stderr=""))
+            r.source_colours = lambda _, c=c: c["colours"]
+            r.duration_of = lambda _: 1.0
+            with tempfile.TemporaryDirectory() as tmp:
+                r.join_parts([Path(tmp, "part-0.mp4")], None, Path(tmp, "final.mp4"), r.FPS, Path(tmp, "source"))
+            cmd = ran[0]
+            out.append({"video": cmd[cmd.index("-c") + 1], "label": cmd[cmd.index("-bsf:v") + 1] if "-bsf:v" in cmd else "none"})
+    finally:
+        r.subprocess, r.source_colours, r.duration_of = real
+    return out
+
+
+SECTIONS = {f.__name__: f for f in (joined, graphics, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, framing, logo, words, layout_file, frame_back, wraps)}
 
 if __name__ == "__main__":
     asked = json.loads(sys.stdin.buffer.read().decode("utf-8"))
