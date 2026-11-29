@@ -1,0 +1,225 @@
+// A motion graphic on the video (docs/motion-graphics.md): so far the arrows. Its movement is a few key moments with
+// straight lines between them, so the preview and the final video (graphic_events in modal_app/render.py) work out the
+// very same place and strength for every instant. Sizes in px of the final video; times in its seconds.
+import { ARROW_LENGTH, ARROW_STYLES, type ArrowStyle, arrowShape, type Point } from "./graphic-shapes";
+import { ARROW_TIMING, graphicRounds, type GraphicTiming, readTiming } from "./graphic-timing";
+import { type Fades, fadesOn, readFades } from "./fades";
+
+// slide: comes in from the video's edge, the way it points. bounce: keeps nudging. reflect: stays where it is while a
+// light passes over it (in place of the plain Fade, coach 29 Nov). Fading in and out has its own switches (lib/fades.ts).
+export type GraphicAnim = "slide" | "bounce" | "reflect";
+export const GRAPHIC_ANIMS: Record<GraphicAnim, { name: string }> = { slide: { name: "Slide in" }, bounce: { name: "Bounce" }, reflect: { name: "Reflect" } };
+
+// start / end: its strip on the Timeline. angle: degrees clockwise, 0 = pointing right. x / y: its middle, shares of the
+// video's width / height. size: its length, share of the width. edge: the outline, px.
+export type Graphic = {
+	id: string;
+	kind: "arrow";
+	start: number;
+	end: number;
+	style: ArrowStyle;
+	angle: number;
+	x: number;
+	y: number;
+	size: number;
+	color: string;
+	edge: number;
+	edgeColor: string;
+	anim: GraphicAnim;
+	timing: GraphicTiming;
+} & Fades; // Fade in / Fade out switches
+
+// Same as GRAPHIC in render.py. bounce: how far it nudges back, share of its length; beat: seconds there and back.
+export const GRAPHIC = { fade: 0.25, bounce: 0.12, beat: 0.6, size: { min: 0.05, max: 1.5 }, edge: { min: 0, max: 40 } };
+// Slide in: [seconds after it starts, how much of the way is still to go].
+const SLIDE: Point[] = [[0, 1], [0.12, 0.45], [0.24, 0.15], [0.4, 0]];
+// Bounce: [share of a beat, share of the nudge].
+const BEAT: Point[] = [[0, 0], [0.25, 0.7], [0.5, 1], [0.75, 0.7]];
+// Reflect, as SHINE in render.py. after: seconds into a round before the first pass, and kept free at its end; long: one
+// pass; every: from one pass to the next. bands: [width, share of the graphic's own; how solid], the wide faint ones
+// under the narrow bright one, which reads as light shading off.
+export const SHINE = { after: 0.25, long: 0.8, every: 1.6, bands: [[0.64, 0.07], [0.54, 0.08], [0.45, 0.08], [0.36, 0.09], [0.28, 0.1], [0.2, 0.11], [0.13, 0.12], [0.07, 0.14]] as Point[] };
+
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+const centi = (t: number) => Math.round(t * 100) / 100; // subtitle files keep time to 1/100 s
+
+// The value at t on a line through the keys [time, value], flat before the first and after the last.
+function along(keys: Point[], t: number) {
+	if (t <= keys[0][0]) return keys[0][1];
+	for (let i = 1; i < keys.length; i++) {
+		const [a, b] = [keys[i - 1], keys[i]];
+		if (t < b[0]) return a[1] + ((b[1] - a[1]) * (t - a[0])) / (b[0] - a[0]);
+	}
+	return keys[keys.length - 1][1];
+}
+
+// How far behind its place (px, against the way it points) a sliding graphic starts: just wholly off the video.
+export function slideReach(g: Pick<Graphic, "x" | "y" | "angle" | "size" | "edge">, width: number, height: number) {
+	const out = g.size * width * 0.5 + g.edge;
+	const turn = (g.angle * Math.PI) / 180;
+	const reach = [
+		[Math.cos(turn), g.x * width, width],
+		[Math.sin(turn), g.y * height, height],
+	].flatMap(([way, at, all]) => (way > 0.001 ? [(at + out) / way] : way < -0.001 ? [(all - at + out) / -way] : []));
+	return Math.min(...reach);
+}
+
+export type GraphicKey = { t: number; opacity: number; back: number };
+
+// One round's key moments, in order.
+export function graphicKeys(g: Graphic, round: { from: number; to: number }, width: number, height: number): GraphicKey[] {
+	const [from, to] = [centi(round.from), centi(round.to)];
+	if (to <= from) return [];
+	// Fading in and out, each by its switch; a round too short for both ramps is most solid halfway.
+	const on = fadesOn(g);
+	const room = on.in && on.out ? (to - from) / 2 : to - from;
+	const peak = on.in || on.out ? Math.min(1, room / GRAPHIC.fade) : 1;
+	const ramp = Math.min(GRAPHIC.fade, room);
+	const strength: Point[] = [
+		[from, on.in ? 0 : peak],
+		...(on.in ? [[centi(from + ramp), peak] as Point] : []),
+		...(on.out ? [[centi(to - ramp), peak] as Point] : []),
+		[to, on.out ? 0 : peak],
+	];
+	let back: Point[] = [[from, 0]];
+	if (g.anim === "slide") {
+		const reach = slideReach(g, width, height);
+		back = SLIDE.map(([after, share]): Point => [centi(from + after), reach * share]);
+	} else if (g.anim === "bounce") {
+		const nudge = GRAPHIC.bounce * g.size * width;
+		back = [];
+		for (let beat = 0; from + beat * GRAPHIC.beat <= to; beat++)
+			for (const [share, much] of BEAT) back.push([centi(from + (beat + share) * GRAPHIC.beat), nudge * much]);
+	}
+	const times = [...new Set([from, to, ...strength.map((k) => k[0]), ...back.map((k) => k[0])])].filter((t) => t >= from && t <= to).sort((a, b) => a - b);
+	return times.map((t) => ({ t, opacity: along(strength, t), back: along(back, t) }));
+}
+
+// Where it is at second t: how solid, and its middle in px. Null: not on screen.
+export function graphicPose(g: Graphic, t: number, width: number, height: number) {
+	for (const round of graphicRounds(g.start, g.end, g.timing)) {
+		const keys = graphicKeys(g, round, width, height);
+		if (!keys.length || t < keys[0].t || t >= keys[keys.length - 1].t) continue;
+		const opacity = along(keys.map((k): Point => [k.t, k.opacity]), t);
+		const back = along(keys.map((k): Point => [k.t, k.back]), t);
+		const turn = (g.angle * Math.PI) / 180;
+		return { opacity, x: g.x * width - Math.cos(turn) * back, y: g.y * height - Math.sin(turn) * back };
+	}
+	return null;
+}
+
+// The light's passes over one round of a Reflect graphic. end: where a pass is cut short; the light would be at its far
+// side at from + SHINE.long.
+export function shineSweeps(g: Pick<Graphic, "anim">, round: { from: number; to: number }) {
+	const out: { from: number; end: number }[] = [];
+	if (g.anim !== "reflect") return out;
+	const last = centi(round.to - SHINE.after);
+	for (let k = 0; ; k++) {
+		const from = centi(round.from + SHINE.after + k * SHINE.every);
+		const end = Math.min(last, centi(from + SHINE.long));
+		if (end - from < 0.1) return out;
+		out.push({ from, end });
+	}
+}
+
+// Where one band of the light is, `p` of the way across (0 just before the graphic, 1 just past it): its left and right
+// edge, px from the graphic's middle. left, right: the graphic's own edges.
+export function shineBand(left: number, right: number, p: number, share: number): Point {
+	const span = right - left;
+	const widest = span * SHINE.bands[0][0];
+	const middle = left - widest / 2 + p * (span + widest);
+	return [middle - (span * share) / 2, middle + (span * share) / 2];
+}
+
+// The light's colour: white, or on a nearly white arrow (where white wouldn't show) a pale blue.
+export function shineColor(color: string) {
+	const n = parseInt(color.slice(1), 16);
+	return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 225 ? "#8FD0FF" : "#FFFFFF";
+}
+
+// The bands showing at second t, if the light is passing: [left, right, how solid].
+export function graphicShine(g: Graphic, t: number, width: number) {
+	for (const round of graphicRounds(g.start, g.end, g.timing)) {
+		const pass = shineSweeps(g, { from: centi(round.from), to: centi(round.to) }).find((s) => t >= s.from && t < s.end);
+		if (!pass) continue;
+		const xs = graphicOutline(g, width).fill.flat().map((point) => point[0]);
+		const [left, right] = [Math.min(...xs), Math.max(...xs)];
+		return SHINE.bands.map(([share, solid]) => [...shineBand(left, right, (t - pass.from) / SHINE.long, share), solid]);
+	}
+	return null;
+}
+
+// Where to put the video so a change to g can be seen: arrived and solid, in the round going on or the next one. Null:
+// it is in view already. Changed while the video stood in a gap, or on its first fading frame, picking one style after
+// another showed nothing, as if it could not be changed (coach 29 Nov).
+export function momentToSee(g: Graphic, now: number) {
+	const rounds = graphicRounds(g.start, g.end, g.timing);
+	const solid = rounds.some((r) => now >= r.from + Math.min(0.45, (r.to - r.from) / 2) - 0.02 && now <= r.to - Math.min(GRAPHIC.fade, (r.to - r.from) / 2) + 0.02);
+	const round = rounds.find((r) => r.to > now) ?? rounds[rounds.length - 1];
+	return solid || !round ? null : centi(round.from + Math.min(0.65, (round.to - round.from) / 2));
+}
+
+// Its polygons turned and sized, px from its middle.
+export function graphicOutline(g: Pick<Graphic, "style" | "angle" | "size">, width: number) {
+	const scale = (clamp(g.size, GRAPHIC.size.min, GRAPHIC.size.max) * width) / ARROW_LENGTH;
+	const turn = (g.angle * Math.PI) / 180;
+	const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+	const shape = arrowShape(g.style, g.angle);
+	const place = (list: Point[][]) => list.map((polygon) => polygon.map(([x, y]): Point => [scale * (x * cos - y * sin), scale * (x * sin + y * cos)]));
+	return { fill: place(shape.fill), marks: place(shape.marks) };
+}
+
+export const MAX_GRAPHICS = 20; // MAX_GRAPHICS in render.py
+export const GRAPHIC_SECONDS = 6; // a new strip's length: two rounds with the usual timing
+
+export const newArrow = (start: number, end: number): Graphic => ({
+	id: crypto.randomUUID(),
+	kind: "arrow",
+	start,
+	end,
+	style: "classic",
+	angle: 0,
+	x: 0.5,
+	y: 0.35,
+	size: 0.35,
+	color: "#FFE600",
+	edge: 0,
+	edgeColor: "#000000",
+	anim: "reflect",
+	timing: ARROW_TIMING,
+});
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const within = (value: unknown, min: number, max: number, other: number, by: number) => (typeof value === "number" && Number.isFinite(value) ? Math.round(Math.min(max, Math.max(min, value)) * by) / by : other);
+
+// Graphics sent by the browser, checked. Null if it isn't a list.
+export function readGraphics(value: unknown): Graphic[] | null {
+	if (!Array.isArray(value)) return null;
+	const out: Graphic[] = [];
+	for (const raw of value.slice(0, MAX_GRAPHICS) as Partial<Record<keyof Graphic, unknown>>[]) {
+		if (raw?.kind !== "arrow") continue;
+		const start = Number(raw.start);
+		const end = Number(raw.end);
+		if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) continue;
+		const usual = newArrow(0, 1);
+		const angle = within(raw.angle, -360000, 360000, 0, 10);
+		out.push({
+			id: String(raw.id ?? "").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 40) || usual.id,
+			kind: "arrow",
+			start: Math.round(start * 100) / 100,
+			end: Math.round(end * 100) / 100,
+			style: typeof raw.style === "string" && Object.hasOwn(ARROW_STYLES, raw.style) ? (raw.style as ArrowStyle) : usual.style,
+			angle: ((angle % 360) + 360) % 360,
+			x: within(raw.x, 0, 1, usual.x, 1000),
+			y: within(raw.y, 0, 1, usual.y, 1000),
+			size: within(raw.size, GRAPHIC.size.min, GRAPHIC.size.max, usual.size, 1000),
+			color: typeof raw.color === "string" && HEX.test(raw.color) ? raw.color.toUpperCase() : usual.color,
+			edge: within(raw.edge, GRAPHIC.edge.min, GRAPHIC.edge.max, usual.edge, 1),
+			edgeColor: typeof raw.edgeColor === "string" && HEX.test(raw.edgeColor) ? raw.edgeColor.toUpperCase() : usual.edgeColor,
+			anim: typeof raw.anim === "string" && Object.hasOwn(GRAPHIC_ANIMS, raw.anim) ? (raw.anim as GraphicAnim) : usual.anim,
+			timing: readTiming(raw.timing, ARROW_TIMING),
+			...readFades(raw),
+		});
+	}
+	return out;
+}

@@ -3,6 +3,8 @@
 import { AudioWaveform, Clapperboard, Copy, Pause, Play, Repeat2, RotateCcw, Scissors, SkipBack, SkipForward, Undo2, X, ZoomIn } from "lucide-react";
 import { type PointerEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BANNER, type Banner } from "@/lib/banners";
+import { type Graphic, MAX_GRAPHICS } from "@/lib/graphics";
+import { ARROW_STYLES } from "@/lib/graphic-shapes";
 import { BEHIND, type CutoutLayers, insertName } from "@/lib/behind";
 import { CLIP_LAST, useClipLengths } from "@/lib/clip-length";
 import { FRAME, type FrameMe, frameName } from "@/lib/frame-me";
@@ -51,6 +53,9 @@ type Props = {
 	onPlayFrom: (source: number) => void; // play from here (to hear a cut edge just moved)
 	banners: Banner[];
 	onBannersChange: (banners: Banner[]) => void; // dragged along the timeline
+	graphics: Graphic[]; // motion graphics: their own rows under the banners
+	onGraphicsChange: (graphics: Graphic[]) => void;
+	onOpenGraphics: (id: string) => void; // an arrow's strip clicked
 	onOpenBanners: (id: string) => void; // a banner's strip clicked
 	cutoutLayers: CutoutLayers; // text behind the speaker, pictures or clips: their own rows under the banners
 	onCutoutChange: (layers: CutoutLayers) => void;
@@ -73,7 +78,7 @@ type Props = {
 };
 
 // Things shown over the video, as strips under the waveform: banners first, then the Cutout layers, then Frame Me, then Layout, each in rows of their own.
-type LaneKind = "banner" | "text" | "insert" | "frame" | "layout";
+type LaneKind = "banner" | "graphic" | "text" | "insert" | "frame" | "layout";
 // clip: an uploaded clip (not a picture): its file, and the second of it that plays first (Trim, lib/clip-sound.ts).
 // media: a banner's uploaded picture or clip (its colour, lookOf).
 type LaneItem = { id: string; kind: LaneKind; label: string; start: number; end: number; clip?: { file: string; from: number }; media?: "image" | "video" };
@@ -89,6 +94,8 @@ const LANE_LOOK: Record<LookKind, { edge: string; body: string; picked: string; 
 	bannerPic: { edge: "bg-lime-400", body: "bg-lime-400/60 hover:bg-lime-400/75", picked: "bg-lime-400/85", ring: "ring-lime-500", name: "banner" },
 	// Cyan, not teal (coach 19 Nov: teal looked too close to the greens); lighter than Layout's dark blue.
 	bannerClip: { edge: "bg-cyan-600", body: "bg-cyan-600/55 hover:bg-cyan-600/70", picked: "bg-cyan-600/80", ring: "ring-cyan-700", name: "banner" },
+	// Pink: no other strip is.
+	graphic: { edge: "bg-pink-500", body: "bg-pink-500/50 hover:bg-pink-500/65", picked: "bg-pink-500/75", ring: "ring-pink-600", name: "arrow" },
 	text: {
 		edge: "bg-neutral-500",
 		body: "bg-neutral-800 hover:bg-neutral-700",
@@ -106,7 +113,7 @@ const LANE_LOOK: Record<LookKind, { edge: string; body: string; picked: string; 
 const lookOf = (item: LaneItem) =>
 	LANE_LOOK[item.kind === "insert" && item.clip ? "clip" : item.kind === "banner" && item.media ? (item.media === "video" ? "bannerClip" : "bannerPic") : item.kind];
 // Which kind of rows each strip goes in (lib/lane-rows.ts: rows stay put, strips never overlap in a row).
-const GROUP_OF: Record<LaneKind, LaneGroup> = { banner: "banner", text: "cutout", insert: "cutout", frame: "frame", layout: "layout" };
+const GROUP_OF: Record<LaneKind, LaneGroup> = { banner: "banner", graphic: "graphic", text: "cutout", insert: "cutout", frame: "frame", layout: "layout" };
 
 // Heights, px: time ruler, sentence chips, waveform (the zoom strip lies on top of it while it shows).
 const RULER = 22;
@@ -191,6 +198,9 @@ export function Timeline({
 	onPlayFrom,
 	banners,
 	onBannersChange,
+	graphics,
+	onGraphicsChange,
+	onOpenGraphics,
 	onOpenBanners,
 	cutoutLayers,
 	onCutoutChange,
@@ -304,6 +314,7 @@ export function Timeline({
 		});
 		const lists: [LaneGroup, LaneItem[]][] = [
 			["banner", banners.map((b) => ({ ...item("banner", b.id, (b.name || b.text).replace(/\n/g, " "), b.start, b.end, b.kind === "file" && b.media === "video" && b), ...(b.kind === "file" && b.media && { media: b.media }) }))],
+			["graphic", graphics.map((g) => item("graphic", g.id, `${ARROW_STYLES[g.style].name} arrow`, g.start, g.end))],
 			["cutout", [...cutoutLayers.texts.map((t) => item("text", t.id, t.text, t.start, t.end)), ...cutoutLayers.inserts.map((i) => item("insert", i.id, insertName(i), i.start, i.end, i.kind === "video" && i))]],
 			["frame", frames.map((f) => item("frame", f.id, frameName(f), f.start, f.end, f.back === "file" && f.media === "video" && f))],
 			["layout", layouts.map((l) => item("layout", l.id, layoutName(l), l.start, l.end, l.media === "video" && l))],
@@ -322,7 +333,7 @@ export function Timeline({
 		const here = new Set(placed.map((p) => p.item.id));
 		for (const id of [...memo.keys()]) if (!here.has(id)) memo.delete(id); // removed: not in anyone's way any more
 		return { placed, firstRow, rowCount };
-	}, [banners, cutoutLayers, frames, layouts, rowMemo, rowsVersion]);
+	}, [banners, graphics, cutoutLayers, frames, layouts, rowMemo, rowsVersion]);
 	useEffect(() => {
 		if (rowsKey) saveRows(rowsKey, rowMemo);
 	}, [lane, rowsKey, rowMemo]);
@@ -346,12 +357,13 @@ export function Timeline({
 		(item: LaneItem, patch: ItemPatch | null) => {
 			const apply = <T extends { id: string }>(list: T[]) => (patch ? list.map((x) => (x.id === item.id ? { ...x, ...patch } : x)) : list.filter((x) => x.id !== item.id));
 			if (item.kind === "banner") onBannersChange(apply(banners));
+			else if (item.kind === "graphic") onGraphicsChange(apply(graphics));
 			else if (item.kind === "text") onCutoutChange({ ...cutoutLayers, texts: apply(cutoutLayers.texts) });
 			else if (item.kind === "frame") onFramesChange(apply(frames));
 			else if (item.kind === "layout") onLayoutsChange(apply(layouts));
 			else onCutoutChange({ ...cutoutLayers, inserts: apply(cutoutLayers.inserts) });
 		},
-		[banners, cutoutLayers, frames, layouts, onBannersChange, onCutoutChange, onFramesChange, onLayoutsChange],
+		[banners, graphics, cutoutLayers, frames, layouts, onBannersChange, onGraphicsChange, onCutoutChange, onFramesChange, onLayoutsChange],
 	);
 	// Duplicate (coach, 14 Nov): a copy right after it, as long, on top of the others (last in its list), picked.
 	// Near the end of the video it goes as late as still fits. Same settings, a new id.
@@ -359,8 +371,8 @@ export function Timeline({
 	type Thing = { id: string; start: number; end: number };
 	const thingOf = useCallback(
 		(kind: LaneKind, id: string): Thing | undefined =>
-			(kind === "banner" ? banners : kind === "text" ? cutoutLayers.texts : kind === "insert" ? cutoutLayers.inserts : kind === "frame" ? frames : layouts).find((x) => x.id === id),
-		[banners, cutoutLayers, frames, layouts],
+			(kind === "banner" ? banners : kind === "graphic" ? graphics : kind === "text" ? cutoutLayers.texts : kind === "insert" ? cutoutLayers.inserts : kind === "frame" ? frames : layouts).find((x) => x.id === id),
+		[banners, graphics, cutoutLayers, frames, layouts],
 	);
 	// A copy added last in its list (on top), and picked. Not past the most its kind can have: a copy over it would be
 	// dropped when saved (the read* checks). false: there was no room.
@@ -370,7 +382,9 @@ export function Timeline({
 			const full =
 				kind === "banner"
 					? !room(banners, BANNER.maxBanners)
-					: kind === "text"
+					: kind === "graphic"
+						? !room(graphics, MAX_GRAPHICS)
+						: kind === "text"
 						? !room(cutoutLayers.texts, BEHIND.maxItems)
 						: kind === "insert"
 							? !room(cutoutLayers.inserts, BEHIND.maxItems)
@@ -379,6 +393,7 @@ export function Timeline({
 								: !room(layouts, LAYOUT.maxItems);
 			if (full) return false;
 			if (kind === "banner") onBannersChange([...banners, thing as Banner]);
+			else if (kind === "graphic") onGraphicsChange([...graphics, thing as Graphic]);
 			else if (kind === "text") onCutoutChange({ ...cutoutLayers, texts: [...cutoutLayers.texts, thing as CutoutLayers["texts"][number]] });
 			else if (kind === "insert") onCutoutChange({ ...cutoutLayers, inserts: [...cutoutLayers.inserts, thing as CutoutLayers["inserts"][number]] });
 			else if (kind === "frame") onFramesChange([...frames, thing as FrameMe]);
@@ -386,7 +401,7 @@ export function Timeline({
 			setPickedItem(thing.id);
 			return true;
 		},
-		[banners, cutoutLayers, frames, layouts, onBannersChange, onCutoutChange, onFramesChange, onLayoutsChange],
+		[banners, graphics, cutoutLayers, frames, layouts, onBannersChange, onGraphicsChange, onCutoutChange, onFramesChange, onLayoutsChange],
 	);
 	// Duplicate (the strip's button, Ctrl+D): right after it (lib/layers.ts).
 	const duplicateItem = useCallback(
@@ -519,6 +534,7 @@ export function Timeline({
 			setSelection(null);
 			if (moved) return;
 			if (b.kind === "banner") onOpenBanners(b.id);
+			else if (b.kind === "graphic") onOpenGraphics(b.id);
 			else if (b.kind === "frame") onOpenFrame(b.id);
 			else if (b.kind === "layout") onOpenLayout(b.id);
 			else onOpenCutout(b.id);

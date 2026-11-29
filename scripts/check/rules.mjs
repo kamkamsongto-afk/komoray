@@ -108,6 +108,35 @@ check("Subtitle style: reading it twice changes nothing", () => {
 	return same(style.readStyle(once), once);
 });
 
+// ---- motion graphics (docs/motion-graphics.md) ----
+survives(
+	"Graphic",
+	"src/lib/graphics.ts",
+	"Graphic",
+	{ id: "g1", kind: "arrow", start: 1, end: 8, style: "hand", angle: 270, x: 0.2, y: 0.8, size: 0.6, color: "#22D3EE", edge: 12, edgeColor: "#FFFFFF", anim: "bounce", timing: { mode: "times", times: 3, show: 2.5, gap: 1 }, ...FADES },
+	(g) => lib("src/lib/graphics").readGraphics([g])?.[0],
+);
+check("Motion graphics: rounds stay inside the strip, a gap apart, as many as asked", () => {
+	const { graphicRounds, ARROW_TIMING, LOWER_THIRD_TIMING, readTiming } = lib("src/lib/graphic-timing");
+	const spans = (start, end, timing) => graphicRounds(start, end, timing).map((r) => [r.from, r.to]);
+	return same(
+		[spans(0, 10, ARROW_TIMING), spans(5, 60, { mode: "times", times: 2, show: 1.5, gap: 3 }), spans(0, 95, LOWER_THIRD_TIMING), spans(0, 3, { mode: "to-end", times: 1, show: 1, gap: 0 }), spans(0, 4.6, ARROW_TIMING), spans(2, 2, ARROW_TIMING), readTiming({ mode: "x", times: 999, show: -1, gap: "3" }, ARROW_TIMING)],
+		[[[0, 1.5], [4.5, 6], [9, 10]], [[5, 6.5], [9.5, 11]], [[0, 30], [40, 70], [80, 95]], [[0, 1], [1, 2], [2, 3]], [[0, 1.5]], [], { mode: "to-end", times: 50, show: 0.5, gap: 3 }],
+	);
+});
+check("Motion graphics: every arrow fits its frame, points right, and its pieces go round the same way", () => {
+	const { arrowShape, ARROW_STYLES } = lib("src/lib/graphic-shapes");
+	const bad = Object.keys(ARROW_STYLES).filter((style) => {
+		const shape = [0, 180].flatMap((angle) => Object.values(arrowShape(style, angle)).flat());
+		const all = shape.flat();
+		const tip = Math.max(...all.map((p) => p[0]));
+		const outside = all.some(([x, y]) => !Number.isFinite(x + y) || Math.abs(x) > 500 || Math.abs(y) > 450);
+		const turns = new Set(shape.map((poly) => Math.sign(poly.reduce((sum, [x, y], i) => sum + x * poly[(i + 1) % poly.length][1] - poly[(i + 1) % poly.length][0] * y, 0))));
+		return outside || tip < 495 || turns.size !== 1;
+	});
+	return bad.length ? bad.join(", ") : null;
+});
+
 // ---- old bugs ----
 const w = (text, start, end) => ({ text, start, end });
 const said = (...texts) => texts.map((text, k) => w(text, k * 0.3, k * 0.3 + 0.28));
@@ -314,6 +343,14 @@ if (bugs.includes("`findAddedWords`")) {
 			[middle.adds, middle.inOrder, wrong.every((x, k) => !k || x.start >= wrong[k - 1].start), spots(find(last, 0, 0, "say today", [[38, 38.3]])), spots(find(next, 0, 0, "go there", [[18, 18.4]])), spots(find(next, 0, 0, "go to", [[1.7, 3.7], [6, 6.3]]))],
 			[[], true, true, [], [], []],
 		);
+	});
+}
+
+if (bugs.includes("`momentToSee`")) {
+	check("Pointer: an arrow changed while out of view is brought into view (29 Nov)", () => {
+		const { momentToSee, newArrow } = lib("src/lib/graphics");
+		const g = newArrow(0, 12);
+		return same([momentToSee(g, 0), momentToSee(g, 1), momentToSee(g, 3), momentToSee(g, 5.2), momentToSee(g, 100)], [0.65, null, 5.15, null, 9.65]);
 	});
 }
 

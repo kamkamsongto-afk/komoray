@@ -17,6 +17,9 @@ const style = lib("src/lib/subtitle-style");
 const framing = lib("src/lib/framing");
 const logo = lib("src/lib/logo-motion");
 const motion = lib("src/lib/motion");
+const graphics = lib("src/lib/graphics");
+const graphicShapes = lib("src/lib/graphic-shapes");
+const graphicTiming = lib("src/lib/graphic-timing");
 const { FPS } = timeline;
 
 // The same made-up cases every run.
@@ -185,6 +188,16 @@ const cases = {
 		const edges = [start, end, ...starts];
 		return { start, end, starts, frames: many(end - start + 24, (k) => start - 8 + k + 0.5).filter((f) => edges.every((e) => Math.abs(f - e) >= 0.5)) };
 	}),
+	// Motion graphics: every arrow at every sort of angle, with each way of moving and odd timings.
+	graphics: many(240, (k) => {
+		const styles = Object.keys(graphicShapes.ARROW_STYLES);
+		const [width, height] = pick(SIZES);
+		const start = ms(between(0, 30));
+		const timing = { mode: pick(["times", "to-end"]), times: Math.floor(between(1, 5)), show: pick([0.5, 0.7, 1.5, 3, 30]), gap: pick([0, 0.5, 3, 10]) };
+		const graphic = { id: "g", kind: "arrow", start, end: ms(start + between(0.1, 20)), style: styles[k % styles.length], angle: k % 12 < 6 ? [0, 90, 180, 270, 45, 91][k % 6] : ms(between(0, 359.9)), x: ms(between(0, 1)), y: ms(between(0, 1)), size: ms(between(0.05, 1.5)), color: pick(["#FFFFFF", "#FFE600", "#111111", "#F2F2F2", "#E0E0E0"]), edge: pick([0, 8, 40]), edgeColor: "#000000", anim: pick(["slide", "bounce", "reflect"]), timing, ...(random() < 0.35 && { fadeIn: false }), ...(random() < 0.35 && { fadeOut: false }) };
+		const saved = k % 5 ? timing : { mode: pick(["x", "times"]), times: pick([999, -1, 2.5, "3"]), show: pick([0, 500, 1.55]), gap: pick([-3, 61, 0.25]) };
+		return { graphic, width, height, saved };
+	}),
 };
 
 // ---- the final video's side ----
@@ -336,6 +349,20 @@ const web = {
 			const now = c.starts.findLastIndex((from) => from <= frame);
 			return { drawn: c.starts.map(() => (on ? 1 : 0)), lit: on && now >= 0 ? [now] : [] };
 		}),
+	graphics: (c) => {
+		const outline = graphics.graphicOutline(c.graphic, c.width);
+		const rounds = graphicTiming.graphicRounds(c.graphic.start, c.graphic.end, c.graphic.timing);
+		return {
+			read: graphicTiming.readTiming(c.saved, graphicTiming.ARROW_TIMING),
+			fill: outline.fill,
+			marks: outline.marks,
+			rounds: rounds.map((r) => [r.from, r.to]),
+			keys: rounds.slice(0, 4).map((r) => graphics.graphicKeys(c.graphic, r, c.width, c.height).map((key) => [key.t, key.opacity, key.back])),
+			shine: rounds.slice(0, 3).map((r) => graphics.shineSweeps(c.graphic, { from: Math.round(r.from * 100) / 100, to: Math.round(r.to * 100) / 100 }).slice(0, 5).map((s) => [s.from, s.end])),
+			band: graphics.SHINE.bands.map(([share]) => graphics.shineBand(-120, 260, 0.37, share)),
+			light: graphics.shineColor(c.graphic.color),
+		};
+	},
 	// The preview places the picture from its width / height; the final video scales it to even px, so up to 2 px apart.
 	layout_file: (c) => {
 		const [, , w, h] = box(layout.layoutBoxes(c.layout, ...c.size).other);
@@ -355,7 +382,7 @@ const web = {
 const cs = (t) => Math.round(t * 100) / 100;
 const plain = (lines, look) => lines.map((l) => ({ from: cs(l.from), to: cs(l.to), text: (look === "two" ? l.text.replace(/\s+/g, "") : l.text.replace(/\s+/g, " ").trim()).toLowerCase() })).filter((l) => l.to - l.from > 0.015);
 
-const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01 };
+const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6 };
 let failed = 0;
 for (const name of Object.keys(cases)) {
 	const answer = python[name];

@@ -8,6 +8,7 @@ import { currentUser, ownsVideo } from "@/lib/supabase/server";
 import { accessFor } from "@/lib/access";
 import { newPinsProblem, type Pins } from "@/lib/my-files-usage";
 import { type Fix, readFixes, readSpans } from "@/lib/edit";
+import { type Graphic, readGraphics } from "@/lib/graphics";
 import { getJson, putObject, siblingKey, VIDEO_KEY } from "@/lib/r2";
 import { readStyle } from "@/lib/subtitle-style";
 import { readZoomParts, type ZoomPart } from "@/lib/zoom";
@@ -22,6 +23,7 @@ import { readZoomParts, type ZoomPart } from "@/lib/zoom";
 //   noZoom   parts with Auto zoom turned off on the timeline
 //   zoomParts  parts with their own kind of zoom (picked on the timeline, or the AI's key moments)
 //   zoomMomentsApplied  the AI's key moments were put in once, as Auto zoom asks when uploading
+//   graphics motion graphics, the arrows (lib/graphics.ts)
 //   cutout   text behind the speaker, pictures and clips behind a smaller speaker (lib/behind.ts)
 //   frames   Frame Me: the speaker inside a shape over a background, for a stretch of the video (lib/frame-me.ts)
 //   layouts  Layout: the screen split, the speaker in one part and a picture or clip in the other (lib/layout.ts)
@@ -31,7 +33,7 @@ import { readZoomParts, type ZoomPart } from "@/lib/zoom";
 //   cutoutApplied  Cut person, ticked when uploading, was started once (never again by itself)
 // Any of them can be sent on its own.
 export async function PUT(request: Request) {
-	const { key, deleted, fixes, dictionaryApplied, takesApplied, badTakesApplied, spellingApplied, style, banners, pace, manual, keep, noZoom, zoomParts, zoomMomentsApplied, cutoutApplied, cutout, frames, layouts } = (await request.json()) as {
+	const { key, deleted, fixes, dictionaryApplied, takesApplied, badTakesApplied, spellingApplied, style, banners, pace, manual, keep, noZoom, zoomParts, zoomMomentsApplied, cutoutApplied, cutout, frames, layouts, graphics } = (await request.json()) as {
 		key?: string;
 		pace?: unknown;
 		deleted?: unknown;
@@ -51,6 +53,7 @@ export async function PUT(request: Request) {
 		cutout?: unknown;
 		frames?: unknown;
 		layouts?: unknown;
+		graphics?: unknown;
 	};
 	if (!key || !VIDEO_KEY.test(key) || !(await ownsVideo(key))) return Response.json({ error: "Unknown video" }, { status: 404 });
 
@@ -77,6 +80,7 @@ export async function PUT(request: Request) {
 		cutout?: CutoutLayers;
 		frames?: FrameMe[];
 		layouts?: VideoLayout[];
+		graphics?: Graphic[];
 	}>(editKey);
 	if (!edit) return Response.json({ error: "Find silences first" }, { status: 400 });
 
@@ -145,6 +149,12 @@ export async function PUT(request: Request) {
 		const checked = readLayouts(layouts);
 		if (!checked) return Response.json({ error: "Bad layouts" }, { status: 400 });
 		edit.layouts = checked;
+	}
+
+	if (graphics !== undefined) {
+		const checked = readGraphics(graphics);
+		if (!checked) return Response.json({ error: "Bad graphics" }, { status: 400 });
+		edit.graphics = checked;
 	}
 
 	// A new pace: the silences are found again in the words we already have (no new transcript).
