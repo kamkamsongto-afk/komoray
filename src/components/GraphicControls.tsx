@@ -49,7 +49,7 @@ function Sample({ style, anim, run }: { style: ArrowStyle; anim: GraphicAnim; ru
 	const outline = graphicOutline(g, 100);
 	const hand = style === "hand";
 	return (
-		<svg viewBox="0 0 100 100" className="aspect-square w-full" aria-hidden>
+		<svg viewBox="0 0 100 100" className="aspect-square w-full max-w-12" aria-hidden>
 			{pose && (
 				<g transform={`translate(${pose.x} ${pose.y})`} opacity={pose.opacity}>
 					<path d={svgPath(outline.fill)} className={hand ? "" : "fill-current"} fill={hand ? "#FFFFFF" : undefined} stroke={hand ? "#000000" : "none"} strokeWidth={hand ? 3 : 0} strokeLinejoin="round" style={{ paintOrder: "stroke" }} />
@@ -60,7 +60,7 @@ function Sample({ style, anim, run }: { style: ArrowStyle; anim: GraphicAnim; ru
 	);
 }
 
-// The Motion box (coach 29 Nov): arrows that point at things, each with its style, direction, look and when it shows.
+// The Pointer box (coach 29 Nov): arrows that point at things, each with its style, direction, look and when it shows.
 export function GraphicControls({ graphics, onChange, now, total, focus, fresh, onReveal }: Props) {
 	const [open, setOpen] = useState<string | null>(focus);
 	const [styles, setStyles] = useState(false); // the style shelf, folded
@@ -149,14 +149,14 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 					<AngleDial angle={g.angle} onChange={(angle) => update(g.id, { angle })} />
 				</ToolGroup>
 
-				<ToolGroup tone={3} title="Look">
+				<ToolGroup tone={3} title="Pointer">
 					{range("Size", g.size, GRAPHIC.size.min, GRAPHIC.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }))}
 					{swatches("Color", TEXT_COLORS, g.color, (color) => update(g.id, { color }))}
 					{range("Outline", g.edge, GRAPHIC.edge.min, GRAPHIC.edge.max, 1, g.edge ? `${g.edge}px` : "Off", (edge) => update(g.id, { edge }))}
 					{(g.edge > 0 || g.style === "hand") && swatches("Line color", EDGE_COLORS, g.edgeColor, (edgeColor) => update(g.id, { edgeColor }))}
 				</ToolGroup>
 
-				<ToolGroup tone={1} title="Place">
+				<ToolGroup tone={1} title="Position">
 					{range("Across", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
 					{range("Down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
 					<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>

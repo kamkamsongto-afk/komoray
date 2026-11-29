@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, type PointerEvent as ReactPointerEvent, useRef } from "react";
+import { type KeyboardEvent, type PointerEvent as ReactPointerEvent, useRef, useState } from "react";
 
 const SNAP = 45;
 const NEAR = 4; // degrees: this close to a snap, the dial settles on it
@@ -9,6 +9,13 @@ const NEAR = 4; // degrees: this close to a snap, the dial settles on it
 // Degrees clockwise, 0 = pointing right.
 export function AngleDial({ angle, onChange }: { angle: number; onChange: (angle: number) => void }) {
 	const dial = useRef<SVGSVGElement>(null);
+	// What is being typed in the box, kept as typed until the box is left ("-90" starts as "-", 360 reads 0).
+	const [typed, setTyped] = useState<string | null>(null);
+	const type = (text: string) => {
+		setTyped(text);
+		const n = Number(text);
+		if (text.trim() && Number.isFinite(n)) onChange(((Math.round(n) % 360) + 360) % 360);
+	};
 	function point(e: ReactPointerEvent) {
 		const box = dial.current?.getBoundingClientRect();
 		if (!box) return;
@@ -27,7 +34,7 @@ export function AngleDial({ angle, onChange }: { angle: number; onChange: (angle
 			<svg
 				ref={dial}
 				viewBox="-60 -60 120 120"
-				className="h-28 w-28 shrink-0 cursor-grab touch-none rounded-full text-foreground focus-visible:outline-2 focus-visible:outline-blue-500"
+				className="h-[72px] w-[72px] shrink-0 cursor-grab touch-none rounded-full text-foreground focus-visible:outline-2 focus-visible:outline-blue-500"
 				tabIndex={0}
 				role="slider"
 				aria-label="Direction in degrees"
@@ -52,8 +59,10 @@ export function AngleDial({ angle, onChange }: { angle: number; onChange: (angle
 				<circle r={5} fill="currentColor" />
 			</svg>
 			<div className="flex flex-col gap-1">
-				<output className="text-2xl font-semibold tabular-nums">{Math.round(angle)}°</output>
-				<span className="text-[11px] text-foreground/55">Drag the dial. It settles every {SNAP}°.</span>
+				<label className="flex items-center gap-1 text-sm">
+					<input type="number" step={1} value={typed ?? Math.round(angle)} onChange={(e) => type(e.target.value)} onBlur={() => setTyped(null)} aria-label="Degrees" className="w-20 rounded-md border border-foreground/20 bg-background px-2 py-1 font-semibold tabular-nums" />°
+				</label>
+				<span className="text-[11px] text-foreground/55">Drag the dial (it settles every {SNAP}°) or type the degrees.</span>
 			</div>
 		</div>
 	);
