@@ -785,6 +785,333 @@ def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16"
     return events
 
 
+# ---- Motion graphics (src/lib/graphics.ts, graphic-shapes.ts, graphic-timing.ts): so far the arrows. Every function
+# here has a twin there under the web name; npm run check compares what they give.
+GRAPHIC = {"fade": 0.25, "bounce": 0.12, "beat": 0.6, "size": (0.05, 1.5), "edge": (0, 40)}
+GRAPHIC_SLIDE = [(0, 1), (0.12, 0.45), (0.24, 0.15), (0.4, 0)]  # SLIDE in graphics.ts
+GRAPHIC_BEAT = [(0, 0), (0.25, 0.7), (0.5, 1), (0.75, 0.7)]  # BEAT in graphics.ts
+GRAPHIC_TIMING = {"mode": "to-end", "times": 1, "show": 1.5, "gap": 3}  # ARROW_TIMING
+GRAPHIC_LIMITS = {"times": (1, 50), "show": (0.5, 120), "gap": (0, 60)}  # GRAPHIC_TIMES, GRAPHIC_SHOW, GRAPHIC_GAP
+ARROW_STYLES = ("classic", "hand", "brush", "curved", "sharp", "dashed")
+GRAPHIC_LAYER = 50  # over every banner (3..43), under the channel name or logo (LOGO_LAYER)
+MAX_GRAPHICS = 20
+
+
+def read_timing(value) -> dict:
+    """readTiming in graphic-timing.ts."""
+    raw = value if isinstance(value, dict) else {}
+
+    def within(name: str) -> float:
+        n, (low, high) = raw.get(name), GRAPHIC_LIMITS[name]
+        if isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n):
+            return GRAPHIC_TIMING[name]
+        return js_round(min(high, max(low, n)) * 10) / 10
+
+    mode = raw.get("mode") if raw.get("mode") in ("times", "to-end") else GRAPHIC_TIMING["mode"]
+    return {"mode": mode, "times": js_round(within("times")), "show": within("show"), "gap": within("gap")}
+
+
+def graphic_rounds(start: float, end: float, timing: dict) -> list[tuple[float, float]]:
+    """graphicRounds: each time it shows, from the strip's start, none past its end."""
+    out = []
+    for k in range(timing["times"] if timing["mode"] == "times" else 1000):
+        a = js_round((start + k * (timing["show"] + timing["gap"])) * 1000) / 1000
+        b = min(end, js_round((a + timing["show"]) * 1000) / 1000)
+        if a >= end or (k > 0 and b - a < 0.2):
+            break
+        out.append((a, b))
+    return out
+
+
+def _tenths(polygons: list) -> list:
+    """finish in graphic-shapes.ts: rounded to a tenth, every polygon the same way round."""
+    return [_clockwise([(js_round(x * 10) / 10, js_round(y * 10) / 10) for x, y in polygon]) for polygon in polygons]
+
+
+def _clockwise(polygon: list) -> list:
+    area = sum(x * polygon[(i + 1) % len(polygon)][1] - polygon[(i + 1) % len(polygon)][0] * y for i, (x, y) in enumerate(polygon))
+    return polygon if area >= 0 else polygon[::-1]
+
+
+def _headed(half, back, reach, neck=None):
+    neck = back if neck is None else neck
+    return [(-500, -half), (neck, -half), (back, -reach), (500, 0), (back, reach), (neck, half), (-500, half)]
+
+
+def _bar(a, b, half):
+    return [(a, -half), (b, -half), (b, half), (a, half)]
+
+
+def _curve(a, b, c, d, steps=8):
+    out = []
+    for i in range(steps):
+        p = (i + 1) / steps
+        q = 1 - p
+        out.append((q * q * q * a[0] + 3 * q * q * p * b[0] + 3 * q * p * p * c[0] + p * p * p * d[0],
+                    q * q * q * a[1] + 3 * q * q * p * b[1] + 3 * q * p * p * c[1] + p * p * p * d[1]))
+    return out
+
+
+def _hand() -> dict:
+    def half(cx, cy, r):
+        return [(cx - r * math.cos(i * math.pi / 12), cy - r * math.sin(i * math.pi / 12)) for i in range(13)]
+
+    outline = [
+        (143, 286),
+        *half(170, 68, 27),
+        *half(224, 158, 27),
+        *half(278, 183, 27),
+        *half(332.5, 209, 27.5),
+        (360, 318),
+        *_curve((360, 318), (360, 382), (318, 424), (250, 424)),
+        (226, 424),
+        *_curve((226, 424), (182, 424), (150, 400), (124, 366)),
+        (76, 296),
+        *_curve((76, 296), (48, 258), (66, 232), (90, 231)),
+        *_curve((90, 231), (110, 231), (122, 244), (143, 286), 6),
+    ]
+
+    def line(x, a, b):
+        return [*half(x, a, 9), *[(2 * x - px, 2 * b - py) for px, py in half(x, b, 9)]]
+
+    def turn(polygon):
+        return [((232.5 - y) * (1000 / 383), (x - 212) * (1000 / 383)) for x, y in polygon]
+
+    return {"fill": _tenths([turn(outline)]), "marks": _tenths([turn(line(197, 150, 224)), turn(line(251, 176, 236)), turn(line(305, 202, 244))])}
+
+
+def _dice(seed: int):
+    state = [seed]
+
+    def roll() -> float:
+        state[0] = (state[0] * 48271) % 2147483647
+        return state[0] / 2147483647
+
+    return roll
+
+
+def _stroke(a, b, c, width, hairs, dry, loaded, roll) -> list:
+    steps = 16
+    out = []
+    for k in range(hairs):
+        side = -0.86 + (1.72 * k) / (hairs - 1)
+        start = dry * roll() * (1 if k % 2 else 0.45)
+        wave = roll() * 6.283
+        left, right = [], []
+        for i in range(steps + 1):
+            p = start + ((1 - start) * i) / steps
+            q = 1 - p
+            x = q * q * a[0] + 2 * q * p * b[0] + p * p * c[0]
+            y = q * q * a[1] + 2 * q * p * b[1] + p * p * c[1]
+            dx = 2 * q * (b[0] - a[0]) + 2 * p * (c[0] - b[0])
+            dy = 2 * q * (b[1] - a[1]) + 2 * p * (c[1] - b[1])
+            long = math.hypot(dx, dy)
+            nx, ny = -dy / long, dx / long
+            wide = width(p)
+            at = side * wide + 0.05 * wide * math.sin(p * 23 + wave)
+            thick = wide * (0.07 + 0.072 * min(1, p / loaded)) * min(1, 0.25 + (p - start) * 9)
+            left.append((x + nx * (at + thick), y + ny * (at + thick)))
+            right.append((x + nx * (at - thick), y + ny * (at - thick)))
+        out.append(left + right[::-1])
+    return out
+
+
+def _brush() -> dict:
+    roll = _dice(20261129)
+    sweep = _stroke((-490, -48), (-120, 196), (430, -74), lambda p: 24 + 34 * min(1, p / 0.7), 8, 0.2, 0.72, roll)
+    upper = _stroke((150, -214), (330, -168), (478, -82), lambda p: 34 + 14 * p, 9, 0.16, 0.42, roll)
+    lower = _stroke((318, 226), (392, 78), (478, -80), lambda p: 34 + 14 * p, 9, 0.16, 0.42, roll)
+    point = [(500, -84), (468, -118), (420, -118), (396, -76), (414, -30), (466, -36)]
+    flecks = []
+    for i in range(16):
+        p = 0.02 + 0.5 * roll()
+        q = 1 - p
+        x = max(-490, q * q * -490 + 2 * q * p * -120 + p * p * 430)
+        y = q * q * -48 + 2 * q * p * 196 + p * p * -74 + (1 if i % 2 else -1) * (34 + 34 * p + 16 * roll())
+        r = 3 + 6 * roll()
+        flecks.append([(x - r * 1.6, y), (x, y - r * 0.7), (x + r * 1.2, y + r * 0.2), (x - r * 0.2, y + r * 0.7)])
+    kept = [[(min(500, max(-500, x)), y) for x, y in polygon] for polygon in [*sweep, *upper, *lower, point, *flecks]]
+    return {"fill": _tenths(kept), "marks": []}
+
+
+def _curved() -> dict:
+    a, b, c = (-478, 250), (-230, -50), (262, 0)
+    steps = 28
+
+    def at(t):
+        u = 1 - t
+        p = (u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1])
+        d = (2 * u * (b[0] - a[0]) + 2 * t * (c[0] - b[0]), 2 * u * (b[1] - a[1]) + 2 * t * (c[1] - b[1]))
+        long = math.hypot(*d)
+        return p, (d[0] / long, d[1] / long)
+
+    def edge(side):
+        out = []
+        for i in range(steps + 1):
+            p, along = at(i / steps)
+            half = 16 + 44 * (i / steps)
+            out.append((p[0] - side * along[1] * half, p[1] + side * along[0] * half))
+        return out
+
+    p, along = at(1)
+    head = [
+        (p[0] - along[0] * 20 + along[1] * 168, p[1] - along[1] * 20 - along[0] * 168),
+        (p[0] + along[0] * 238, p[1] + along[1] * 238),
+        (p[0] - along[0] * 20 - along[1] * 168, p[1] - along[1] * 20 + along[0] * 168),
+    ]
+    return {"fill": _tenths([edge(-1) + edge(1)[::-1], head]), "marks": []}
+
+
+def arrow_shape(style: str, angle: float = 0) -> dict:
+    """arrowShape: the outline pointing right; a hand that will point leftwards is mirrored first."""
+    turned = angle % 360
+    if style == "hand":
+        shape = _hand()
+        if turned <= 90 or turned >= 270:
+            return shape
+        return {name: [_clockwise([(x, 0 if y == 0 else -y) for x, y in polygon]) for polygon in shape[name]] for name in shape}
+    if style == "brush":
+        return _brush()
+    if style == "curved":
+        return _curved()
+    if style == "sharp":
+        polygons = [_headed(36, 20, 215, 185)]
+    elif style == "dashed":
+        polygons = [_bar(-500, -372, 46), _bar(-288, -160, 46), _bar(-76, 52, 46), [(128, -52), (180, -52), (180, -180), (500, 0), (180, 180), (180, 52), (128, 52)]]
+    else:
+        polygons = [_headed(55, 170, 175)]
+    return {"fill": _tenths(polygons), "marks": []}
+
+
+def read_graphic(g) -> dict | None:
+    """One saved arrow with every value inside its limits, or None."""
+    if not isinstance(g, dict) or g.get("kind") != "arrow":
+        return None
+
+    def number(name, other, low, high):
+        n = g.get(name)
+        ok = not isinstance(n, bool) and isinstance(n, (int, float)) and math.isfinite(n)
+        return min(high, max(low, n)) if ok else other
+
+    def colour(name, other):
+        c = g.get(name)
+        return c if isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c) else other
+
+    start, end = number("start", 0, 0, 1e6), number("end", 0, 0, 1e6)
+    if end <= start:
+        return None
+    return {
+        "start": start, "end": end,
+        "style": g.get("style") if g.get("style") in ARROW_STYLES else "classic",
+        "angle": number("angle", 0, -360000, 360000) % 360,
+        "x": number("x", 0.5, 0, 1), "y": number("y", 0.5, 0, 1),
+        "size": number("size", 0.35, *GRAPHIC["size"]),
+        "color": colour("color", "#FFE600"), "edge": number("edge", 0, *GRAPHIC["edge"]), "edgeColor": colour("edgeColor", "#000000"),
+        "anim": g.get("anim") if g.get("anim") in ("fade", "slide", "bounce") else "fade",
+        "timing": read_timing(g.get("timing")),
+    }
+
+
+def _along(keys: list, t: float) -> float:
+    if t <= keys[0][0]:
+        return keys[0][1]
+    for a, b in zip(keys, keys[1:]):
+        if t < b[0]:
+            return a[1] + ((b[1] - a[1]) * (t - a[0])) / (b[0] - a[0])
+    return keys[-1][1]
+
+
+def slide_reach(g: dict, width: int, height: int) -> float:
+    """slideReach: px behind its place a sliding graphic starts, just wholly off the video."""
+    out = g["size"] * width * 0.5 + g["edge"]
+    turn = (g["angle"] * math.pi) / 180
+    reach = []
+    for way, at, whole in ((math.cos(turn), g["x"] * width, width), (math.sin(turn), g["y"] * height, height)):
+        if way > 0.001:
+            reach.append((at + out) / way)
+        elif way < -0.001:
+            reach.append((whole - at + out) / -way)
+    return min(reach)
+
+
+def graphic_keys(g: dict, a: float, b: float, width: int, height: int) -> list[tuple[float, float, float]]:
+    """graphicKeys: one round's key moments (second, how solid, px behind its place)."""
+    def centi(t):
+        return js_round(t * 100) / 100
+
+    start, end = centi(a), centi(b)
+    if end <= start:
+        return []
+    back = [(start, 0)]
+    if g["anim"] == "slide":
+        reach = slide_reach(g, width, height)
+        strength = [(start, 1), (max(start, centi(end - GRAPHIC["fade"])), 1), (end, 0)]
+        back = [(centi(start + after), reach * share) for after, share in GRAPHIC_SLIDE]
+    else:
+        half = (end - start) / 2
+        peak = min(1, half / GRAPHIC["fade"])
+        ramp = min(GRAPHIC["fade"], half)
+        strength = [(start, 0), (centi(start + ramp), peak), (centi(end - ramp), peak), (end, 0)]
+        if g["anim"] == "bounce":
+            nudge = GRAPHIC["bounce"] * g["size"] * width
+            back = []
+            beat = 0
+            while start + beat * GRAPHIC["beat"] <= end:
+                back += [(centi(start + (beat + share) * GRAPHIC["beat"]), nudge * much) for share, much in GRAPHIC_BEAT]
+                beat += 1
+    times = sorted(t for t in {start, end, *[k[0] for k in strength], *[k[0] for k in back]} if start <= t <= end)
+    return [(t, _along(strength, t), _along(back, t)) for t in times]
+
+
+def graphic_outline(g: dict, width: int) -> dict:
+    """graphicOutline: its polygons turned and sized, px from its middle."""
+    scale = (g["size"] * width) / 1000
+    turn = (g["angle"] * math.pi) / 180
+    cos, sin = math.cos(turn), math.sin(turn)
+    shape = arrow_shape(g["style"], g["angle"])
+    return {name: [[(scale * (x * cos - y * sin), scale * (x * sin + y * cos)) for x, y in polygon] for polygon in shape[name]] for name in shape}
+
+
+def graphic_events(graphics: list | None, width: int, height: int) -> list[str]:
+    """The ASS events of the motion graphics: one drawing per stretch between two key moments, moving and fading in a
+    straight line across it, as graphicPose does in the preview. Fill and outline on one layer, a hand's finger lines
+    on the next; each graphic over the one before it."""
+    events = []
+    for index, raw in enumerate((graphics or [])[:MAX_GRAPHICS]):
+        g = read_graphic(raw)
+        if not g:
+            continue
+        outline = graphic_outline(g, width)
+        every = [p for polygons in outline.values() for polygon in polygons for p in polygon]
+        left, top = min(x for x, _ in every), min(y for _, y in every)
+        turn = (g["angle"] * math.pi) / 180
+        parts = []
+        for name, colour, edge in (("fill", g["color"], g["edge"]), ("marks", g["edgeColor"], 0)):
+            if not outline[name]:
+                continue
+            # \p4: coordinates in eighths of a px. All from the drawing's own top left, which \pos then places.
+            path = " ".join(
+                "m " + " l ".join(f"{round((x - left) * 8)} {round((y - top) * 8)}" for x, y in polygon)
+                for polygon in outline[name]
+            )
+            look = f"\\bord{edge:g}\\3c{ass_colour(g['edgeColor'])}" if edge > 0 else "\\bord0"
+            parts.append((name, path, f"\\an7\\shad0{look}\\1c{ass_colour(colour)}"))
+        for a, b in graphic_rounds(g["start"], g["end"], g["timing"]):
+            keys = graphic_keys(g, a, b, width, height)
+            for (t0, o0, d0), (t1, o1, d1) in zip(keys, keys[1:]):
+                if max(o0, o1) <= 0.004:
+                    continue
+                x0, y0 = g["x"] * width - math.cos(turn) * d0 + left, g["y"] * height - math.sin(turn) * d0 + top
+                x1, y1 = g["x"] * width - math.cos(turn) * d1 + left, g["y"] * height - math.sin(turn) * d1 + top
+                where = f"\\pos({x0:.2f},{y0:.2f})" if abs(x1 - x0) + abs(y1 - y0) < 0.01 else f"\\move({x0:.2f},{y0:.2f},{x1:.2f},{y1:.2f})"
+                ms = js_round((t1 - t0) * 1000)
+                a0, a1 = round((1 - o0) * 255), round((1 - o1) * 255)
+                alpha = "" if a0 == a1 == 0 else f"\\alpha&H{a0:02X}&" if a0 == a1 else f"\\fade({a0},{a1},{a1},0,{ms},{ms},{ms})"
+                for n, (_, path, look) in enumerate(parts):
+                    events.append(f"Dialogue: {GRAPHIC_LAYER + 2 * index + n},{ass_time(t0)},{ass_time(t1)},Banner,,0,0,0,,{{{look}{where}{alpha}\\p4}}{path}{{\\p0}}")
+    return events
+
+
 # ---- Cutout layers (src/lib/behind.ts): text behind the speaker, pictures and clips behind a smaller speaker.
 # The motion is worked out frame by frame with the same formulas as behindMotion, so the final video
 # matches the preview exactly. The speaker's matte comes from modal_app/cutout.py (matte.mp4).
@@ -1975,7 +2302,7 @@ def ass_time(t: float) -> str:
     return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
 
 
-def build_subtitles(words: list[dict], keeps: list[tuple[float, float]], style: dict, banners: list[dict] | None = None, plan: list[dict] | None = None) -> str:
+def build_subtitles(words: list[dict], keeps: list[tuple[float, float]], style: dict, banners: list[dict] | None = None, plan: list[dict] | None = None, graphics: list[dict] | None = None) -> str:
     thai = any(is_thai(w["text"]) for w in words)
     # "own": the user's uploaded font, put in the fonts folder next to the subtitles (render()).
     font = (own_font_family(style, style.get("ownFont")) or FONTS["kanit"]) if style["font"] == "own" else FONTS.get(style["font"], FONTS["kanit"])
@@ -2021,6 +2348,7 @@ def build_subtitles(words: list[dict], keeps: list[tuple[float, float]], style: 
     highlight = ass_colour(brand)
     own_font = style["font"] == "own"
     events = banner_events(banners or [], video_h, style.get("format", "9:16"), own_font, style)
+    events += graphic_events(graphics, video_w, video_h)
     # The channel name stays in its corner for the whole video.
     # (A logo picture, if there is one, is put on by FFmpeg instead: logo_filter.)
     logo = "" if style.get("logoUrl") else ass_text(str(style.get("logo") or "")).replace("\n", " ").strip()
@@ -3061,7 +3389,7 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
                 rename_font(str(path), unique_font_name(str(file)))  # one family per file (own_font_family)
                 style.setdefault("_ownFontPaths", {})[file] = str(path)
                 fonts_dir = "fonts"
-            subs.write_text(build_subtitles(edit.get("words", []), keeps, style, edit.get("banners"), edit.get("lines")), encoding="utf-8")
+            subs.write_text(build_subtitles(edit.get("words", []), keeps, style, edit.get("banners"), edit.get("lines"), edit.get("graphics")), encoding="utf-8")
 
             # Cutout layers (behind.ts): sent by the app with links to the matte and each picture or clip.
             cutout = None

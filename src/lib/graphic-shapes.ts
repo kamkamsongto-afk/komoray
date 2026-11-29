@@ -14,40 +14,15 @@ export const ARROW_STYLES: Record<ArrowStyle, { name: string }> = {
 	dashed: { name: "Dashed" },
 };
 
-// An arrow is drawn pointing right, its middle at (0, 0), 1000 units from tail to tip; y grows downwards.
+// An arrow is drawn pointing right, its middle at (0, 0), 1000 units from tail to tip; y grows downwards. All the
+// shapes are our own drawings: none is traced from someone else's art.
 export const ARROW_LENGTH = 1000;
+// fill: painted in the arrow's colour, with the outline round it. marks: lines drawn on top in the outline's colour.
+export type GraphicShape = { fill: Point[][]; marks: Point[][] };
 
+// Rounded the same way as in render.py (js_round).
 const tenth = (n: number) => Math.round(n * 10) / 10;
-const points = (list: Point[]): Point[] => list.map(([x, y]) => [tenth(x), tenth(y)]);
-// A straight shaft with a head on it: half its thickness, where the head's back corners are and how far out they reach.
-const headed = (half: number, back: number, reach: number, neck = back): Point[] => [
-	[-500, -half], [neck, -half], [back, -reach], [500, 0], [back, reach], [neck, half], [-500, half],
-];
-const bar = (from: number, to: number, half: number): Point[] => [[from, -half], [to, -half], [to, half], [from, half]];
-
-// Painted strokes: a swinging shaft that swells from the tail, two strokes that meet at the tip, and two dry streaks
-// off the tail. The strokes overlap, so all of them go round the same way (else the overlap would show as a hole).
-function brush(): Point[][] {
-	const steps = 40;
-	const edge = (side: -1 | 1): Point[] =>
-		Array.from({ length: steps + 1 }, (_, i): Point => {
-			const t = i / steps;
-			const x = -440 + 905 * t; // into the point of the head, so no gap is left there
-			const middle = -46 * Math.sin(Math.PI * t); // a slight swing, as a hand makes
-			const half = (12 + 50 * Math.sqrt(t)) * (t > 0.84 ? 1 - (t - 0.84) * 5 : 1);
-			const ragged = 3.5 * Math.sin(i * 1.31 + side) + 2 * Math.sin(i * 3.07 + 2 * side);
-			return [x, middle + side * (half + ragged)];
-		});
-	const shaft = [...edge(-1), ...edge(1).reverse()];
-	const upper: Point[] = [[104, -226], [196, -196], [288, -148], [372, -100], [446, -52], [500, -4], [452, 26], [388, 2], [322, -46], [262, -98], [196, -156], [140, -196]];
-	const lower: Point[] = [[500, -4], [458, 40], [386, 84], [306, 128], [226, 170], [128, 204], [176, 164], [238, 112], [296, 60], [356, 8], [430, -34]];
-	const streaks: Point[][] = [
-		[[-500, -46], [-420, -40], [-322, -41], [-250, -34], [-336, -26], [-428, -31]],
-		[[-486, 34], [-408, 22], [-330, 17], [-398, 36], [-452, 42]],
-	];
-	return [shaft, upper, lower, ...streaks].map((polygon) => points(clockwise(polygon)));
-}
-
+// Every polygon goes round the same way: where two overlap, the other way round would show as a hole.
 const clockwise = (polygon: Point[]) => {
 	const area = polygon.reduce((sum, [x, y], i) => {
 		const [nx, ny] = polygon[(i + 1) % polygon.length];
@@ -55,34 +30,100 @@ const clockwise = (polygon: Point[]) => {
 	}, 0);
 	return area >= 0 ? polygon : [...polygon].reverse();
 };
+const finish = (list: Point[][]): Point[][] => list.map((polygon) => clockwise(polygon.map(([x, y]): Point => [tenth(x), tenth(y)])));
+const solid = (...list: Point[][]): GraphicShape => ({ fill: finish(list), marks: [] });
+// A straight shaft with a head on it: half its thickness, where the head's back corners are and how far out they reach.
+const headed = (half: number, back: number, reach: number, neck = back): Point[] => [
+	[-500, -half], [neck, -half], [back, -reach], [500, 0], [back, reach], [neck, half], [-500, half],
+];
+const bar = (from: number, to: number, half: number): Point[] => [[from, -half], [to, -half], [to, half], [from, half]];
 
-// A long rounded bar from one point to another, `half` thick on each side: a finger.
-function finger(from: Point, to: Point, half: number): Point[] {
-	const lean = Math.atan2(to[1] - from[1], to[0] - from[0]);
-	const round = (middle: Point, start: number): Point[] =>
-		Array.from({ length: 13 }, (_, i): Point => [middle[0] + half * Math.cos(start + (i * Math.PI) / 12), middle[1] + half * Math.sin(start + (i * Math.PI) / 12)]);
-	return [...round(to, lean - Math.PI / 2), ...round(from, lean + Math.PI / 2)];
+// Points along a curve from a to d, drawn towards b and c (a cubic Bezier), `steps` pieces, without its first point.
+const curve = (a: Point, b: Point, c: Point, d: Point, steps = 8): Point[] =>
+	Array.from({ length: steps }, (_, i): Point => {
+		const p = (i + 1) / steps;
+		const q = 1 - p;
+		return [q * q * q * a[0] + 3 * q * q * p * b[0] + 3 * q * p * p * c[0] + p * p * p * d[0], q * q * q * a[1] + 3 * q * q * p * b[1] + 3 * q * p * p * c[1] + p * p * p * d[1]];
+	});
+
+// The hand is drawn pointing up on a grid about 420 wide and 460 tall (its first finger, three curled fingers as
+// bumps, the thumb out to the left, a round palm), then laid on its side so it points right with the thumb on top.
+function hand(): GraphicShape {
+	const half = (cx: number, cy: number, r: number): Point[] => Array.from({ length: 13 }, (_, i): Point => [cx - r * Math.cos((i * Math.PI) / 12), cy - r * Math.sin((i * Math.PI) / 12)]);
+	const outline: Point[] = [
+		[143, 286],
+		...half(170, 68, 27), // up the first finger and over its end
+		...half(224, 158, 27),
+		...half(278, 183, 27),
+		...half(332.5, 209, 27.5),
+		[360, 318],
+		...curve([360, 318], [360, 382], [318, 424], [250, 424]),
+		[226, 424],
+		...curve([226, 424], [182, 424], [150, 400], [124, 366]),
+		[76, 296],
+		...curve([76, 296], [48, 258], [66, 232], [90, 231]),
+		...curve([90, 231], [110, 231], [122, 244], [143, 286], 6),
+	];
+	const line = (x: number, from: number, to: number): Point[] => [...half(x, from, 9), ...half(x, to, 9).map(([px, py]): Point => [2 * x - px, 2 * to - py])];
+	const turn = (polygon: Point[]): Point[] => polygon.map(([x, y]): Point => [(232.5 - y) * (1000 / 383), (x - 212) * (1000 / 383)]);
+	return { fill: finish([turn(outline)]), marks: finish([line(197, 150, 224), line(251, 176, 236), line(305, 202, 244)].map(turn)) };
 }
 
-// A hand pointing with its first finger: cuff, palm, thumb on top, three curled fingers. The thin gaps between the
-// pieces draw the fingers.
-function hand(): Point[][] {
-	const cuff: Point[] = [[-500, -118], [-478, -134], [-382, -134], [-372, -122], [-372, 222], [-384, 236], [-478, 236], [-500, 220]];
-	const palm: Point[] = [[-348, -112], [-262, -136], [-170, -150], [-40, -142], [-20, -18], [-20, 244], [-110, 258], [-240, 240], [-348, 196]];
-	const pieces = [
-		cuff,
-		palm,
-		finger([-170, -80], [438, -80], 62), // the pointing finger: its end is the tip, x = 500
-		finger([-214, -112], [-34, -208], 48), // thumb
-		finger([-110, 38], [132, 38], 44),
-		finger([-110, 134], [106, 134], 41),
-		finger([-120, 222], [50, 222], 36),
-	];
-	return pieces.map((polygon) => points(clockwise(polygon)));
+// Numbers that look random and are the same every time, here and in render.py.
+const dice = (seed: number) => () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+
+// One brush stroke from a to c, bending towards b: `hairs` bristles side by side. Where they are thin they show gaps,
+// as a dry brush leaves them; where they swell they run together into solid paint. dry: how far along the stroke the
+// bristles begin, each at its own place; loaded: where along it the paint runs solid.
+function stroke(a: Point, b: Point, c: Point, width: (p: number) => number, hairs: number, dry: number, loaded: number, roll: () => number): Point[][] {
+	const steps = 16;
+	return Array.from({ length: hairs }, (_, k) => {
+		const side = -0.86 + (1.72 * k) / (hairs - 1);
+		const from = dry * roll() * (k % 2 ? 1 : 0.45);
+		const wave = roll() * 6.283;
+		const left: Point[] = [];
+		const right: Point[] = [];
+		for (let i = 0; i <= steps; i++) {
+			const p = from + ((1 - from) * i) / steps;
+			const q = 1 - p;
+			const x = q * q * a[0] + 2 * q * p * b[0] + p * p * c[0];
+			const y = q * q * a[1] + 2 * q * p * b[1] + p * p * c[1];
+			const dx = 2 * q * (b[0] - a[0]) + 2 * p * (c[0] - b[0]);
+			const dy = 2 * q * (b[1] - a[1]) + 2 * p * (c[1] - b[1]);
+			const long = Math.hypot(dx, dy);
+			const [nx, ny] = [-dy / long, dx / long];
+			const wide = width(p);
+			const at = side * wide + 0.05 * wide * Math.sin(p * 23 + wave);
+			const thick = wide * (0.07 + 0.072 * Math.min(1, p / loaded)) * Math.min(1, 0.25 + (p - from) * 9);
+			left.push([x + nx * (at + thick), y + ny * (at + thick)]);
+			right.push([x + nx * (at - thick), y + ny * (at - thick)]);
+		}
+		return [...left, ...right.reverse()];
+	});
+}
+
+// A painted arrow: a long sweep that starts dry and thin and ends loaded, and two strokes that meet in the point.
+function brush(): GraphicShape {
+	const roll = dice(20261129);
+	const sweep = stroke([-490, -48], [-120, 196], [430, -74], (p) => 24 + 34 * Math.min(1, p / 0.7), 8, 0.2, 0.72, roll);
+	const upper = stroke([150, -214], [330, -168], [478, -82], (p) => 34 + 14 * p, 9, 0.16, 0.42, roll);
+	const lower = stroke([318, 226], [392, 78], [478, -80], (p) => 34 + 14 * p, 9, 0.16, 0.42, roll);
+	const point: Point[] = [[500, -84], [468, -118], [420, -118], [396, -76], [414, -30], [466, -36]];
+	// Flecks of paint along the dry end.
+	const flecks = Array.from({ length: 16 }, (_, i): Point[] => {
+		const p = 0.02 + 0.5 * roll();
+		const q = 1 - p;
+		const x = Math.max(-490, q * q * -490 + 2 * q * p * -120 + p * p * 430);
+		const y = q * q * -48 + 2 * q * p * 196 + p * p * -74 + (i % 2 ? 1 : -1) * (34 + 34 * p + 16 * roll());
+		const r = 3 + 6 * roll();
+		return [[x - r * 1.6, y], [x, y - r * 0.7], [x + r * 1.2, y + r * 0.2], [x - r * 0.2, y + r * 0.7]];
+	});
+	const keep = (polygon: Point[]): Point[] => polygon.map(([x, y]): Point => [Math.min(500, Math.max(-500, x)), y]);
+	return solid(...[...sweep, ...upper, ...lower, point, ...flecks].map(keep));
 }
 
 // A bent shaft that grows thicker, arriving at the head almost level, so the tip still points the way that was picked.
-function curved(): Point[][] {
+function curved(): GraphicShape {
 	const [a, b, c]: Point[] = [[-478, 250], [-230, -50], [262, 0]];
 	const steps = 28;
 	const at = (t: number) => {
@@ -104,23 +145,26 @@ function curved(): Point[][] {
 		[p[0] + along[0] * 238, p[1] + along[1] * 238],
 		[p[0] - along[0] * 20 - along[1] * 168, p[1] - along[1] * 20 + along[0] * 168],
 	];
-	return [[...edge(-1), ...edge(1).reverse()], head].map(points);
+	return solid([...edge(-1), ...edge(1).reverse()], head);
 }
 
 // The outline pointing right, to be turned to `angle` (degrees, clockwise). A hand that will point leftwards is mirrored
 // first, so its thumb stays on top instead of turning upside down.
-export function arrowShape(style: ArrowStyle, angle = 0): Point[][] {
+export function arrowShape(style: ArrowStyle, angle = 0): GraphicShape {
 	const turned = ((angle % 360) + 360) % 360;
-	if (style === "hand" && turned > 90 && turned < 270) return hand().map((polygon) => clockwise(polygon.map(([x, y]): Point => [x, y === 0 ? 0 : -y])));
 	switch (style) {
 		case "classic":
-			return [headed(55, 170, 175)];
-		case "hand":
-			return hand();
+			return solid(headed(55, 170, 175));
+		case "hand": {
+			const shape = hand();
+			if (turned <= 90 || turned >= 270) return shape;
+			const mirror = (list: Point[][]) => list.map((polygon) => clockwise(polygon.map(([x, y]): Point => [x, y === 0 ? 0 : -y])));
+			return { fill: mirror(shape.fill), marks: mirror(shape.marks) };
+		}
 		case "sharp":
-			return [headed(36, 20, 215, 185)]; // swept-back barbs
+			return solid(headed(36, 20, 215, 185)); // swept-back barbs
 		case "dashed":
-			return [bar(-500, -372, 46), bar(-288, -160, 46), bar(-76, 52, 46), [[128, -52], [180, -52], [180, -180], [500, 0], [180, 180], [180, 52], [128, 52]]];
+			return solid(bar(-500, -372, 46), bar(-288, -160, 46), bar(-76, 52, 46), [[128, -52], [180, -52], [180, -180], [500, 0], [180, 180], [180, 52], [128, 52]]);
 		case "brush":
 			return brush();
 		case "curved":
@@ -128,5 +172,5 @@ export function arrowShape(style: ArrowStyle, angle = 0): Point[][] {
 	}
 }
 
-// The shape as an SVG path (the preview).
-export const svgPath = (shape: Point[][]) => shape.map((polygon) => `M${polygon.map(([x, y]) => `${x} ${y}`).join("L")}Z`).join("");
+// Polygons as an SVG path (the preview).
+export const svgPath = (list: Point[][]) => list.map((polygon) => `M${polygon.map(([x, y]) => `${x} ${y}`).join("L")}Z`).join("");

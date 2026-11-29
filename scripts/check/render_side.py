@@ -351,7 +351,23 @@ def two_rows(cases):
     return out
 
 
-SECTIONS = {f.__name__: f for f in (heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, framing, logo, words, layout_file, frame_back, wraps)}
+def graphics(cases):
+    out = []
+    for c in cases:
+        g, width, height = c["graphic"], c["width"], c["height"]
+        outline = r.graphic_outline(g, width)
+        rounds = r.graphic_rounds(g["start"], g["end"], g["timing"])
+        out.append({
+            "read": r.read_timing(c["saved"]),
+            "fill": outline["fill"],
+            "marks": outline["marks"],
+            "rounds": [list(x) for x in rounds],
+            "keys": [[list(k) for k in r.graphic_keys(g, a, b, width, height)] for a, b in rounds[:4]],
+        })
+    return out
+
+
+SECTIONS = {f.__name__: f for f in (graphics, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, framing, logo, words, layout_file, frame_back, wraps)}
 
 if __name__ == "__main__":
     asked = json.loads(sys.stdin.buffer.read().decode("utf-8"))

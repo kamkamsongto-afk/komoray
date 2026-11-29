@@ -120,10 +120,10 @@ check("Motion graphics: rounds stay inside the strip, a gap apart, as many as as
 check("Motion graphics: every arrow fits its frame, points right, and its pieces go round the same way", () => {
 	const { arrowShape, ARROW_STYLES } = lib("src/lib/graphic-shapes");
 	const bad = Object.keys(ARROW_STYLES).filter((style) => {
-		const shape = [0, 180].map((angle) => arrowShape(style, angle)).flat();
+		const shape = [0, 180].flatMap((angle) => Object.values(arrowShape(style, angle)).flat());
 		const all = shape.flat();
 		const tip = Math.max(...all.map((p) => p[0]));
-		const outside = all.some(([x, y]) => !Number.isFinite(x + y) || Math.abs(x) > 500 || Math.abs(y) > 300);
+		const outside = all.some(([x, y]) => !Number.isFinite(x + y) || Math.abs(x) > 500 || Math.abs(y) > 450);
 		const turns = new Set(shape.map((poly) => Math.sign(poly.reduce((sum, [x, y], i) => sum + x * poly[(i + 1) % poly.length][1] - poly[(i + 1) % poly.length][0] * y, 0))));
 		return outside || tip < 495 || turns.size !== 1;
 	});
