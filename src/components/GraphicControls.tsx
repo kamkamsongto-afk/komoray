@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, Play, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { type Graphic, GRAPHIC, GRAPHIC_ANIMS, type GraphicAnim, GRAPHIC_SECONDS, graphicPose, graphicShine, MAX_GRAPHICS, newArrow } from "@/lib/graphics";
+import { type Graphic, GRAPHIC, GRAPHIC_ANIMS, type GraphicAnim, GRAPHIC_SECONDS, graphicPose, graphicShine, MAX_GRAPHICS, momentToSee, newArrow } from "@/lib/graphics";
 import { ARROW_STYLES, type ArrowStyle } from "@/lib/graphic-shapes";
 import { GRAPHIC_GAP, GRAPHIC_SHOW, GRAPHIC_TIMES, type GraphicTiming } from "@/lib/graphic-timing";
 import { duplicateOf, layerPlace, moveLayer } from "@/lib/layers";
@@ -21,6 +21,7 @@ type Props = {
 	focus: string | null; // the one just clicked on the timeline: open it here
 	fresh: number; // goes up when the box should show its main view again
 	onReveal?: (id: string, start: number) => void; // show it: the blue line to its start, its strip picked on the timeline
+	onShow?: (seconds: number) => void; // put the (still) video at this second of the final video
 };
 
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -62,7 +63,7 @@ function Sample({ style, anim, run }: { style: ArrowStyle; anim: GraphicAnim; ru
 }
 
 // The Pointer box (coach 29 Nov): arrows that point at things, each with its style, direction, look and when it shows.
-export function GraphicControls({ graphics, onChange, now, total, focus, fresh, onReveal }: Props) {
+export function GraphicControls({ graphics, onChange, now, total, focus, fresh, onReveal, onShow }: Props) {
 	const [open, setOpen] = useState<string | null>(focus);
 	const [styles, setStyles] = useState(false); // the style shelf, folded
 	const [appearing, setAppearing] = useState(false); // the Appearance card's choices, folded
@@ -78,7 +79,16 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 		setSeenFocus(focus);
 		setOpen(focus);
 	}
-	const update = (id: string, patch: Partial<Graphic>) => onChange(graphics.map((g) => (g.id === id ? { ...g, ...patch } : g)));
+	// Whatever is opened or changed here is brought into view on the video (momentToSee).
+	const see = (g: Graphic) => {
+		const at = momentToSee(g, now());
+		if (at !== null) onShow?.(at);
+	};
+	const update = (id: string, patch: Partial<Graphic>) => {
+		onChange(graphics.map((g) => (g.id === id ? { ...g, ...patch } : g)));
+		const changed = graphics.find((g) => g.id === id);
+		if (changed) see({ ...changed, ...patch });
+	};
 	const full = graphics.length >= MAX_GRAPHICS;
 	const add = (g: Graphic) => {
 		setOpen(g.id);
@@ -130,15 +140,28 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 						{ARROW_STYLES[g.style].name}
 					</button>
 					{styles && (
-						<div role="radiogroup" aria-label="Arrow style" className="grid grid-cols-3 gap-1.5">
+						<div role="radiogroup" aria-label="Arrow style" className="grid grid-cols-5 gap-1">
 							{(Object.keys(ARROW_STYLES) as ArrowStyle[]).map((style) => (
-								<div key={style} className={`relative mx-auto w-16 rounded-lg border bg-background px-0.5 pt-1 pb-0.5 ${g.style === style ? PICKED : "border-foreground/20"}`}>
-									<button role="radio" aria-checked={g.style === style} onClick={() => pickStyle(style)} className="flex w-full flex-col items-center text-[10px] leading-tight">
+								<div key={style} className="relative min-w-0">
+									<button
+										role="radio"
+										aria-checked={g.style === style}
+										onClick={() => pickStyle(style)}
+										className={`flex h-full w-full flex-col items-center rounded-lg border bg-background px-0.5 pt-1.5 pb-0.5 text-[10px] leading-tight ${g.style === style ? PICKED : "border-foreground/20"}`}
+									>
 										<Sample style={style} anim={g.anim} run={run[style] ?? 0} />
 										{ARROW_STYLES[style].name}
 									</button>
-									<button onClick={() => play(style)} title="Play a sample" aria-label={`Play a sample of ${ARROW_STYLES[style].name}`} className="absolute top-0.5 right-0.5 rounded p-0.5 text-foreground/60 hover:bg-foreground/10">
-										<Play className="h-3 w-3" aria-hidden />
+									<button
+										onClick={() => {
+											pickStyle(style);
+											play(style);
+										}}
+										title="Pick it and play a sample"
+										aria-label={`Play a sample of ${ARROW_STYLES[style].name}`}
+										className="absolute top-0 right-0 rounded p-0.5 text-foreground/60 hover:bg-foreground/10"
+									>
+										<Play className="h-2.5 w-2.5" aria-hidden />
 									</button>
 								</div>
 							))}
@@ -169,7 +192,7 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 						{GRAPHIC_ANIMS[g.anim].name}
 					</button>
 					{appearing && (
-						<div role="radiogroup" aria-label="How it appears" className="grid grid-cols-3 gap-1.5">
+						<div role="radiogroup" aria-label="How it appears" className="grid grid-cols-5 gap-1">
 							{(Object.keys(GRAPHIC_ANIMS) as GraphicAnim[]).map((anim) => (
 								<button
 									key={anim}
@@ -180,7 +203,7 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 										play(`anim-${anim}`);
 									}}
 									title={ANIM_NOTES[anim]}
-									className={`mx-auto flex w-16 flex-col items-center rounded-lg border bg-background px-0.5 py-1 text-[10px] leading-tight ${g.anim === anim ? PICKED : "border-foreground/20"}`}
+									className={`flex min-w-0 flex-col items-center rounded-lg border bg-background px-0.5 py-1 text-[10px] leading-tight ${g.anim === anim ? PICKED : "border-foreground/20"}`}
 								>
 									<Sample style={g.style} anim={anim} run={run[`anim-${anim}`] ?? 0} />
 									{GRAPHIC_ANIMS[anim].name}
@@ -223,7 +246,12 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 		const icon = "rounded p-1 text-foreground/50 hover:bg-foreground/10 hover:text-foreground disabled:opacity-30";
 		return (
 			<div className="flex items-center gap-1">
-				<button onClick={() => setOpen(isOpen ? null : g.id)} aria-expanded={isOpen} className="flex min-w-0 flex-1 items-center gap-1 rounded p-1 text-left text-sm font-medium hover:bg-foreground/5">
+				<button
+					onClick={() => {
+						setOpen(isOpen ? null : g.id);
+						if (!isOpen) see(g);
+					}}
+					aria-expanded={isOpen} className="flex min-w-0 flex-1 items-center gap-1 rounded p-1 text-left text-sm font-medium hover:bg-foreground/5">
 					{isOpen ? <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />}
 					<span className="truncate">{ARROW_STYLES[g.style].name} arrow</span>
 				</button>

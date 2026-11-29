@@ -149,6 +149,16 @@ export function graphicShine(g: Graphic, t: number, width: number) {
 	return null;
 }
 
+// Where to put the video so a change to g can be seen: arrived and solid, in the round going on or the next one. Null:
+// it is in view already. Changed while the video stood in a gap, or on its first fading frame, picking one style after
+// another showed nothing, as if it could not be changed (coach 29 Nov).
+export function momentToSee(g: Graphic, now: number) {
+	const rounds = graphicRounds(g.start, g.end, g.timing);
+	const solid = rounds.some((r) => now >= r.from + Math.min(0.45, (r.to - r.from) / 2) - 0.02 && now <= r.to - Math.min(GRAPHIC.fade, (r.to - r.from) / 2) + 0.02);
+	const round = rounds.find((r) => r.to > now) ?? rounds[rounds.length - 1];
+	return solid || !round ? null : centi(round.from + Math.min(0.65, (round.to - round.from) / 2));
+}
+
 // Its polygons turned and sized, px from its middle.
 export function graphicOutline(g: Pick<Graphic, "style" | "angle" | "size">, width: number) {
 	const scale = (clamp(g.size, GRAPHIC.size.min, GRAPHIC.size.max) * width) / ARROW_LENGTH;

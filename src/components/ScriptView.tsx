@@ -1705,6 +1705,9 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							focus={focusGraphic}
 							fresh={fresh}
 							onReveal={reveal}
+							onShow={(at) => {
+								if (!playing) jump(toSourceSeconds(Math.min(at, totalFrames(segments) / FPS), segments));
+							}}
 						/>
 					)}
 					{panel === "banners" && (

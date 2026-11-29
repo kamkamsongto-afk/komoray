@@ -334,6 +334,14 @@ if (bugs.includes("`findAddedWords`")) {
 	});
 }
 
+if (bugs.includes("`momentToSee`")) {
+	check("Pointer: an arrow changed while out of view is brought into view (29 Nov)", () => {
+		const { momentToSee, newArrow } = lib("src/lib/graphics");
+		const g = newArrow(0, 12);
+		return same([momentToSee(g, 0), momentToSee(g, 1), momentToSee(g, 3), momentToSee(g, 5.2), momentToSee(g, 100)], [0.65, null, 5.15, null, 9.65]);
+	});
+}
+
 if (bugs.includes("`uploadName`")) {
 	check("Uploads: no name can land on a file Komoray writes (25 Nov)", () => {
 		const { uploadName } = lib("src/lib/upload-name");
