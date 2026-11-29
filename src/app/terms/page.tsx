@@ -12,7 +12,7 @@ const OPERATOR = "Kampon Ulanwiriyo, Thailand";
 // with the 14-day refund as written (a lawyer may read it later: pricing doc, promise 7).
 export default function TermsPage() {
 	return (
-		<LegalPage title="Terms of Service" updated="November 18, 2026">
+		<LegalPage title="Terms of Service" updated="November 29, 2026">
 			<p>
 				By using Komoray, you agree to these terms. They are short on purpose. Komoray is run by {OPERATOR}{" "}
 				(&ldquo;we&rdquo;).
@@ -95,8 +95,9 @@ export default function TermsPage() {
 			<h2>No guarantees</h2>
 			<p>
 				We work hard to make Komoray good, but it is provided &quot;as is&quot;. Automatic cuts and subtitles can contain
-				mistakes, so please check your video before you publish it. Always keep your own copy of your original videos. As far as
-				the law allows, we are not liable for lost content or indirect losses.
+				mistakes, so please check your video before you publish it. Speech-to-text may miss or misread words, in any language.
+				You can correct the script and type in missing words before you make your video. Always keep your own copy of your
+				original videos. As far as the law allows, we are not liable for lost content or indirect losses.
 			</p>
 
 			<h2>Privacy</h2>

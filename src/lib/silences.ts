@@ -29,6 +29,20 @@ export function trimStretchedWords(words: Word[]): Word[] {
 	});
 }
 
+// A word saved ending before it starts: videos listened to before readTranscript put words in time order (26 Nov
+// 13:23) can hold one, made of pieces that came the wrong way round ("ส้าง" 33.40 → 32.58). Its start is kept and it gets
+// the longest a word of its letters may take, up to the next word. Read as saved, the word typed over it got no time at
+// all and left the subtitles, and the silence after it was cut from inside the speech (coach 29 Nov).
+export function mendBackwardWords<W extends Word>(words: W[]): W[] {
+	return words.map((w, i) => {
+		if (w.end > w.start) return w;
+		const letters = w.text.replace(/[^\p{L}\p{N}]/gu, "").length || 1;
+		const longest = w.start + WORD_BASE_SECONDS + WORD_SECONDS_PER_LETTER * letters;
+		const next = words[i + 1]?.start ?? longest;
+		return { ...w, end: round(next > w.start ? Math.min(longest, next) : longest) };
+	});
+}
+
 // How tight the edit is: the shortest pause that gets cut and the room left around words.
 // "natural" is MIN_SILENCE / PADDING above. Picked in the editor, saved in edit.json as "pace".
 export type Pace = "tight" | "natural" | "relaxed";
@@ -46,7 +60,7 @@ export function findSilences({ duration, words }: Transcript, pace: Pace = "natu
 	// Treat the start and end of the clip as "words" so leading/trailing silence is caught too.
 	// In time order, and a silence starts after the furthest any word so far reaches: speech-to-text can hand one word
 	// out of order, and the gap up to it then swallowed the words spoken in between (coach's clip, 26 Nov).
-	const inTime = [...words].sort((a, b) => a.start - b.start);
+	const inTime = mendBackwardWords(words).sort((a, b) => a.start - b.start);
 	const edges = [{ end: 0 }, ...inTime, { start: duration }] as { text?: string; start?: number; end?: number }[];
 	const cuts: Cut[] = [];
 
