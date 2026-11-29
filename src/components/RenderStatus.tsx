@@ -10,7 +10,7 @@ type Props = {
 	onStop: () => void;
 };
 
-// How far Make video has come, beside its button, where the eye already is (coach 29 Nov: a short, thick bar that shows
+// A pill, so it is not taken for a button (coach 29 Nov). How far Make video has come, beside its button, where the eye already is (coach 29 Nov: a short, thick bar that shows
 // at once, instead of a line across the whole page that made the wait look long). It moves the others in the header to
 // the left while it is there.
 export function RenderStatus({ percent, part, stopping, onStop }: Props) {
@@ -35,7 +35,7 @@ export function RenderStatus({ percent, part, stopping, onStop }: Props) {
 				aria-valuemax={100}
 				aria-valuenow={percent === undefined ? undefined : done}
 				title={`${part ? `Making your part (${part})` : "Making your video"}. Keep editing or switch tabs, you'll hear a ding when it's ready.`}
-				className="relative h-10 w-40 overflow-hidden rounded-[14px] border-2 border-blue-600 bg-blue-600/10"
+				className="relative h-10 w-40 overflow-hidden rounded-full border-2 border-blue-600 bg-blue-600/10"
 			>
 				{percent === undefined && <div className="absolute inset-0 animate-pulse bg-blue-600/40" />}
 				<div className="absolute inset-y-0 left-0 bg-blue-600 transition-[width] duration-500" style={{ width: `${done}%` }} />
