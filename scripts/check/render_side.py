@@ -402,7 +402,40 @@ def joined(cases):
     return out
 
 
-SECTIONS = {f.__name__: f for f in (joined, graphics, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, framing, logo, words, layout_file, frame_back, wraps)}
+def rates(cases):
+    """How an added clip is brought to 30 fps, asked in each place one is read: Cutout (both ways), Frame Me, Layout,
+    Banners. A 25 fps clip behind a frame shook when its frames were only repeated (29 Nov). No video is read."""
+    real = r.clip_stream
+    size = (1080, 1920)
+    out = []
+    try:
+        for c in cases:
+            r.clip_stream = lambda _, c=c: c["stream"]
+            item = {"start": 0, "end": 2, "path": "clip", "file": c["file"], "media": c["media"], "kind": c["media"]}
+            frame = {**item, "back": "file", "zoom": 0.5, "x": 0.5, "y": 0.5, "meX": 0.5, "meY": 0.5}
+            used = {}
+            parts = []
+            r.cutout_filters(parts, "[b]", size, {"inserts": [item, {**item, "seeThrough": True}], "texts": []}, {"inserts": [1, 2]})
+            used["cutout"] = parts
+            parts = []
+            r.frame_filters(parts, "[b]", size, [frame], [{"mask": 1, "border": None, "file": 2}])
+            used["frame"] = parts
+            parts = []
+            r.layout_filters(parts, "[b]", size, [{**item, "layout": "stack", "side": "top", "split": 0.5, "color": "#000000", "enter": "none"}], [1])
+            used["layout"] = parts
+            parts = []
+            r.banner_file_filters(parts, "[b]", size, [{**item, "x": 0.5, "y": 0.5, "width": 0.5, "anim": "none"}], [1])
+            used["banner"] = parts
+            reads = {}
+            for name, graph in used.items():
+                reads[name] = sorted({f.split(",")[0].split("]")[-1] for p in graph for f in p.split(";") if f.startswith(("[1:v]f", "[2:v]f")) and ("fps=" in f)} - ({"format=gray"} if name == "frame" else set()))
+            out.append(reads)
+    finally:
+        r.clip_stream = real
+    return out
+
+
+SECTIONS = {f.__name__: f for f in (rates, joined, graphics, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, framing, logo, words, layout_file, frame_back, wraps)}
 
 if __name__ == "__main__":
     asked = json.loads(sys.stdin.buffer.read().decode("utf-8"))
