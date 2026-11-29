@@ -791,6 +791,8 @@ GRAPHIC = {"fade": 0.25, "bounce": 0.12, "beat": 0.6, "size": (0.05, 1.5), "edge
 GRAPHIC_SLIDE = [(0, 1), (0.12, 0.45), (0.24, 0.15), (0.4, 0)]  # SLIDE in graphics.ts
 GRAPHIC_BEAT = [(0, 0), (0.25, 0.7), (0.5, 1), (0.75, 0.7)]  # BEAT in graphics.ts
 GRAPHIC_TIMING = {"mode": "to-end", "times": 1, "show": 1.5, "gap": 3}  # ARROW_TIMING
+SHINE = {"after": 0.25, "long": 0.8, "every": 1.6, "bands": [(0.64, 0.07), (0.54, 0.08), (0.45, 0.08), (0.36, 0.09), (0.28, 0.1), (0.2, 0.11), (0.13, 0.12), (0.07, 0.14)]}  # SHINE in graphics.ts
+GRAPHIC_ANIMS = ("slide", "bounce", "reflect")
 GRAPHIC_LIMITS = {"times": (1, 50), "show": (0.5, 120), "gap": (0, 60)}  # GRAPHIC_TIMES, GRAPHIC_SHOW, GRAPHIC_GAP
 ARROW_STYLES = ("classic", "hand", "brush", "curved", "sharp", "dashed")
 GRAPHIC_LAYER = 50  # over every banner (3..43), under the channel name or logo (LOGO_LAYER)
@@ -1007,7 +1009,8 @@ def read_graphic(g) -> dict | None:
         "x": number("x", 0.5, 0, 1), "y": number("y", 0.5, 0, 1),
         "size": number("size", 0.35, *GRAPHIC["size"]),
         "color": colour("color", "#FFE600"), "edge": number("edge", 0, *GRAPHIC["edge"]), "edgeColor": colour("edgeColor", "#000000"),
-        "anim": g.get("anim") if g.get("anim") in ("fade", "slide", "bounce") else "fade",
+        "anim": g.get("anim") if g.get("anim") in GRAPHIC_ANIMS else "reflect",
+        "fadeIn": g.get("fadeIn") is not False, "fadeOut": g.get("fadeOut") is not False,
         "timing": read_timing(g.get("timing")),
     }
 
@@ -1042,25 +1045,59 @@ def graphic_keys(g: dict, a: float, b: float, width: int, height: int) -> list[t
     start, end = centi(a), centi(b)
     if end <= start:
         return []
+    # Fading in and out, each by its switch (graphicKeys).
+    on_in, on_out = fades_of(g)
+    room = (end - start) / 2 if on_in and on_out else end - start
+    peak = min(1, room / GRAPHIC["fade"]) if on_in or on_out else 1
+    ramp = min(GRAPHIC["fade"], room)
+    strength = [(start, 0 if on_in else peak), *([(centi(start + ramp), peak)] if on_in else []),
+                *([(centi(end - ramp), peak)] if on_out else []), (end, 0 if on_out else peak)]
     back = [(start, 0)]
     if g["anim"] == "slide":
         reach = slide_reach(g, width, height)
-        strength = [(start, 1), (max(start, centi(end - GRAPHIC["fade"])), 1), (end, 0)]
         back = [(centi(start + after), reach * share) for after, share in GRAPHIC_SLIDE]
-    else:
-        half = (end - start) / 2
-        peak = min(1, half / GRAPHIC["fade"])
-        ramp = min(GRAPHIC["fade"], half)
-        strength = [(start, 0), (centi(start + ramp), peak), (centi(end - ramp), peak), (end, 0)]
-        if g["anim"] == "bounce":
-            nudge = GRAPHIC["bounce"] * g["size"] * width
-            back = []
-            beat = 0
-            while start + beat * GRAPHIC["beat"] <= end:
-                back += [(centi(start + (beat + share) * GRAPHIC["beat"]), nudge * much) for share, much in GRAPHIC_BEAT]
-                beat += 1
+    elif g["anim"] == "bounce":
+        nudge = GRAPHIC["bounce"] * g["size"] * width
+        back = []
+        beat = 0
+        while start + beat * GRAPHIC["beat"] <= end:
+            back += [(centi(start + (beat + share) * GRAPHIC["beat"]), nudge * much) for share, much in GRAPHIC_BEAT]
+            beat += 1
     times = sorted(t for t in {start, end, *[k[0] for k in strength], *[k[0] for k in back]} if start <= t <= end)
     return [(t, _along(strength, t), _along(back, t)) for t in times]
+
+
+def shine_sweeps(g: dict, a: float, b: float) -> list[tuple[float, float]]:
+    """shineSweeps: the light's passes over one round of a Reflect graphic (start, where it is cut short)."""
+    def centi(t):
+        return js_round(t * 100) / 100
+
+    out = []
+    if g["anim"] != "reflect":
+        return out
+    last = centi(b - SHINE["after"])
+    k = 0
+    while True:
+        start = centi(a + SHINE["after"] + k * SHINE["every"])
+        end = min(last, centi(start + SHINE["long"]))
+        if end - start < 0.1:
+            return out
+        out.append((start, end))
+        k += 1
+
+
+def shine_band(left: float, right: float, p: float, share: float) -> tuple[float, float]:
+    """shineBand: one band's left and right edge, p of the way across."""
+    span = right - left
+    widest = span * SHINE["bands"][0][0]
+    middle = left - widest / 2 + p * (span + widest)
+    return middle - (span * share) / 2, middle + (span * share) / 2
+
+
+def shine_colour(colour: str) -> str:
+    """shineColor: white, or a pale blue on a nearly white arrow."""
+    n = int(colour[1:], 16)
+    return "#8FD0FF" if 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 225 else "#FFFFFF"
 
 
 def graphic_outline(g: dict, width: int) -> dict:
@@ -1107,8 +1144,21 @@ def graphic_events(graphics: list | None, width: int, height: int) -> list[str]:
                 ms = js_round((t1 - t0) * 1000)
                 a0, a1 = round((1 - o0) * 255), round((1 - o1) * 255)
                 alpha = "" if a0 == a1 == 0 else f"\\alpha&H{a0:02X}&" if a0 == a1 else f"\\fade({a0},{a1},{a1},0,{ms},{ms},{ms})"
-                for n, (_, path, look) in enumerate(parts):
-                    events.append(f"Dialogue: {GRAPHIC_LAYER + 2 * index + n},{ass_time(t0)},{ass_time(t1)},Banner,,0,0,0,,{{{look}{where}{alpha}\\p4}}{path}{{\\p0}}")
+                for name, path, look in parts:
+                    events.append(f"Dialogue: {GRAPHIC_LAYER + 3 * index + (2 if name == 'marks' else 0)},{ass_time(t0)},{ass_time(t1)},Banner,,0,0,0,,{{{look}{where}{alpha}\\p4}}{path}{{\\p0}}")
+            # Reflect: the shape again in the light's colour, seen only through a band that crosses it (\\clip moving).
+            xs = [x for polygon in outline["fill"] for x, _ in polygon]
+            edge_left, edge_right = min(xs), max(xs)
+            cx, cy = g["x"] * width, g["y"] * height
+            clip_top, clip_bottom = math.floor(cy + top), math.ceil(cy + max(y for _, y in every))
+            for from_, end in shine_sweeps(g, js_round(a * 100) / 100, js_round(b * 100) / 100):
+                for share, solid in SHINE["bands"]:
+                    l0, r0 = shine_band(edge_left, edge_right, 0, share)
+                    l1, r1 = shine_band(edge_left, edge_right, (end - from_) / SHINE["long"], share)
+                    look = f"\\an7\\shad0\\bord0\\1c{ass_colour(shine_colour(g['color']))}\\alpha{alpha_of(solid)}"
+                    clip = (f"\\clip({js_round(cx + l0)},{clip_top},{js_round(cx + r0)},{clip_bottom})"
+                            f"\\t(\\clip({js_round(cx + l1)},{clip_top},{js_round(cx + r1)},{clip_bottom}))")
+                    events.append(f"Dialogue: {GRAPHIC_LAYER + 3 * index + 1},{ass_time(from_)},{ass_time(end)},Banner,,0,0,0,,{{{look}\\pos({cx + left:.2f},{cy + top:.2f}){clip}\\p4}}{parts[0][1]}{{\\p0}}")
     return events
 
 

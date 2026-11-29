@@ -1,7 +1,7 @@
 "use client";
 
-import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef } from "react";
-import { type Graphic, graphicOutline, graphicPose } from "@/lib/graphics";
+import { type PointerEvent as ReactPointerEvent, useEffect, useId, useMemo, useRef } from "react";
+import { type Graphic, graphicOutline, graphicPose, graphicShine, shineColor } from "@/lib/graphics";
 import { svgPath } from "@/lib/graphic-shapes";
 
 type Props = {
@@ -55,7 +55,7 @@ export function GraphicLayer({ graphics, time, width, height, onChange }: Props)
 						onClick={(e) => onChange && e.stopPropagation()}
 						style={onChange ? { pointerEvents: "visiblePainted", cursor: "move", touchAction: "none" } : undefined}
 					>
-						<Arrow graphic={g} width={width} />
+						<Arrow graphic={g} width={width} shine={graphicShine(g, time, width)} />
 					</g>
 				);
 			})}
@@ -63,7 +63,9 @@ export function GraphicLayer({ graphics, time, width, height, onChange }: Props)
 	);
 }
 
-function Arrow({ graphic, width }: { graphic: Graphic; width: number }) {
+// An arrow's shapes round its middle: fill over its outline, the passing light (Reflect), the finger lines on top.
+export function Arrow({ graphic, width, shine }: { graphic: Graphic; width: number; shine: number[][] | null }) {
+	const clip = useId();
 	const { style, angle, size } = graphic;
 	const paths = useMemo(() => {
 		const outline = graphicOutline({ style, angle, size }, width);
@@ -73,6 +75,14 @@ function Arrow({ graphic, width }: { graphic: Graphic; width: number }) {
 		<>
 			{/* The outline lies behind the fill, as the final video's does: only its outer half shows. */}
 			<path d={paths.fill} fill={graphic.color} stroke={graphic.edge ? graphic.edgeColor : "none"} strokeWidth={graphic.edge * 2} strokeLinejoin="round" style={{ paintOrder: "stroke" }} />
+			{shine?.map(([left, right, solid], n) => (
+				<g key={n}>
+					<clipPath id={`${clip}-${n}`}>
+						<rect x={left} y={-width * 2} width={right - left} height={width * 4} />
+					</clipPath>
+					<path d={paths.fill} fill={shineColor(graphic.color)} fillOpacity={solid} clipPath={`url(#${clip}-${n})`} />
+				</g>
+			))}
 			{paths.marks && <path d={paths.marks} fill={graphic.edgeColor} />}
 		</>
 	);

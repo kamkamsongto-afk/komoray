@@ -34,7 +34,7 @@ export function AngleDial({ angle, onChange }: { angle: number; onChange: (angle
 			<svg
 				ref={dial}
 				viewBox="-60 -60 120 120"
-				className="h-[72px] w-[72px] shrink-0 cursor-grab touch-none rounded-full text-foreground focus-visible:outline-2 focus-visible:outline-blue-500"
+				className="h-[58px] w-[58px] shrink-0 cursor-grab touch-none rounded-full text-foreground focus-visible:outline-2 focus-visible:outline-blue-500"
 				tabIndex={0}
 				role="slider"
 				aria-label="Direction in degrees"

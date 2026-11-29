@@ -113,7 +113,7 @@ survives(
 	"Graphic",
 	"src/lib/graphics.ts",
 	"Graphic",
-	{ id: "g1", kind: "arrow", start: 1, end: 8, style: "hand", angle: 270, x: 0.2, y: 0.8, size: 0.6, color: "#22D3EE", edge: 12, edgeColor: "#FFFFFF", anim: "bounce", timing: { mode: "times", times: 3, show: 2.5, gap: 1 } },
+	{ id: "g1", kind: "arrow", start: 1, end: 8, style: "hand", angle: 270, x: 0.2, y: 0.8, size: 0.6, color: "#22D3EE", edge: 12, edgeColor: "#FFFFFF", anim: "bounce", timing: { mode: "times", times: 3, show: 2.5, gap: 1 }, ...FADES },
 	(g) => lib("src/lib/graphics").readGraphics([g])?.[0],
 );
 check("Motion graphics: rounds stay inside the strip, a gap apart, as many as asked", () => {

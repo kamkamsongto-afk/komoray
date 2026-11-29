@@ -194,7 +194,7 @@ const cases = {
 		const [width, height] = pick(SIZES);
 		const start = ms(between(0, 30));
 		const timing = { mode: pick(["times", "to-end"]), times: Math.floor(between(1, 5)), show: pick([0.5, 0.7, 1.5, 3, 30]), gap: pick([0, 0.5, 3, 10]) };
-		const graphic = { id: "g", kind: "arrow", start, end: ms(start + between(0.1, 20)), style: styles[k % styles.length], angle: k % 12 < 6 ? [0, 90, 180, 270, 45, 91][k % 6] : ms(between(0, 359.9)), x: ms(between(0, 1)), y: ms(between(0, 1)), size: ms(between(0.05, 1.5)), color: "#FFFFFF", edge: pick([0, 8, 40]), edgeColor: "#000000", anim: pick(["fade", "slide", "bounce"]), timing };
+		const graphic = { id: "g", kind: "arrow", start, end: ms(start + between(0.1, 20)), style: styles[k % styles.length], angle: k % 12 < 6 ? [0, 90, 180, 270, 45, 91][k % 6] : ms(between(0, 359.9)), x: ms(between(0, 1)), y: ms(between(0, 1)), size: ms(between(0.05, 1.5)), color: pick(["#FFFFFF", "#FFE600", "#111111", "#F2F2F2", "#E0E0E0"]), edge: pick([0, 8, 40]), edgeColor: "#000000", anim: pick(["slide", "bounce", "reflect"]), timing, ...(random() < 0.35 && { fadeIn: false }), ...(random() < 0.35 && { fadeOut: false }) };
 		const saved = k % 5 ? timing : { mode: pick(["x", "times"]), times: pick([999, -1, 2.5, "3"]), show: pick([0, 500, 1.55]), gap: pick([-3, 61, 0.25]) };
 		return { graphic, width, height, saved };
 	}),
@@ -358,6 +358,9 @@ const web = {
 			marks: outline.marks,
 			rounds: rounds.map((r) => [r.from, r.to]),
 			keys: rounds.slice(0, 4).map((r) => graphics.graphicKeys(c.graphic, r, c.width, c.height).map((key) => [key.t, key.opacity, key.back])),
+			shine: rounds.slice(0, 3).map((r) => graphics.shineSweeps(c.graphic, { from: Math.round(r.from * 100) / 100, to: Math.round(r.to * 100) / 100 }).slice(0, 5).map((s) => [s.from, s.end])),
+			band: graphics.SHINE.bands.map(([share]) => graphics.shineBand(-120, 260, 0.37, share)),
+			light: graphics.shineColor(c.graphic.color),
 		};
 	},
 	// The preview places the picture from its width / height; the final video scales it to even px, so up to 2 px apart.

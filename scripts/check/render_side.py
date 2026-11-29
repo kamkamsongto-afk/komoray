@@ -363,6 +363,9 @@ def graphics(cases):
             "marks": outline["marks"],
             "rounds": [list(x) for x in rounds],
             "keys": [[list(k) for k in r.graphic_keys(g, a, b, width, height)] for a, b in rounds[:4]],
+            "shine": [[list(s) for s in r.shine_sweeps(g, r.js_round(a * 100) / 100, r.js_round(b * 100) / 100)[:5]] for a, b in rounds[:3]],
+            "band": [list(r.shine_band(-120, 260, 0.37, share)) for share, _ in r.SHINE["bands"]],
+            "light": r.shine_colour(g["color"]),
         })
     return out
 

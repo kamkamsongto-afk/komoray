@@ -2,13 +2,15 @@
 
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, Play, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { type Graphic, GRAPHIC, GRAPHIC_ANIMS, type GraphicAnim, GRAPHIC_SECONDS, graphicOutline, graphicPose, MAX_GRAPHICS, newArrow } from "@/lib/graphics";
-import { ARROW_STYLES, type ArrowStyle, svgPath } from "@/lib/graphic-shapes";
+import { type Graphic, GRAPHIC, GRAPHIC_ANIMS, type GraphicAnim, GRAPHIC_SECONDS, graphicPose, graphicShine, MAX_GRAPHICS, newArrow } from "@/lib/graphics";
+import { ARROW_STYLES, type ArrowStyle } from "@/lib/graphic-shapes";
 import { GRAPHIC_GAP, GRAPHIC_SHOW, GRAPHIC_TIMES, type GraphicTiming } from "@/lib/graphic-timing";
 import { duplicateOf, layerPlace, moveLayer } from "@/lib/layers";
 import { EDGE_COLORS, TEXT_COLORS } from "@/lib/subtitle-style";
 import { AngleDial } from "./AngleDial";
 import { ConfirmDelete } from "./ConfirmDelete";
+import { FadeSwitches } from "./FadeSwitches";
+import { Arrow } from "./GraphicLayer";
 import { PICKED, ToolGroup } from "./ToolGroup";
 
 type Props = {
@@ -23,14 +25,14 @@ type Props = {
 
 const round = (n: number) => Math.round(n * 10) / 10;
 const ANIM_NOTES: Record<GraphicAnim, string> = {
-	fade: "Fades in and out where it is",
 	slide: "Comes in from the edge of the video, the way it points",
 	bounce: "Keeps nudging the way it points",
+	reflect: "Stays where it is while a light passes over it",
 };
 
 // A small moving sample: the arrow on a square stage, moving as `anim` does for as long as `run` keeps changing.
 function Sample({ style, anim, run }: { style: ArrowStyle; anim: GraphicAnim; run: number }) {
-	const rest = 0.9; // seconds into the sample: arrived and solid
+	const rest = anim === "reflect" ? 0.65 : 0.9; // seconds into the sample: arrived and solid (Reflect: the light halfway)
 	const [at, setAt] = useState(rest);
 	useEffect(() => {
 		if (!run) return;
@@ -43,17 +45,16 @@ function Sample({ style, anim, run }: { style: ArrowStyle; anim: GraphicAnim; ru
 		};
 		frame = requestAnimationFrame(tick);
 		return () => cancelAnimationFrame(frame);
-	}, [run]);
-	const g: Graphic = { ...newArrow(0, 1.5), style, anim, x: 0.5, y: 0.5, size: 0.72, timing: { mode: "times", times: 1, show: 1.5, gap: 0 } };
+	}, [run, rest]);
+	const g: Graphic = { ...newArrow(0, 1.5), style, anim, color: "#3FA7E1", x: 0.5, y: 0.5, size: 0.72, timing: { mode: "times", times: 1, show: 1.5, gap: 0 } };
 	const pose = graphicPose(g, at, 100, 100);
-	const outline = graphicOutline(g, 100);
-	const hand = style === "hand";
+	// In the theme's ink, so it shows on both themes; the light passing over it in a blue that shows on either.
+	const looks: Graphic = style === "hand" ? { ...g, color: "#FFFFFF", edge: 3, edgeColor: "#000000" } : { ...g, color: "currentColor", edge: 0 };
 	return (
-		<svg viewBox="0 0 100 100" className="aspect-square w-full max-w-12" aria-hidden>
+		<svg viewBox="0 0 100 100" className="aspect-square w-full max-w-[29px]" aria-hidden>
 			{pose && (
 				<g transform={`translate(${pose.x} ${pose.y})`} opacity={pose.opacity}>
-					<path d={svgPath(outline.fill)} className={hand ? "" : "fill-current"} fill={hand ? "#FFFFFF" : undefined} stroke={hand ? "#000000" : "none"} strokeWidth={hand ? 3 : 0} strokeLinejoin="round" style={{ paintOrder: "stroke" }} />
-					<path d={svgPath(outline.marks)} fill="#000000" />
+					<Arrow graphic={looks} width={100} shine={graphicShine(g, at, 100)} />
 				</g>
 			)}
 		</svg>
@@ -124,15 +125,15 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 					<button onClick={() => setStyles(!styles)} aria-expanded={styles} className="flex items-center gap-2 rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm">
 						{styles ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
 						<span className="w-8">
-							<Sample style={g.style} anim="fade" run={0} />
+							<Sample style={g.style} anim={g.anim} run={0} />
 						</span>
 						{ARROW_STYLES[g.style].name}
 					</button>
 					{styles && (
 						<div role="radiogroup" aria-label="Arrow style" className="grid grid-cols-3 gap-1.5">
 							{(Object.keys(ARROW_STYLES) as ArrowStyle[]).map((style) => (
-								<div key={style} className={`relative rounded-lg border bg-background p-1 ${g.style === style ? PICKED : "border-foreground/20"}`}>
-									<button role="radio" aria-checked={g.style === style} onClick={() => pickStyle(style)} className="flex w-full flex-col items-center text-[11px]">
+								<div key={style} className={`relative mx-auto w-16 rounded-lg border bg-background px-0.5 pt-1 pb-0.5 ${g.style === style ? PICKED : "border-foreground/20"}`}>
+									<button role="radio" aria-checked={g.style === style} onClick={() => pickStyle(style)} className="flex w-full flex-col items-center text-[10px] leading-tight">
 										<Sample style={style} anim={g.anim} run={run[style] ?? 0} />
 										{ARROW_STYLES[style].name}
 									</button>
@@ -179,7 +180,7 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 										play(`anim-${anim}`);
 									}}
 									title={ANIM_NOTES[anim]}
-									className={`flex flex-col items-center rounded-lg border bg-background p-1 text-[11px] ${g.anim === anim ? PICKED : "border-foreground/20"}`}
+									className={`mx-auto flex w-16 flex-col items-center rounded-lg border bg-background px-0.5 py-1 text-[10px] leading-tight ${g.anim === anim ? PICKED : "border-foreground/20"}`}
 								>
 									<Sample style={g.style} anim={anim} run={run[`anim-${anim}`] ?? 0} />
 									{GRAPHIC_ANIMS[anim].name}
@@ -187,6 +188,7 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 							))}
 						</div>
 					)}
+					<FadeSwitches item={g} onChange={(patch) => update(g.id, patch)} />
 					<fieldset className="flex flex-col gap-1 text-xs text-foreground/70">
 						<legend className="sr-only">How often it appears</legend>
 						<label className="flex items-center gap-2">
