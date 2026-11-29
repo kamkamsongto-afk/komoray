@@ -108,6 +108,28 @@ check("Subtitle style: reading it twice changes nothing", () => {
 	return same(style.readStyle(once), once);
 });
 
+// ---- motion graphics (docs/motion-graphics.md) ----
+check("Motion graphics: rounds stay inside the strip, a gap apart, as many as asked", () => {
+	const { graphicRounds, ARROW_TIMING, LOWER_THIRD_TIMING, readTiming } = lib("src/lib/graphic-timing");
+	const spans = (start, end, timing) => graphicRounds(start, end, timing).map((r) => [r.from, r.to]);
+	return same(
+		[spans(0, 10, ARROW_TIMING), spans(5, 60, { mode: "times", times: 2, show: 1.5, gap: 3 }), spans(0, 95, LOWER_THIRD_TIMING), spans(0, 3, { mode: "to-end", times: 1, show: 1, gap: 0 }), spans(0, 4.6, ARROW_TIMING), spans(2, 2, ARROW_TIMING), readTiming({ mode: "x", times: 999, show: -1, gap: "3" }, ARROW_TIMING)],
+		[[[0, 1.5], [4.5, 6], [9, 10]], [[5, 6.5], [9.5, 11]], [[0, 30], [40, 70], [80, 95]], [[0, 1], [1, 2], [2, 3]], [[0, 1.5]], [], { mode: "to-end", times: 50, show: 0.5, gap: 3 }],
+	);
+});
+check("Motion graphics: every arrow fits its frame, points right, and its pieces go round the same way", () => {
+	const { arrowShape, ARROW_STYLES } = lib("src/lib/graphic-shapes");
+	const bad = Object.keys(ARROW_STYLES).filter((style) => {
+		const shape = arrowShape(style);
+		const all = shape.flat();
+		const tip = Math.max(...all.map((p) => p[0]));
+		const outside = all.some(([x, y]) => !Number.isFinite(x + y) || Math.abs(x) > 500 || Math.abs(y) > 300);
+		const turns = new Set(shape.map((poly) => Math.sign(poly.reduce((sum, [x, y], i) => sum + x * poly[(i + 1) % poly.length][1] - poly[(i + 1) % poly.length][0] * y, 0))));
+		return outside || tip < 495 || turns.size !== 1;
+	});
+	return bad.length ? bad.join(", ") : null;
+});
+
 // ---- old bugs ----
 const w = (text, start, end) => ({ text, start, end });
 const said = (...texts) => texts.map((text, k) => w(text, k * 0.3, k * 0.3 + 0.28));
