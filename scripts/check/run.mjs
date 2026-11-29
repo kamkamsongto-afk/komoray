@@ -198,6 +198,17 @@ const cases = {
 		const saved = k % 5 ? timing : { mode: pick(["x", "times"]), times: pick([999, -1, 2.5, "3"]), show: pick([0, 500, 1.55]), gap: pick([-3, 61, 0.25]) };
 		return { graphic, width, height, saved };
 	}),
+	// Cut me out: who places the speaker, moment by moment, with several texts and pictures over each other.
+	speaker: many(150, () => {
+		const layer = (k, more) => {
+			const start = Math.round(between(0, 8) * 10) / 10;
+			return { id: k, start, end: Math.round((start + between(0.6, 5)) * 10) / 10, ...more };
+		};
+		const texts = many(Math.floor(between(0, 4)), (n) => layer(`t${n}`, random() < 0.6 ? { speakerScale: 0.5, speakerX: 0.3, speakerLift: 0 } : {}));
+		const inserts = many(Math.floor(between(0, 4)), (n) => layer(`i${n}`, { speakerScale: 0.6, speakerX: 0.7, hidden: random() < 0.3 }));
+		// Never on an edge: the two sides count a layer's very first and last instant differently.
+		return { texts, inserts, times: many(30, (n) => Math.round((n * 0.4 + 0.05) * 100) / 100) };
+	}),
 };
 
 // ---- the final video's side ----
@@ -363,6 +374,11 @@ const web = {
 			light: graphics.shineColor(c.graphic.color),
 		};
 	},
+	speaker: (c) =>
+		c.times.map((t) => {
+			const p = behind.speakerLayer({ texts: c.texts, inserts: c.inserts }, t);
+			return { full: !p, small: p && !p.hidden ? [(p.insert ?? p.text).id] : [] };
+		}),
 	// The preview places the picture from its width / height; the final video scales it to even px, so up to 2 px apart.
 	layout_file: (c) => {
 		const [, , w, h] = box(layout.layoutBoxes(c.layout, ...c.size).other);
@@ -382,7 +398,7 @@ const web = {
 const cs = (t) => Math.round(t * 100) / 100;
 const plain = (lines, look) => lines.map((l) => ({ from: cs(l.from), to: cs(l.to), text: (look === "two" ? l.text.replace(/\s+/g, "") : l.text.replace(/\s+/g, " ").trim()).toLowerCase() })).filter((l) => l.to - l.from > 0.015);
 
-const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6 };
+const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, speaker: 0 };
 let failed = 0;
 for (const name of Object.keys(cases)) {
 	const answer = python[name];

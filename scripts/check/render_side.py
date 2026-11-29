@@ -370,7 +370,17 @@ def graphics(cases):
     return out
 
 
-SECTIONS = {f.__name__: f for f in (graphics, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, framing, logo, words, layout_file, frame_back, wraps)}
+def speaker(cases):
+    out = []
+    for c in cases:
+        smalls, taken = r.speaker_places(c["inserts"], c["texts"])
+        on = lambda layer, t: layer["start"] <= t <= layer["end"]
+        out.append([{"full": not any(on(x, t) for x in taken),
+                     "small": [layer["id"] for layer, over in smalls if on(layer, t) and not any(on(x, t) for x in over)]} for t in c["times"]])
+    return out
+
+
+SECTIONS = {f.__name__: f for f in (graphics, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, framing, logo, words, layout_file, frame_back, wraps)}
 
 if __name__ == "__main__":
     asked = json.loads(sys.stdin.buffer.read().decode("utf-8"))

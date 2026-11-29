@@ -1310,7 +1310,7 @@ if (!panel) return;
 							key={playerKey}
 							ref={playerRef}
 							media={stackedPreview ? { ...studio, videoUrl: stackedPreview, stacked: true } : studio}
-							cutout={{ layers: cutoutLayers, files: cutoutFiles, onInsert: (id, patch) => onCutoutChange({ ...cutoutLayers, inserts: cutoutLayers.inserts.map((i) => (i.id === id ? { ...i, ...patch } : i)) }) }}
+							cutout={{ layers: cutoutLayers, files: cutoutFiles, onInsert: (id, patch) => onCutoutChange({ ...cutoutLayers, inserts: cutoutLayers.inserts.map((i) => (i.id === id ? { ...i, ...patch } : i)) }), onText: (id, patch) => onCutoutChange({ ...cutoutLayers, texts: cutoutLayers.texts.map((t) => (t.id === id ? { ...t, ...patch } : t)) }) }}
 							segments={segments}
 							lines={lines}
 							subtitle={subtitle}

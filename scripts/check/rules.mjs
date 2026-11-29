@@ -82,11 +82,11 @@ survives("Banner (a clip)", "src/lib/banners.ts", "Banner", {
 
 survives("Cutout picture or clip", "src/lib/behind.ts", "Insert", {
 	id: "a", kind: "video", file: "insert-abc.mp4", start: 1, end: 4, speakerScale: 0.6, speakerX: 0.7, hidden: true, name: "Mine", soft: 0.1, speakerLift: 0.1, picScale: 1.2, picX: 0.1, picY: -0.1, picRotate: 20,
-	seeThrough: false, picMotion: "tiltUp", picZoom: 0.3, picSpeed: 3, ...CLIP, ...FADES,
+	seeThrough: false, picMotion: "tiltUp", picZoom: 0.3, picSpeed: 3, dim: 0.3, blur: 8, ...CLIP, ...FADES,
 }, (x) => behind.readCutout({ texts: [], inserts: [x] })?.inserts[0]);
 
 survives("Cutout text", "src/lib/behind.ts", "BehindText", {
-	id: "a", text: "WOW", start: 1, end: 4, font: "kanit", size: 200, color: "#FFE600", stroke: 6, strokeColor: "#FF3B30", fx: "pulse", speed: "fast", y: 0.4, lineGap: 10, dim: 0.3, blur: 8, ...FADES,
+	id: "a", text: "WOW", start: 1, end: 4, font: "kanit", size: 200, color: "#FFE600", stroke: 6, strokeColor: "#FF3B30", fx: "pulse", speed: "fast", y: 0.4, lineGap: 10, dim: 0.3, blur: 8, speakerScale: 0.5, speakerX: 0.3, speakerLift: 0.1, soft: 0.1, ...FADES,
 }, (x) => behind.readCutout({ texts: [x], inserts: [] })?.texts[0], ["ownFont"]);
 
 // A text with a font of one's own (from 25 Nov, once the type has the field).
