@@ -1236,14 +1236,33 @@ def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
     return [pose(p, y + 40 * (1 - p))]
 
 
-def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = None) -> str:
+FRONT_STRENGTH = {"min": 0.1, "max": 0.9, "ghost": 0.35, "outline": 0.75}  # FRONT in behind.ts
+FRONT_LINE = {"min": 1, "max": 16, "start": 4}
+
+
+def front_look(t: dict) -> dict | None:
+    """How a text is drawn once more in front of the speaker, or None (frontLook in behind.ts)."""
+    kind = t.get("front")
+    if kind not in ("ghost", "outline"):
+        return None
+    strength = t.get("frontStrength")
+    strength = FRONT_STRENGTH[kind] if strength is None else float(strength)
+    line = t.get("frontLine")
+    line = (FRONT_LINE["start"] if line is None else float(line)) if kind == "outline" else 0
+    return {"kind": kind, "strength": strength, "line": line}
+
+
+def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = None, front: bool = False) -> str:
     """The text behind the speaker as subtitles, one line per text per frame (the motion is worked out here,
-    see behind_motion). Each text was checked by the app (readCutout in behind.ts)."""
+    see behind_motion). Each text was checked by the app (readCutout in behind.ts).
+    front: instead, the second drawing that goes over the speaker, of the texts that ask for one (front_look): the
+    same rows at the same places, with no shadow or stroke of the text's own."""
     width, height = FORMATS.get(shape, (WIDTH, HEIGHT))
     events = []
     for b in texts:
         text = ass_text(str(b.get("text", ""))).strip()
-        if not text:
+        again = front_look(b) if front else None
+        if not text or (front and not again):
             continue
         if b.get("fx") in ("runLeft", "runRight"):
             rows = [RUN_GAP.join([text.replace("\n", " ")] * run_repeats(b, width))]  # one long line (runText in behind.ts)
@@ -1263,6 +1282,11 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
         shift = middle_shift(font_face(shown), int(b["size"]), int(b["size"]))
         stroke = int(b.get("stroke") or 0)
         look = f"\\fn{font}\\fs{int(b['size'])}\\1c{ass_colour(b.get('color', '#FFFFFF'))}\\3c{ass_colour(b.get('strokeColor', '#000000'))}\\bord{stroke}\\shad2\\4c&H000000&"
+        if again:
+            # In front: the letters alone, or only a line round them in their colour (libass leaves the inside of an
+            # outline empty when the letters themselves are wholly clear, \1a&HFF&).
+            colour = ass_colour(b.get("color", "#FFFFFF"))
+            look = f"\\fn{font}\\fs{int(b['size'])}\\1c{colour}\\3c{colour}\\shad0" + ("\\bord0" if again["kind"] == "ghost" else "")
         for f in range(math.ceil(float(b["start"]) * FPS), math.ceil(float(b["end"]) * FPS)):
             for pose in behind_motion(b, f / FPS, width, height):
                 if pose["opacity"] <= 0.004:
@@ -1275,6 +1299,13 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
                         f"\\an{an}\\pos({pose['x']:.1f},{y:.1f})\\fscx{pose['sx'] * 100:.2f}\\fscy{pose['sy'] * 100:.2f}"
                         f"\\alpha{alpha_of(pose['opacity'])}\\4a{alpha_of(0.4 * pose['opacity'])}"
                     )
+                    if again:
+                        solid = alpha_of(pose["opacity"] * again["strength"])
+                        tags = f"\\an{an}\\pos({pose['x']:.1f},{y:.1f})\\fscx{pose['sx'] * 100:.2f}\\fscy{pose['sy'] * 100:.2f}"
+                        if again["kind"] == "ghost":
+                            tags += f"\\alpha{solid}"
+                        else:  # the line grows and squashes with the letters, as the preview's does
+                            tags += f"\\xbord{again['line'] * pose['sx']:.2f}\\ybord{again['line'] * pose['sy']:.2f}\\1a&HFF&\\3a{solid}"
                     events.append(f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,{{{look}{tags}}}{row}")
     return "\n".join(
         [
@@ -1369,7 +1400,8 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
     """Puts the cutout layers on the joined video `base`, in the preview's order (PlayerFrame): text behind
     the speaker, then each picture or clip fading in over the whole picture, then the speaker cut out
     (matte from cutout.py, already cut and framed like the picture as [cm]): full size outside the
-    pictures, smaller in front of one (or hidden). Returns the new label."""
+    pictures, smaller in front of one (or hidden), then the see-through words in front of all of these
+    (front.ass). Returns the new label."""
     W, H = size
     inserts = cutout.get("inserts") or []
     person = "matte" in inputs
@@ -1429,8 +1461,14 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
             parts.append(f"[ibg{j}][ipic{j}]overlay=x=(main_w-overlay_w)/2+{dx:.1f}:y=(main_h-overlay_h)/2+{dy:.1f}:shortest=1:format=rgb,{zoom}{fades}")
         parts.append(f"{base}[ins{j}]overlay=eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[cbi{j}]")
         base = f"[cbi{j}]"
+    def in_front(under: str) -> str:
+        if not cutout.get("front"):
+            return under
+        parts.append(f"{under}ass={cutout['front']}:shaping=complex{f':fontsdir={cutout['fontsdir']}' if cutout.get('fontsdir') else ''}[cft]")
+        return "[cft]"
+
     if not person:
-        return base
+        return in_front(base)
     parts.append(f"[cpic][cm]alphamerge,split={1 + len(smalls)}[cper]{''.join(f'[cps{j}]' for j in range(len(smalls)))}")
     away = "+".join(f"between(t,{float(i['start']):.3f},{float(i['end']):.3f})" for i in taken) or "0"
     parts.append(f"{base}[cper]overlay=enable='not({away})'[cfull]")
@@ -1460,7 +1498,7 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
         on_top = f"*not({blocked})" if blocked else ""
         parts.append(f"{base}[csm{j}]overlay=x={x:.1f}:y=main_h-overlay_h-{lift:.1f}:enable='between(t,{a:.3f},{b:.3f}){on_top}'[cs{j}]")
         base = f"[cs{j}]"
-    return base
+    return in_front(base)
 
 
 # Frame Me (src/lib/frame-me.ts): the speaker inside a shape over a background, for a stretch of the video.
@@ -3523,6 +3561,9 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
                 if layers.get("texts"):
                     (workdir / "behind.ass").write_text(build_behind(layers["texts"], style.get("format", "9:16"), style), encoding="utf-8")
                     cutout["behind"] = "behind.ass"
+                    if any(front_look(t) for t in layers["texts"]):
+                        (workdir / "front.ass").write_text(build_behind(layers["texts"], style.get("format", "9:16"), style, front=True), encoding="utf-8")
+                        cutout["front"] = "front.ass"
                 if layers.get("matteUrl"):
                     urllib.request.urlretrieve(layers["matteUrl"], workdir / "matte.mp4")
                     cutout["matte"] = workdir / "matte.mp4"

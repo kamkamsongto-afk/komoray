@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Copy, Droplets, ImagePlus, Moon, Plus, Trash2, Type, User } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BACKDROP, BEHIND, BEHIND_FX, type BehindFx, type BehindSpeed, type BehindText, canBeInsert, cleanBehindText, cleanInsertName, covered, type CutoutLayers, INSERT, type Insert, insertName, keptWindows } from "@/lib/behind";
+import { BACKDROP, BEHIND, BEHIND_FX, type BehindFront, type BehindFx, type BehindSpeed, type BehindText, canBeInsert, cleanBehindText, cleanInsertName, covered, type CutoutLayers, FRONT, INSERT, type Insert, insertName, keptWindows } from "@/lib/behind";
 import { clock, CUTOUT_ON, type CutoutTier, newSeconds, slowSeconds, type Window } from "@/lib/cutout";
 import { EDGE_COLORS, FONTS, type FontId, TEXT_COLORS } from "@/lib/subtitle-style";
 import type { Segment } from "@/lib/timeline";
@@ -53,6 +53,11 @@ const TIERS: Record<CutoutTier, { name: string; card: string; note: string }> = 
 	balanced: { name: "Normal", card: "Normal", note: "Cleaner edges. A few minutes for each minute" },
 	best: { name: "Slow", card: "Slow (High Quality)", note: "Finest hair and edges. Close the page if you like" },
 };
+const FRONT_CHOICES: [BehindFront | undefined, string][] = [
+	[undefined, "Off"],
+	["ghost", "See-through"],
+	["outline", "Outline"],
+];
 const SPEEDS: [BehindSpeed, string][] = [
 	["fast", "Fast"],
 	["normal", "Normal"],
@@ -579,6 +584,22 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 						<ToolGroup tone={2} title="Stroke">
 							{row("Outline", range(t.stroke, 0, BEHIND.stroke.max, 1, `${t.stroke}px`, (stroke) => updateText(t.id, { stroke })))}
 							{t.stroke > 0 && row("Outline color", swatches(EDGE_COLORS, t.strokeColor, (strokeColor) => updateText(t.id, { strokeColor }), "Outline color"))}
+						</ToolGroup>
+						{/* The words once more over you, lightly (BehindText front, coach 29 Nov): readable where you cover them. */}
+						<ToolGroup tone={1} title="In front of you">
+							{row(
+								"Show",
+								<span className="flex gap-1">
+									{FRONT_CHOICES.map(([id, name]) => (
+										<button key={name} onClick={() => updateText(t.id, { front: id, frontStrength: undefined, ...(id !== "outline" && { frontLine: undefined }) })} className={`rounded border px-1.5 py-0.5 ${t.front === id ? "border-blue-600 bg-blue-600/10" : "border-foreground/20"}`}>
+											{name}
+										</button>
+									))}
+								</span>,
+							)}
+							{t.front && row("Strength", range(t.frontStrength ?? FRONT.strength[t.front], FRONT.strength.min, FRONT.strength.max, 0.05, `${Math.round((t.frontStrength ?? FRONT.strength[t.front]) * 100)}%`, (frontStrength) => updateText(t.id, { frontStrength })))}
+							{t.front === "outline" && row("Line", range(t.frontLine ?? FRONT.line.start, FRONT.line.min, FRONT.line.max, 1, `${t.frontLine ?? FRONT.line.start}px`, (frontLine) => updateText(t.id, { frontLine })))}
+							<span className="text-xs text-foreground/60">Your words show lightly over you too, so they can be read where you cover them.</span>
 						</ToolGroup>
 						{/* Smaller over the video itself while this text shows (coach 29 Nov). */}
 						<ToolGroup tone={2} title="You">

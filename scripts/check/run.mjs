@@ -230,6 +230,18 @@ const cases = {
 	}),
 };
 
+// See-through words in front of the speaker (30 Nov): every kind, arrival and extreme. Made after the others, so
+// their cases stay as they were.
+cases.front = many(120, (k) => {
+	const start = ms(between(0, 5));
+	const end = ms(start + between(0.2, 3));
+	const kind = [undefined, "ghost", "outline"][k % 3];
+	const text = { id: "t", text: pick(["WOW", "สวัสดี ผู้ที่", "One\nTwo\nThree", "A B   C"]), start, end, fx: pick(Object.keys(behind.BEHIND_FX)), speed: pick(["slow", "normal", "fast"]), size: pick([80, 200, 420, 1600]), lineGap: pick([-200, 0, 160]), y: pick([0.03, 0.5, 0.97]), color: "#FFE600", stroke: pick([0, 24]), strokeColor: "#000000", font: "kanit", ...(random() < 0.2 && { fadeIn: false }), ...(random() < 0.2 && { fadeOut: false }), ...(kind && { front: kind }), ...(kind && random() < 0.6 && { frontStrength: pick([0.1, 0.5, 0.9]) }), ...(kind === "outline" && random() < 0.6 && { frontLine: pick([1, 4, 16]) }) };
+	const shape = pick(Object.keys(style.FORMATS));
+	const { width, height } = style.FORMATS[shape];
+	return { text, shape, width, height, frames: many(8, (n) => Math.floor((start + ((end - start) * n) / 7) * FPS)) };
+});
+
 // ---- the final video's side ----
 let python = null;
 for (const command of ["python", "python3", "py"]) {
@@ -317,6 +329,20 @@ const web = {
 		}),
 	}),
 	behind: (c) => c.times.map((t) => behind.behindMotion(c.text, t, c.width, c.height)),
+	// The second drawing in front of the speaker: what each row of it looks like on a given frame.
+	front: (c) => {
+		const look = behind.frontLook(c.text);
+		if (!look) return c.frames.map(() => []);
+		const rows = c.text.fx.startsWith("run") ? 1 : c.text.text.split("\n").length;
+		return c.frames.map((f) =>
+			behind.behindMotion(c.text, f / FPS, c.width, c.height).flatMap((pose) => {
+				const solid = pose.opacity * look.strength;
+				if (pose.opacity <= 0.004) return [];
+				const one = { solid, line: look.kind === "outline" ? [look.line * pose.sx, look.line * pose.sy] : null, x: pose.x, hollow: look.kind === "outline" };
+				return Array(rows).fill(one);
+			}),
+		);
+	},
 	framing: (c) => {
 		const focus = framing.focusFor(c.faces, c.start, c.end);
 		const rect = framing.framePiece(c.aspect, focus, c.zoom, { width: c.size[0], height: c.size[1] });
@@ -422,7 +448,7 @@ const web = {
 const cs = (t) => Math.round(t * 100) / 100;
 const plain = (lines, look) => lines.map((l) => ({ from: cs(l.from), to: cs(l.to), text: (look === "two" ? l.text.replace(/\s+/g, "") : l.text.replace(/\s+/g, " ").trim()).toLowerCase() })).filter((l) => l.to - l.from > 0.015);
 
-const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, speaker: 0, joined: 0, rates: 0 };
+const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, front: 0.051, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, speaker: 0, joined: 0, rates: 0 };
 let failed = 0;
 for (const name of Object.keys(cases)) {
 	const answer = python[name];

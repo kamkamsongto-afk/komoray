@@ -5,8 +5,9 @@ import { Anton, Bebas_Neue, Chakra_Petch, Fira_Sans, Kanit, Mitr, Poppins, Promp
 import { type CSSProperties, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { BANNER_ANIMS, BANNER_FILE, BANNER_SCALE, BANNER_TOP, type Banner, bannerFileSrc, bannerFit, bannerInk, bannerMotion, bannerPad, bannerRoll, bannerRows, bannerStrokeShadow, bannerTall } from "@/lib/banners";
 import type { Graphic } from "@/lib/graphics";
+import { FrontOutline } from "./FrontOutline";
 import { GraphicLayer } from "./GraphicLayer";
-import { backdropShown, behindMotion, type BehindText, type CutoutLayers, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerLayer, speakerOnScreen, speakerTransform } from "@/lib/behind";
+import { backdropShown, behindMotion, type BehindText, type CutoutLayers, frontLook, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerLayer, speakerOnScreen, speakerTransform } from "@/lib/behind";
 import { bgStyle } from "@/lib/bg-motion";
 import { clipGain, soundOf } from "@/lib/clip-sound";
 import { type FrameMe, FRAME, frameAt, frameBackMoved, frameBackPlace, frameBackWindow, frameShown, framePicture, frameRect, shapeMask, shapePolygon } from "@/lib/frame-me";
@@ -727,9 +728,48 @@ mode === "move"
 			})
 		: "Your subtitles";
 
+	// One Cutout text at this moment: behind the speaker, or (front) the lighter second drawing over them (frontLook).
+	// The same rows at the same places both times, as build_behind draws them in the final video.
+	function behindWords(t: BehindText, front?: NonNullable<ReturnType<typeof frontLook>>) {
+		// Its own font (build_behind in render.py), falling back to Kanit when it can't load, as there.
+		const own = t.font === "own" ? ownLook(t.ownFont) : null;
+		const face = own ?? FONT_FACES[t.font as FontId] ?? FONT_FACES.kanit;
+		const em = own ? own.em : (FONTS[t.font as FontId]?.height ?? FONTS.kanit.height);
+		const words = t.fx === "runLeft" || t.fx === "runRight" ? runText(t, W) : t.text;
+		const rowStep = Math.max(0, t.size + (t.lineGap ?? 0)); // rows as far apart as build_behind in render.py puts them (never past each other)
+		return behindMotion(t, outTime, W, H).map((pose, k) => {
+			const key = `${t.id}-${front ? "front-" : ""}${k}`;
+			if (front?.kind === "outline")
+				return <FrontOutline key={key} rows={words.split("\n")} step={rowStep} family={face.family} weight={face.weight} size={t.size / em} color={t.color} line={front.line} opacity={pose.opacity * front.strength} pose={pose} width={W} height={H} />;
+			return (
+				<div
+					key={key}
+					style={{
+						position: "absolute",
+						left: pose.x,
+						top: pose.y,
+						transform: `translate(${pose.align === "center" ? "-50%" : pose.align === "right" ? "-100%" : "0"}, -50%) scale(${pose.sx}, ${pose.sy})`,
+						transformOrigin: pose.align === "center" ? "50% 50%" : pose.align === "right" ? "100% 50%" : "0 50%",
+						whiteSpace: "pre",
+						textAlign: "center",
+						fontFamily: face.family,
+						fontWeight: face.weight,
+						fontSize: t.size / em,
+						lineHeight: `${rowStep}px`,
+						color: t.color,
+						textShadow: front ? "none" : roundOutline(t.stroke, t.strokeColor),
+						opacity: front ? pose.opacity * front.strength : pose.opacity,
+					}}
+				>
+					{words}
+				</div>
+			);
+		});
+	}
+
 	// Under the subtitles, in this order: text behind the speaker, an inserted picture or clip (fading in
 	// over the whole picture), then the cut-out speaker: full size over the text, or smaller in front of an
-	// insert (or hidden). Same order and sizes as the final video (render.py).
+	// insert (or hidden), then the see-through words over all of these. Same order and sizes as the final video (render.py).
 	function cutoutLayers({ layers, files, person, onInsert, onText }: NonNullable<Props["cutout"]>) {
 		// Who places the speaker now: the picture on top, else a text that makes them smaller (speakerLayer), as the final
 		// video does (speaker_places).
@@ -762,36 +802,7 @@ mode === "move"
 					return <div key={`backdrop-${t.id}`} className="pointer-events-none absolute inset-0" style={{ zIndex: 1, opacity: show, background: t.dim ? `rgba(0,0,0,${t.dim})` : undefined, backdropFilter: blur, WebkitBackdropFilter: blur }} />;
 				})}
 				<div className="pointer-events-none absolute top-0 left-0" style={{ width: W, height: H, transform: `scale(${scale})`, transformOrigin: "top left", zIndex: 1 }}>
-					{layers.texts.flatMap((t) => {
-						// Its own font (build_behind in render.py), falling back to Kanit when it can't load, as there.
-						const own = t.font === "own" ? ownLook(t.ownFont) : null;
-						const face = own ?? FONT_FACES[t.font as FontId] ?? FONT_FACES.kanit;
-						const em = own ? own.em : (FONTS[t.font as FontId]?.height ?? FONTS.kanit.height);
-						const words = t.fx === "runLeft" || t.fx === "runRight" ? runText(t, W) : t.text;
-						return behindMotion(t, outTime, W, H).map((pose, k) => (
-							<div
-								key={`${t.id}-${k}`}
-								style={{
-									position: "absolute",
-									left: pose.x,
-									top: pose.y,
-									transform: `translate(${pose.align === "center" ? "-50%" : pose.align === "right" ? "-100%" : "0"}, -50%) scale(${pose.sx}, ${pose.sy})`,
-									transformOrigin: pose.align === "center" ? "50% 50%" : pose.align === "right" ? "100% 50%" : "0 50%",
-									whiteSpace: "pre",
-									textAlign: "center",
-									fontFamily: face.family,
-									fontWeight: face.weight,
-									fontSize: t.size / em,
-									lineHeight: `${Math.max(0, t.size + (t.lineGap ?? 0))}px`, // rows as far apart as build_behind in render.py puts them (never past each other)
-									color: t.color,
-									textShadow: roundOutline(t.stroke, t.strokeColor),
-									opacity: pose.opacity,
-								}}
-							>
-								{words}
-							</div>
-						));
-					})}
+					{layers.texts.flatMap((t) => behindWords(t))}
 				</div>
 				{layers.inserts.map((i) => {
 					const show = insertShown(i, outTime);
@@ -818,6 +829,14 @@ mode === "move"
 				<div className="pointer-events-none absolute inset-0" style={{ zIndex: 1, ...personStyle }}>
 					{person}
 				</div>
+				{layers.texts.some((t) => frontLook(t)) && (
+					<div className="pointer-events-none absolute top-0 left-0" style={{ width: W, height: H, transform: `scale(${scale})`, transformOrigin: "top left", zIndex: 1 }}>
+						{layers.texts.flatMap((t) => {
+							const front = frontLook(t);
+							return front ? behindWords(t, front) : [];
+						})}
+					</div>
+				)}
 				{/* While paused: drag the speaker to move them, a top corner to resize them. Writes the same numbers as the sliders.
 				    Only once they are cut out (person): before that an empty box could be dragged off the screen unseen. */}
 				{placed && movable && person && !playing && (
