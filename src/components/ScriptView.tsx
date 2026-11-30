@@ -256,7 +256,7 @@ type Props = {
 // setting is a click away (here, or by clicking its part of the timeline).
 type Panel = ControlSection | "banners" | "graphic" | "highlight" | "cutout" | "frame" | "layout" | "import";
 const SCRIPT_HEIGHT = "komoray.scriptHeight"; // the script box's dragged height, px
-// group "focus": tools that draw the eye to something, folded under one button so the bar stays short (coach 30 Nov;
+// group "focus" (shown as Point Out): tools that draw the eye to something, folded under one button so the bar stays short (coach 30 Nov;
 // Circle joins them when it is built). They must stay next to each other here.
 const PANELS: { id: Panel; icon: LucideIcon; name: string; group?: "focus" }[] = [
 	{ id: "text", icon: Type, name: "Subtitles" },
@@ -1413,7 +1413,11 @@ if (!panel) return;
 											setPanel(panel === p.id ? null : p.id);
 										}}
 										className={`flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 ${
-											panel === p.id ? "bg-foreground text-background" : "text-foreground/70 hover:bg-foreground/5 hover:text-foreground"
+											panel === p.id
+												? p.group
+													? "bg-blue-600 font-semibold text-white"
+													: "bg-foreground text-background"
+												: "text-foreground/70 hover:bg-foreground/5 hover:text-foreground"
 										}`}
 									>
 										<span className="relative">
@@ -1430,20 +1434,24 @@ if (!panel) return;
 								const tools = PANELS.filter((x) => x.group === p.group);
 								if (tools[0] !== p) return null; // drawn once, where the first of them stands
 								const out = focusOpen || inFocus;
+								// Open, a soft blue lies under the button and its tools, and the one in use is a solid blue (coach 30 Nov:
+								// the icons look alike, and which was picked, and that it sat under this button, was hard to see).
 								return (
-									<div key={p.group} className={`flex gap-1 rounded-lg lg:flex-col ${out ? "bg-foreground/5 ring-1 ring-foreground/15" : ""}`}>
+									<div key={p.group} className={`flex gap-1 rounded-xl lg:flex-col ${out ? "bg-sky-400/20 p-0.5 ring-1 ring-sky-500/50" : ""}`}>
 										<button
 											aria-expanded={out}
-											title={out ? "Fold these tools away" : "Pointer and Highlight: draw the eye to something"}
+											title={out ? "Fold these tools away" : "Point Out: open Pointer and Highlight"}
 											onClick={() => {
 												// Folding away also closes the box of the tool that was open in it.
 												if (inFocus) setPanel(null);
 												setFocusOpen(!out);
 											}}
-											className={`flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 hover:bg-foreground/5 hover:text-foreground ${out ? "font-semibold text-foreground" : "text-foreground/70"}`}
+											className={`relative flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 hover:bg-sky-400/20 hover:text-foreground ${out ? "font-semibold text-foreground" : "text-foreground/70"}`}
 										>
 											<Focus className="h-[18px] w-[18px]" aria-hidden />
-											Focus
+											Point Out
+											{/* The corner mark: there is more behind this button. */}
+											<span aria-hidden className={`absolute top-1 right-1 h-0 w-0 border-b-[7px] border-l-[7px] border-b-current border-l-transparent transition-transform ${out ? "rotate-180" : ""}`} />
 										</button>
 										{out && tools.map(toolButton)}
 									</div>
@@ -1758,6 +1766,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 					{panel === "banners" && (
 						<BannerControls
 							subtitles={subtitlesHere}
+							format={subtitle.format}
 							banners={banners}
 							onChange={onBannersChange}
 							now={() => toOutSeconds(timeRef.current, segments)}

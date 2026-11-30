@@ -2,14 +2,17 @@
 
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, ImagePlus, Plus, RefreshCw, Star, Trash2, Type, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { BANNER, BANNER_ANIMS, BANNER_FILE, BANNER_KINDS, BANNER_LINE_GAP, BANNER_OPACITY, BANNER_PADDING, BANNER_RADIUS, BANNER_ROTATE, BANNER_SCALE, BANNER_STROKE, type Banner, type BannerAnim, type BannerKind, bannerInk, canBeBanner, cleanBannerText, keepBannerFile } from "@/lib/banners";
+import { BANNER, BANNER_ANIMS, BANNER_FILE, BANNER_KINDS, BANNER_LINE_GAP, BANNER_OPACITY, BANNER_PADDING, BANNER_RADIUS, BANNER_ROTATE, BANNER_SCALE, BANNER_STROKE, BANNER_TOP, type Banner, type BannerAnim, type BannerKind, bannerFit, bannerInk, bannerPad, bannerTall, canBeBanner, cleanBannerText, keepBannerFile } from "@/lib/banners";
 import { fontChoice, ownValue, useMyFonts } from "@/lib/use-my-fonts";
 import { FontField } from "./FontField";
 import { EDGE_COLORS } from "@/lib/subtitle-style";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { ClipSound } from "./ClipSound";
 import { ClipTrim } from "./ClipTrim";
-import { FadeSwitches } from "./FadeSwitches";
+import { TransitionCard } from "./FadeSwitches";
+import { AppearanceCard } from "./AppearanceCard";
+import { BannerSample } from "./AppearanceSamples";
+import { type Format, FORMATS } from "@/lib/subtitle-style";
 import { SubtitlesCard, type SubtitlesHere } from "./SubtitlesCard";
 import { PICKED, TabGroup, ToolGroup } from "./ToolGroup";
 import { addToLibrary, clipLength, type LibraryItem } from "@/lib/media-library";
@@ -28,6 +31,7 @@ type Props = {
 	videoKey?: string; // the video, for uploading a banner of your own next to it
 	onUseFile?: (item: LibraryItem) => void; // a picture or clip uploaded before (Import's list): a banner again
 	onReveal?: (id: string, start: number) => void; // show it: the blue line to its start, its strip picked on the timeline
+	format?: Format; // the final video's shape, for where a banner never dragged sits
 	subtitles?: SubtitlesHere; // the subtitles' height while a banner shows (SubtitlesCard)
 };
 
@@ -53,7 +57,7 @@ const BANNER_ANIM_BUTTONS: Record<BannerAnim, { name: string; note: string }> = 
 
 // The editor's Banners box: add a price tag, a call to action or "follow me" at the spot the
 // preview is at, then change its words, place and when it shows.
-export function BannerControls({ banners, onChange, now, total, brand, focus, fresh, videoKey, onUseFile, onReveal, subtitles }: Props) {
+export function BannerControls({ banners, onChange, now, total, brand, focus, fresh, videoKey, onUseFile, onReveal, subtitles, format }: Props) {
 	// One banner open at a time, so the panel stays short and the timeline below it stays in reach.
 	const [open, setOpen] = useState<string | null>(focus);
 	const [tab, setTab] = useState<BannerTab>(() => tabOf(banners.find((b) => b.id === focus)?.kind ?? banners[0]?.kind ?? "cta"));
@@ -296,37 +300,52 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 		);
 	};
 
-	// How it arrives, as buttons with the fade switches under them (coach 26 Nov: a Transition card, like Layout's).
-	// "fade" is the plain arrival: what it does is the switches, so it is not called Fade in twice.
+	// Transition (the fades), then Appearance (how it arrives), as in every box (coach 30 Nov). "fade" is the plain
+	// arrival: what it does is the switches, so it is called Plain. Roll up goes past the screen's edges: no fades.
 	const transition = (b: Banner) => {
 		const anim = b.anim ?? "fade";
 		const now = BANNER_ANIMS[anim];
 		return (
-			<ToolGroup tone={2} title="Transition">
-				<div role="radiogroup" aria-label="How it arrives" className="grid grid-cols-3 gap-1 rounded-lg bg-foreground/5 p-0.5">
-					{(Object.keys(BANNER_ANIMS) as BannerAnim[])
-						.filter((a) => b.kind !== "file" || !BANNER_ANIMS[a].roll)
-						.map((a) => (
-							<button
-								key={a}
-								role="radio"
-								aria-checked={anim === a}
-								onClick={() => update(b.id, { anim: a })}
-								title={BANNER_ANIM_BUTTONS[a].note}
-								className={`rounded-md px-1.5 py-1 text-xs whitespace-nowrap ${anim === a ? PICKED : "text-foreground/70 hover:text-foreground"}`}
-							>
-								{BANNER_ANIM_BUTTONS[a].name}
-							</button>
-						))}
-				</div>
+			<>
 				{now.roll ? (
-					<span className="text-[11px] text-foreground/60">Travels from below the screen to above it for as long as it shows. Make it longer to go slower. Rotate and fades don&apos;t apply.</span>
+					<ToolGroup tone={1} title="Transition">
+						<span className="text-[11px] text-foreground/60">Roll up travels from below the screen to above it, so it has no fades. Rotate doesn&apos;t apply either.</span>
+					</ToolGroup>
 				) : (
-					<>
-						<FadeSwitches item={b} onChange={(patch) => update(b.id, patch)} />
+					<TransitionCard item={b} onChange={(patch) => update(b.id, patch)}>
 						{!now.fadeIn && <span className="text-[11px] text-foreground/60">{BANNER_ANIM_BUTTONS[anim].name} arrives its own way, so Fade in doesn&apos;t change it.</span>}
-					</>
+					</TransitionCard>
 				)}
+				<AppearanceCard
+					choices={(Object.keys(BANNER_ANIMS) as BannerAnim[])
+						.filter((a) => b.kind !== "file" || !BANNER_ANIMS[a].roll)
+						.map((a) => ({ id: a, ...BANNER_ANIM_BUTTONS[a], sample: (run: number) => <BannerSample anim={a} run={run} /> }))}
+					value={anim}
+					onPick={(a) => update(b.id, { anim: a })}
+				>
+					{now.roll && <span className="text-[11px] text-foreground/60">It travels for as long as it shows: make it longer to go slower.</span>}
+				</AppearanceCard>
+			</>
+		);
+	};
+
+	// Its middle, for the Position sliders. One never dragged sits at its place (top / middle / bottom): worked out as
+	// PlayerFrame draws it, so touching a slider doesn't make it jump.
+	const middleOf = (b: Banner) => {
+		if (b.x !== undefined && b.y !== undefined) return { x: b.x, y: b.y };
+		const shape = format ?? "9:16";
+		const high = FORMATS[shape].height;
+		const size = (b.scale ?? 1) * bannerFit(b, high);
+		return { x: 0.5, y: (Math.round(BANNER_TOP[shape][b.place] * high) - (bannerPad(b) / 2) * size + bannerTall(b, size) / 2) / high };
+	};
+	const position = (b: Banner) => {
+		const at = middleOf(b);
+		const move = (patch: { x?: number; y?: number }) => update(b.id, { x: Math.round((patch.x ?? at.x) * 1000) / 1000, y: Math.round((patch.y ?? at.y) * 1000) / 1000 });
+		return (
+			<ToolGroup tone={3} title="Position">
+				{range(b, "Left / right", at.x, 0.05, 0.95, 0.005, `${Math.round(at.x * 100)}%`, (x) => move({ x }))}
+				{range(b, "Up / down", at.y, 0.03, 0.97, 0.005, `${Math.round(at.y * 100)}%`, (y) => move({ y }))}
+				<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>
 			</ToolGroup>
 		);
 	};
@@ -348,8 +367,6 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 					<input value={b.sub} maxLength={BANNER.maxText} onChange={(e) => update(b.id, { sub: e.target.value })} placeholder="Small line under it (optional)" aria-label="Small line" className="rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
 				)}
 			</ToolGroup>
-
-			{transition(b)}
 
 			<ToolGroup tone={3} title="Font">
 				<FontField
@@ -408,6 +425,8 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 				{!b.noBox && range(b, "Corners", b.radius ?? 0, BANNER_RADIUS.min, BANNER_RADIUS.max, 2, String(b.radius ?? 0), (n) => update(b.id, { radius: n }))}
 				{!b.noBox && range(b, "Opacity", b.opacity ?? 1, BANNER_OPACITY.min, BANNER_OPACITY.max, 0.05, `${Math.round((b.opacity ?? 1) * 100)}%`, (n) => update(b.id, { opacity: n }))}
 			</ToolGroup>
+			{position(b)}
+			{transition(b)}
 			{subtitles && <SubtitlesCard item={b} subtitles={subtitles} tone={1} />}
 		</div>
 	);
@@ -424,12 +443,13 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 				{b.media === "video" && <ClipSound sound={b} onChange={(patch) => update(b.id, patch)} />}
 				{b.media === "video" && b.file && <ClipTrim id={b.id} file={b.file} start={b.start} end={b.end} clipFrom={b.clipFrom} total={total} onChange={(patch) => update(b.id, patch)} />}
 			</ToolGroup>
-			{transition(b)}
 			<ToolGroup tone={3} title="Size">
 				{range(b, "Size", b.scale ?? 1, BANNER_SCALE.min, BANNER_SCALE.max, 0.05, `${Math.round((b.scale ?? 1) * 100)}%`, (n) => update(b.id, { scale: n }))}
 				{range(b, "Opacity", b.opacity ?? 1, BANNER_OPACITY.min, BANNER_OPACITY.max, 0.05, `${Math.round((b.opacity ?? 1) * 100)}%`, (n) => update(b.id, { opacity: n }))}
 				{range(b, "Rotate", b.rotate ?? 0, BANNER_ROTATE.min, BANNER_ROTATE.max, 1, `${Math.round(b.rotate ?? 0)}°`, (n) => update(b.id, { rotate: n || undefined }))}
 			</ToolGroup>
+			{position(b)}
+			{transition(b)}
 			{subtitles && <SubtitlesCard item={b} subtitles={subtitles} tone={1} />}
 		</div>
 	);

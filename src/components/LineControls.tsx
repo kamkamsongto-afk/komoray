@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, Play, Plus, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { type Graphic, GRAPHIC, GRAPHIC_SECONDS, isLine, LINE, type LineGraphic, lineOutline, lineState, MAX_GRAPHICS, momentToSee, newLine } from "@/lib/graphics";
 import { GRAPHIC_GAP, GRAPHIC_SHOW, GRAPHIC_TIMES, type GraphicTiming } from "@/lib/graphic-timing";
 import { svgPath } from "@/lib/graphic-shapes";
@@ -10,7 +10,8 @@ import { LINE_MOTIONS, LINE_STYLES, type LineMotion, type LineStyle } from "@/li
 import { TEXT_COLORS } from "@/lib/subtitle-style";
 import { AngleDial } from "./AngleDial";
 import { ConfirmDelete } from "./ConfirmDelete";
-import { FadeSwitches } from "./FadeSwitches";
+import { AppearanceCard, useSampleClock } from "./AppearanceCard";
+import { TransitionCard } from "./FadeSwitches";
 import { PICKED, ToolGroup } from "./ToolGroup";
 
 type Props = {
@@ -36,20 +37,7 @@ const MOTION_NOTES: Record<LineMotion, string> = {
 
 // A small moving sample: the line on a square stage, appearing as `anim` does for as long as `run` keeps changing.
 function Sample({ style, anim, run }: { style: LineStyle; anim: LineMotion; run: number }) {
-	const rest = 1.2; // seconds into the sample: wholly there
-	const [at, setAt] = useState(rest);
-	useEffect(() => {
-		if (!run) return;
-		let frame = 0;
-		const began = performance.now();
-		const tick = (t: number) => {
-			const seconds = (t - began) / 1000;
-			setAt(seconds < 1.4 ? seconds : rest);
-			if (seconds < 1.4) frame = requestAnimationFrame(tick);
-		};
-		frame = requestAnimationFrame(tick);
-		return () => cancelAnimationFrame(frame);
-	}, [run]);
+	const at = useSampleClock(run, 1.4, 1.2); // rests wholly there
 	const g: LineGraphic = { ...newLine(0, 3), style, anim, size: 0.84, thick: 9, opacity: 1, timing: { mode: "times", times: 1, show: 3, gap: 0 } };
 	const state = lineState(g, at);
 	return (
@@ -65,7 +53,6 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 	const lines = graphics.filter(isLine);
 	const [open, setOpen] = useState<string | null>(focus);
 	const [styles, setStyles] = useState(false); // the style shelf, folded
-	const [appearing, setAppearing] = useState(false); // the Appearance card's choices, folded
 	const [run, setRun] = useState<Partial<Record<string, number>>>({});
 	const [removing, setRemoving] = useState<LineGraphic | null>(null);
 	const [seenFresh, setSeenFresh] = useState(fresh);
@@ -171,37 +158,17 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 				</ToolGroup>
 
 				<ToolGroup tone={1} title="Position">
-					{range("Across", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
-					{range("Down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
+					{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
+					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
 					<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>
 				</ToolGroup>
 
-				<ToolGroup tone={2} title="Appearance">
-					<button onClick={() => setAppearing(!appearing)} aria-expanded={appearing} className="flex items-center gap-2 rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm">
-						{appearing ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
-						{LINE_MOTIONS[g.anim].name}
-					</button>
-					{appearing && (
-						<div role="radiogroup" aria-label="How it appears" className="grid grid-cols-3 gap-1">
-							{(Object.keys(LINE_MOTIONS) as LineMotion[]).map((anim) => (
-								<button
-									key={anim}
-									role="radio"
-									aria-checked={g.anim === anim}
-									onClick={() => {
-										update(g.id, { anim });
-										play(`anim-${anim}`);
-									}}
-									title={MOTION_NOTES[anim]}
-									className={`flex min-w-0 flex-col items-center rounded-lg border bg-background px-0.5 py-1 text-[10px] leading-tight ${g.anim === anim ? PICKED : "border-foreground/20"}`}
-								>
-									<Sample style={g.style} anim={anim} run={run[`anim-${anim}`] ?? 0} />
-									{LINE_MOTIONS[anim].name}
-								</button>
-							))}
-						</div>
-					)}
-					<FadeSwitches item={g} onChange={(patch) => update(g.id, patch)} />
+				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
+				<AppearanceCard
+					choices={(Object.keys(LINE_MOTIONS) as LineMotion[]).map((anim) => ({ id: anim, name: LINE_MOTIONS[anim].name, note: MOTION_NOTES[anim], sample: (run: number) => <Sample style={g.style} anim={anim} run={run} /> }))}
+					value={g.anim}
+					onPick={(anim) => update(g.id, { anim })}
+				>
 					<fieldset className="flex flex-col gap-1 text-xs text-foreground/70">
 						<legend className="sr-only">How often it appears</legend>
 						<label className="flex items-center gap-2">
@@ -225,7 +192,7 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 					{range("Show for", timing.show, GRAPHIC_SHOW.min, 30, GRAPHIC_SHOW.step, `${timing.show}s`, (show) => setTiming({ show: round(show) }))}
 					{!(timing.mode === "times" && timing.times === 1) && range("Gap", timing.gap, GRAPHIC_GAP.min, 30, GRAPHIC_GAP.step, `${timing.gap}s`, (gap) => setTiming({ gap }))}
 					<span className="text-[11px] text-foreground/55">Drag its strip on the timeline to set when it starts and ends.</span>
-				</ToolGroup>
+				</AppearanceCard>
 			</div>
 		);
 	};

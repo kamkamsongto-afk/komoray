@@ -12,7 +12,7 @@ import { startMotion } from "@/lib/bg-motion";
 import { BgMotionControl } from "./BgMotionControl";
 import { ClipSound } from "./ClipSound";
 import { ClipTrim } from "./ClipTrim";
-import { FadeSwitches } from "./FadeSwitches";
+import { TransitionCard } from "./FadeSwitches";
 import { SubtitlesCard, type SubtitlesHere } from "./SubtitlesCard";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { PICKED, PLAIN_BUTTON, TabGroup, ToolGroup } from "./ToolGroup";
@@ -262,8 +262,6 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 							</div>
 							<span className="text-[11px] text-foreground/60">Pause, then drag the frame or its corner</span>
 							{row("Size", range(f.size, FRAME.size.min, FRAME.size.max, 0.01, percent(f.size), (size) => update(f.id, { size })))}
-							{row("Left / right", range(f.x, FRAME.move.min, FRAME.move.max, 0.005, percent(f.x), (x) => update(f.id, { x })), () => update(f.id, { x: 0.5 }))}
-							{row("Up / down", range(f.y, FRAME.move.min, FRAME.move.max, 0.005, percent(f.y), (y) => update(f.id, { y })), () => update(f.id, { y: 0.42 }))}
 						</ToolGroup>
 
 						<TabGroup
@@ -386,14 +384,16 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 							)}
 						</TabGroup>
 
-						{/* Coach 26 Nov: the fades in their own card, before Border, as Layout and Banners have it. */}
-						<ToolGroup tone={2} title="Transition">
-							<FadeSwitches item={f} onChange={(patch) => update(f.id, patch)} />
-						</ToolGroup>
 						<ToolGroup tone={1} title="Border">
 							{row("Width", range(f.border, 0, FRAME.border.max, 1, `${f.border}px`, (border) => update(f.id, { border })))}
 							{f.border > 0 && row("Color", swatches(BORDER_COLORS, f.borderColor, (borderColor) => update(f.id, { borderColor }), "Border color"))}
 						</ToolGroup>
+						{/* Position, then the fades, after the frame's own looks: the order every box keeps (coach 30 Nov). */}
+						<ToolGroup tone={2} title="Position">
+							{row("Left / right", range(f.x, FRAME.move.min, FRAME.move.max, 0.005, percent(f.x), (x) => update(f.id, { x })), () => update(f.id, { x: 0.5 }))}
+							{row("Up / down", range(f.y, FRAME.move.min, FRAME.move.max, 0.005, percent(f.y), (y) => update(f.id, { y })), () => update(f.id, { y: 0.42 }))}
+						</ToolGroup>
+						<TransitionCard item={f} onChange={(patch) => update(f.id, patch)} />
 						{subtitles && <SubtitlesCard item={f} subtitles={subtitles} tone={3} />}
 						<ToolGroup tone={1} title="When">
 							{row(ON_TIMELINE, <TimeRange id={f.id} start={f.start} end={f.end} total={total} clock={ruler} onChange={(patch) => update(f.id, patch)} />)}

@@ -2,16 +2,18 @@
 // movement is a few key moments with straight lines between them; a line is worked out for every frame. The preview and
 // the final video (graphic_events in modal_app/render.py) get the very same shape, place and strength for every
 // instant. Sizes in px of the final video; times in its seconds.
-import { ARROW_LENGTH, ARROW_STYLES, type ArrowStyle, arrowShape, type Point } from "./graphic-shapes";
+import { ARROW_LENGTH, ARROW_STYLES, type ArrowStyle, arrowDrawing, arrowShape, type Point } from "./graphic-shapes";
 import { ARROW_TIMING, graphicRounds, type GraphicTiming, LINE_TIMING, readTiming } from "./graphic-timing";
 import { type Fades, fadesOn, readFades } from "./fades";
 import { LINE_DRAW, LINE_MOTIONS, LINE_STYLES, type LineMotion, linePolygons, type LineStyle } from "./line-shapes";
 import { FPS } from "./timeline";
 
-// slide: comes in from the video's edge, the way it points. bounce: keeps nudging. reflect: stays where it is while a
-// light passes over it (in place of the plain Fade, coach 29 Nov). Fading in and out has its own switches (lib/fades.ts).
-export type GraphicAnim = "slide" | "bounce" | "reflect";
-export const GRAPHIC_ANIMS: Record<GraphicAnim, { name: string }> = { slide: { name: "Slide in" }, bounce: { name: "Bounce" }, reflect: { name: "Reflect" } };
+// slide: comes in from the video's edge, the way it points. draw: written by hand until it is an arrow (coach 30 Nov,
+// arrowDrawing). bounce: keeps nudging. reflect: stays where it is while a light passes over it (in place of the plain
+// Fade, coach 29 Nov). Fading in and out has its own switches (lib/fades.ts).
+export type GraphicAnim = "slide" | "draw" | "bounce" | "reflect";
+export const GRAPHIC_ANIMS: Record<GraphicAnim, { name: string }> = { slide: { name: "Slide in" }, draw: { name: "Draw" }, bounce: { name: "Bounce" }, reflect: { name: "Reflect" } };
+export const ARROW_DRAW = 0.9; // seconds Draw takes. Same as in render.py
 
 // start / end: its strip on the Timeline. angle: degrees clockwise, 0 = pointing right. x / y: its middle, shares of the
 // video's width / height. size: its length, share of the width. edge: the outline, px.
@@ -125,8 +127,13 @@ export function graphicKeys(g: ArrowGraphic, round: { from: number; to: number }
 	return times.map((t) => ({ t, opacity: along(strength, t), back: along(back, t) }));
 }
 
-// Where it is at second t: how solid, and its middle in px. Null: not on screen.
+// Where it is at second t: how solid, and its middle in px. Null: not on screen. Draw stays in place and is worked out
+// frame by frame (drawState).
 export function graphicPose(g: ArrowGraphic, t: number, width: number, height: number) {
+	if (g.anim === "draw") {
+		const state = drawState(g, t);
+		return state && { opacity: state.opacity, x: g.x * width, y: g.y * height };
+	}
 	for (const round of graphicRounds(g.start, g.end, g.timing)) {
 		const keys = graphicKeys(g, round, width, height);
 		if (!keys.length || t < keys[0].t || t >= keys[keys.length - 1].t) continue;
@@ -184,17 +191,35 @@ const smooth = (p: number) => {
 	return q * q * (3 - 2 * q);
 };
 
-// A line on the video's frame at second t: how much of it is drawn (0..1) and how solid it is. Null: not on screen.
-// Frame by frame, as the final video draws it (line_state in render.py).
-export function lineState(g: LineGraphic, t: number) {
+// On the video's frame at second t, for what is drawn frame by frame: the seconds since this round began and how far
+// the Fade switches let it show. Null: not on screen. The twin of frame_state in render.py.
+function frameState(g: Graphic, t: number) {
 	const at = Math.floor(t * FPS + 1e-6) / FPS;
 	const round = graphicRounds(g.start, g.end, g.timing).find((r) => at >= r.from - 1e-9 && at < r.to - 1e-9);
 	if (!round) return null;
 	const since = Math.max(0, at - round.from);
 	const on = fadesOn(g);
-	const drawn = g.anim === "fade" ? 1 : smooth(since / LINE_DRAW[g.anim]);
-	const opacity = g.opacity * (g.anim === "fade" ? smooth(since / LINE_DRAW.fade) : 1) * (on.in ? Math.min(1, since / GRAPHIC.fade) : 1) * (on.out ? Math.min(1, (round.to - at) / GRAPHIC.fade) : 1);
-	return { drawn, opacity };
+	return { since, shown: (on.in ? Math.min(1, since / GRAPHIC.fade) : 1) * (on.out ? Math.min(1, (round.to - at) / GRAPHIC.fade) : 1) };
+}
+
+// A line on that frame: how much of it is drawn (0..1) and how solid it is (line_state in render.py).
+export function lineState(g: LineGraphic, t: number) {
+	const state = frameState(g, t);
+	if (!state) return null;
+	const drawn = g.anim === "fade" ? 1 : smooth(state.since / LINE_DRAW[g.anim]);
+	return { drawn, opacity: g.opacity * (g.anim === "fade" ? smooth(state.since / LINE_DRAW.fade) : 1) * state.shown };
+}
+
+// A Draw arrow on that frame: how far the pen has got (0..1) and how solid it is (draw_state in render.py).
+export function drawState(g: ArrowGraphic, t: number) {
+	const state = frameState(g, t);
+	return state && { drawn: smooth(state.since / ARROW_DRAW), opacity: state.shown };
+}
+
+// A Draw arrow's parts with the pen that far (arrowDrawing), turned and sized, px from its middle.
+export function drawOutline(g: Pick<ArrowGraphic, "style" | "angle" | "size">, width: number, drawn: number) {
+	const parts = arrowDrawing(g.style, g.angle, drawn);
+	return { pen: placed(g, width, parts.pen), fill: placed(g, width, parts.fill), marks: placed(g, width, parts.marks), solid: parts.solid };
 }
 
 // Its polygons with that much drawn, turned, px from its middle.
@@ -211,20 +236,25 @@ export function lineOutline(g: Pick<LineGraphic, "style" | "anim" | "angle" | "s
 export function momentToSee(g: Graphic, now: number) {
 	const rounds = graphicRounds(g.start, g.end, g.timing);
 	// Seconds into a round by which it has arrived, and where to jump: a little after.
-	const [arrived, jump] = g.kind === "line" ? [LINE_DRAW[g.anim], LINE_DRAW[g.anim] + 0.1] : [0.45, 0.65];
+	const drawing = g.kind === "line" ? LINE_DRAW[g.anim] : g.anim === "draw" ? ARROW_DRAW : null;
+	const [arrived, jump] = drawing === null ? [0.45, 0.65] : [drawing, drawing + 0.1];
 	const solid = rounds.some((r) => now >= r.from + Math.min(arrived, (r.to - r.from) / 2) - 0.02 && now <= r.to - Math.min(GRAPHIC.fade, (r.to - r.from) / 2) + 0.02);
 	const round = rounds.find((r) => r.to > now) ?? rounds[rounds.length - 1];
 	return solid || !round ? null : centi(round.from + Math.min(jump, (round.to - round.from) / 2));
 }
 
-// Its polygons turned and sized, px from its middle.
-export function graphicOutline(g: Pick<ArrowGraphic, "style" | "angle" | "size">, width: number) {
+// An arrow's own polygons (pointing right, 1000 long) turned and sized, px from its middle.
+function placed(g: Pick<ArrowGraphic, "angle" | "size">, width: number, list: Point[][]) {
 	const scale = (clamp(g.size, GRAPHIC.size.min, GRAPHIC.size.max) * width) / ARROW_LENGTH;
 	const turn = (g.angle * Math.PI) / 180;
 	const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+	return list.map((polygon) => polygon.map(([x, y]): Point => [scale * (x * cos - y * sin), scale * (x * sin + y * cos)]));
+}
+
+// Its polygons turned and sized, px from its middle.
+export function graphicOutline(g: Pick<ArrowGraphic, "style" | "angle" | "size">, width: number) {
 	const shape = arrowShape(g.style, g.angle);
-	const place = (list: Point[][]) => list.map((polygon) => polygon.map(([x, y]): Point => [scale * (x * cos - y * sin), scale * (x * sin + y * cos)]));
-	return { fill: place(shape.fill), marks: place(shape.marks) };
+	return { fill: placed(g, width, shape.fill), marks: placed(g, width, shape.marks) };
 }
 
 export const MAX_GRAPHICS = 20; // MAX_GRAPHICS in render.py
@@ -243,7 +273,7 @@ export const newArrow = (start: number, end: number): ArrowGraphic => ({
 	color: "#FFE600",
 	edge: 0,
 	edgeColor: "#000000",
-	anim: "reflect",
+	anim: "slide", // Reflect first puzzled people, who took the passing light for a wrong colour (coach 30 Nov)
 	timing: ARROW_TIMING,
 });
 

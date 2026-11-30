@@ -792,9 +792,11 @@ GRAPHIC_SLIDE = [(0, 1), (0.12, 0.45), (0.24, 0.15), (0.4, 0)]  # SLIDE in graph
 GRAPHIC_BEAT = [(0, 0), (0.25, 0.7), (0.5, 1), (0.75, 0.7)]  # BEAT in graphics.ts
 GRAPHIC_TIMING = {"mode": "to-end", "times": 1, "show": 1.5, "gap": 3}  # ARROW_TIMING
 SHINE = {"after": 0.25, "long": 0.8, "every": 1.6, "bands": [(0.64, 0.07), (0.54, 0.08), (0.45, 0.08), (0.36, 0.09), (0.28, 0.1), (0.2, 0.11), (0.13, 0.12), (0.07, 0.14)]}  # SHINE in graphics.ts
-GRAPHIC_ANIMS = ("slide", "bounce", "reflect")
+GRAPHIC_ANIMS = ("slide", "draw", "bounce", "reflect")
+ARROW_DRAW = 0.9  # seconds Draw takes (graphics.ts)
 GRAPHIC_LIMITS = {"times": (1, 50), "show": (0.5, 120), "gap": (0, 60)}  # GRAPHIC_TIMES, GRAPHIC_SHOW, GRAPHIC_GAP
-ARROW_STYLES = ("classic", "hand", "brush", "curved", "sharp", "dashed")
+ARROW_STYLES = ("classic", "loop", "hand", "brush", "curved", "sharp", "dashed")
+LOOP_HALF, LOOP_SHAFT_SHARE, TRACE_SHARE, TRACE_HALF = 26, 0.72, 0.75, 11  # graphic-shapes.ts
 GRAPHIC_LAYER = 50  # over every banner (3..43), under the channel name or logo (LOGO_LAYER)
 MAX_GRAPHICS = 20
 LINE = {"thick": (2, 120), "opacity": (0.2, 1)}  # LINE in graphics.ts
@@ -969,9 +971,101 @@ def _curved() -> dict:
     return {"fill": _tenths([edge(-1) + edge(1)[::-1], head]), "marks": []}
 
 
+def _inked(path: list, half: float, share: float, corners: int) -> list:
+    """inked: a pen's stroke along a path as overlapping pieces, `share` of the way."""
+    steps = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(path, path[1:])]
+    whole = 0.0
+    for long in steps:
+        whole += long
+    up_to = min(1.0, max(0.0, share)) * whole
+    if up_to <= 0:
+        return []
+
+    def dab(p):
+        return [(p[0] + half * math.cos((i * 2 * math.pi) / corners), p[1] + half * math.sin((i * 2 * math.pi) / corners)) for i in range(corners)]
+
+    out = [dab(path[0])]
+    gone = 0.0
+    for i, long in enumerate(steps):
+        if gone >= up_to - 1e-6:
+            break
+        if long <= 1e-6:
+            continue
+        a, b = path[i], path[i + 1]
+        part = min(1.0, (up_to - gone) / long)
+        end = (a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part)
+        nx, ny = (-(b[1] - a[1]) / long) * half, ((b[0] - a[0]) / long) * half
+        out += [[(a[0] + nx, a[1] + ny), (end[0] + nx, end[1] + ny), (end[0] - nx, end[1] - ny), (a[0] - nx, a[1] - ny)], dab(end)]
+        gone += long
+    return out
+
+
+def _loop_shaft() -> list:
+    out = []
+    for i in range(49):
+        t = i / 48
+        turn = 2 * math.pi * min(1.0, max(0.0, (t - 0.22) / 0.52))
+        out.append((-474 + 948 * t + 150 * math.sin(turn), 70 - 30 * t - 150 * (1 - math.cos(turn))))
+    return out
+
+
+LOOP_HEAD = [(322, -92), (474, 40), (330, 196)]
+
+
+def _flipped(polygons: list) -> list:
+    return [_clockwise([(x, 0 if y == 0 else -y) for x, y in polygon]) for polygon in polygons]
+
+
+def _left_of(polygon: list, cut: float) -> list:
+    out = []
+    for i, a in enumerate(polygon):
+        b = polygon[(i + 1) % len(polygon)]
+        if a[0] <= cut:
+            out.append(a)
+        if (a[0] <= cut) != (b[0] <= cut):
+            out.append((cut, a[1] + ((b[1] - a[1]) * (cut - a[0])) / (b[0] - a[0])))
+    return out
+
+
+def arrow_drawing(style: str, angle: float, p: float) -> dict:
+    """arrowDrawing: the Draw appearance, `p` of the way: the pen's trace, the arrow so far and how far in it is."""
+    whole = arrow_shape(style, angle)
+    if p >= 1:
+        return {"pen": [], "fill": whole["fill"], "marks": whole["marks"], "solid": 1}
+    if style == "loop":
+        so = _tenths(_inked(_loop_shaft(), LOOP_HALF, p / LOOP_SHAFT_SHARE, 12) + _inked(LOOP_HEAD, LOOP_HALF, (p - LOOP_SHAFT_SHARE) / (1 - LOOP_SHAFT_SHARE), 12))
+        return {"pen": [], "fill": _flipped(so) if 90 < angle % 360 < 270 else so, "marks": [], "solid": 1}
+    if style == "brush":
+        cut = -500 + 1000 * max(0.0, p)
+        cuts = [_left_of(polygon, cut) for polygon in whole["fill"]]
+        return {"pen": [], "fill": [polygon for polygon in cuts if len(polygon) > 2], "marks": [], "solid": 1}
+    closed = [[*polygon, polygon[0]] for polygon in whole["fill"]]
+    lengths = []
+    for path in closed:
+        long = 0.0
+        for a, b in zip(path, path[1:]):
+            long += math.hypot(b[0] - a[0], b[1] - a[1])
+        lengths.append(long)
+    total = 0.0
+    for long in lengths:
+        total += long
+    left = min(1.0, max(0.0, p / TRACE_SHARE)) * total
+    pen = []
+    for path, long in zip(closed, lengths):
+        if left <= 0:
+            break
+        pen += _inked(path, TRACE_HALF, left / long, 8)
+        left -= long
+    solid = _smooth((p - TRACE_SHARE) / (1 - TRACE_SHARE))
+    return {"pen": [_clockwise(polygon) for polygon in pen], "fill": whole["fill"] if solid > 0 else [], "marks": whole["marks"] if solid > 0 else [], "solid": solid}
+
+
 def arrow_shape(style: str, angle: float = 0) -> dict:
-    """arrowShape: the outline pointing right; a hand that will point leftwards is mirrored first."""
+    """arrowShape: the outline pointing right; a hand or a looped arrow that will point leftwards is mirrored first."""
     turned = angle % 360
+    if style == "loop":
+        shape = _tenths(_inked(_loop_shaft(), LOOP_HALF, 1, 12) + _inked(LOOP_HEAD, LOOP_HALF, 1, 12))
+        return {"fill": _flipped(shape) if 90 < turned < 270 else shape, "marks": []}
     if style == "hand":
         shape = _hand()
         if turned <= 90 or turned >= 270:
@@ -1027,7 +1121,7 @@ def read_graphic(g) -> dict | None:
         "x": number("x", 0.5, 0, 1), "y": number("y", 0.5, 0, 1),
         "size": number("size", 0.35, *GRAPHIC["size"]),
         "color": colour("color", "#FFE600"), "edge": number("edge", 0, *GRAPHIC["edge"]), "edgeColor": colour("edgeColor", "#000000"),
-        "anim": g.get("anim") if g.get("anim") in GRAPHIC_ANIMS else "reflect",
+        "anim": g.get("anim") if g.get("anim") in GRAPHIC_ANIMS else "slide",
         "fadeIn": g.get("fadeIn") is not False, "fadeOut": g.get("fadeOut") is not False,
         "timing": read_timing(g.get("timing")),
     }
@@ -1118,13 +1212,24 @@ def shine_colour(colour: str) -> str:
     return "#8FD0FF" if 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 225 else "#FFFFFF"
 
 
-def graphic_outline(g: dict, width: int) -> dict:
-    """graphicOutline: its polygons turned and sized, px from its middle."""
-    scale = (g["size"] * width) / 1000
+def _placed(g: dict, width: int, polygons: list) -> list:
+    """placed: an arrow's own polygons turned and sized, px from its middle."""
+    scale = (min(GRAPHIC["size"][1], max(GRAPHIC["size"][0], g["size"])) * width) / 1000
     turn = (g["angle"] * math.pi) / 180
     cos, sin = math.cos(turn), math.sin(turn)
+    return [[(scale * (x * cos - y * sin), scale * (x * sin + y * cos)) for x, y in polygon] for polygon in polygons]
+
+
+def graphic_outline(g: dict, width: int) -> dict:
+    """graphicOutline: its polygons turned and sized, px from its middle."""
     shape = arrow_shape(g["style"], g["angle"])
-    return {name: [[(scale * (x * cos - y * sin), scale * (x * sin + y * cos)) for x, y in polygon] for polygon in shape[name]] for name in shape}
+    return {name: _placed(g, width, shape[name]) for name in shape}
+
+
+def draw_outline(g: dict, width: int, drawn: float) -> dict:
+    """drawOutline: a Draw arrow's parts with the pen that far."""
+    parts = arrow_drawing(g["style"], g["angle"], drawn)
+    return {"pen": _placed(g, width, parts["pen"]), "fill": _placed(g, width, parts["fill"]), "marks": _placed(g, width, parts["marks"]), "solid": parts["solid"]}
 
 
 def line_path(motion: str, long: float, thick: float) -> list:
@@ -1217,18 +1322,32 @@ def line_polygons(style: str, motion: str, long: float, thick: float, drawn: flo
     return out
 
 
-def line_state(g: dict, t: float) -> tuple[float, float] | None:
-    """lineState: how much of a line is drawn and how solid it is on the video's frame at second t, or None."""
+def frame_state(g: dict, t: float) -> tuple[float, float] | None:
+    """frameState: on the video's frame at second t, the seconds since this round began and how far the Fade switches
+    let it show, or None."""
     at = math.floor(t * FPS + 1e-6) / FPS
     for a, b in graphic_rounds(g["start"], g["end"], g["timing"]):
         if at >= a - 1e-9 and at < b - 1e-9:
             since = max(0.0, at - a)
             on_in, on_out = fades_of(g)
-            drawn = 1.0 if g["anim"] == "fade" else _smooth(since / LINE_DRAW[g["anim"]])
-            opacity = g["opacity"] * (_smooth(since / LINE_DRAW["fade"]) if g["anim"] == "fade" else 1) \
-                * (min(1.0, since / GRAPHIC["fade"]) if on_in else 1) * (min(1.0, (b - at) / GRAPHIC["fade"]) if on_out else 1)
-            return drawn, opacity
+            return since, (min(1.0, since / GRAPHIC["fade"]) if on_in else 1) * (min(1.0, (b - at) / GRAPHIC["fade"]) if on_out else 1)
     return None
+
+
+def line_state(g: dict, t: float) -> tuple[float, float] | None:
+    """lineState: how much of a line is drawn and how solid it is on the video's frame at second t, or None."""
+    state = frame_state(g, t)
+    if not state:
+        return None
+    since, shown = state
+    drawn = 1.0 if g["anim"] == "fade" else _smooth(since / LINE_DRAW[g["anim"]])
+    return drawn, g["opacity"] * (_smooth(since / LINE_DRAW["fade"]) if g["anim"] == "fade" else 1) * shown
+
+
+def draw_state(g: dict, t: float) -> tuple[float, float] | None:
+    """drawState: how far a Draw arrow's pen has got and how solid it is on that frame, or None."""
+    state = frame_state(g, t)
+    return (_smooth(state[0] / ARROW_DRAW), state[1]) if state else None
 
 
 def line_outline(g: dict, width: int, drawn: float) -> list:
@@ -1285,6 +1404,51 @@ def frame_edge(f: int) -> str:
     return ass_time(math.floor(f * 100 / FPS + 1e-6) / 100)
 
 
+def draw_events(g: dict, layer: int, width: int, height: int) -> list[str]:
+    """A Draw arrow: frame by frame (draw_state), as the preview shows it, one set of drawings for each stretch of frames
+    on which it looks the same. Layers as a plain arrow's: the arrow, the pen's trace over it, the marks on top."""
+    events = []
+    shapes: dict = {}
+
+    def path_of(polygons: list) -> tuple[float, float, str]:
+        left = min(x for polygon in polygons for x, _ in polygon)
+        top = min(y for polygon in polygons for _, y in polygon)
+        path = " ".join("m " + " l ".join(f"{round((x - left) * 8)} {round((y - top) * 8)}" for x, y in polygon) for polygon in polygons)
+        return g["x"] * width + left, g["y"] * height + top, path
+
+    for a, b in graphic_rounds(g["start"], g["end"], g["timing"]):
+        first, last = math.ceil(a * FPS - 1e-6), math.ceil(b * FPS - 1e-6)
+        run = None  # (first frame of the stretch, drawn, how solid)
+        for f in range(first, last + 1):
+            now = None
+            if f < last:
+                state = draw_state(g, f / FPS)
+                if state and state[1] > 0.004:
+                    now = (state[0], round(state[1], 6))
+            if run and (now is None or now != run[1:]):
+                start_f, drawn, solid = run
+                if drawn not in shapes:
+                    shapes[drawn] = draw_outline(g, width, drawn)
+                parts = shapes[drawn]
+                # (which layer, its polygons, its colour, its outline's width, how solid)
+                for over, polygons, colour, edge, alpha in (
+                    (0, parts["fill"], g["color"], g["edge"], solid * parts["solid"]),
+                    (1, parts["pen"], g["color"], 0, solid),
+                    (2, parts["marks"], g["edgeColor"], 0, solid * parts["solid"]),
+                ):
+                    if not polygons or alpha <= 0.004:
+                        continue
+                    x, y, path = path_of(polygons)
+                    look = f"\\bord{edge:g}\\3c{ass_colour(g['edgeColor'])}" if edge > 0 else "\\bord0"
+                    byte = round((1 - alpha) * 255)
+                    see = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
+                    events.append(f"Dialogue: {layer + over},{frame_edge(start_f)},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0{look}\\1c{ass_colour(colour)}\\pos({x:.2f},{y:.2f}){see}\\p4}}{path}{{\\p0}}")
+                run = None
+            if now and not run:
+                run = (f, *now)
+    return events
+
+
 def graphic_events(graphics: list | None, width: int, height: int) -> list[str]:
     """The ASS events of the motion graphics: one drawing per stretch between two key moments, moving and fading in a
     straight line across it, as graphicPose does in the preview. Fill and outline on one layer, a hand's finger lines
@@ -1296,6 +1460,9 @@ def graphic_events(graphics: list | None, width: int, height: int) -> list[str]:
             continue
         if g["kind"] == "line":
             events += line_events(g, GRAPHIC_LAYER + 3 * index, width, height)
+            continue
+        if g["anim"] == "draw":
+            events += draw_events(g, GRAPHIC_LAYER + 3 * index, width, height)
             continue
         outline = graphic_outline(g, width)
         every = [p for polygons in outline.values() for polygon in polygons for p in polygon]
@@ -1380,7 +1547,9 @@ def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
     def arrive(opacity):  # Fade in switched off: solid from its first frame, whatever the effect
         return opacity if on_in else 1.0
 
-    def pose(opacity, py=y, sx=1.0, sy=None, x=width / 2, align="center"):
+    middle = float(b["x"]) * width if b.get("x") is not None else width / 2
+
+    def pose(opacity, py=y, sx=1.0, sy=None, x=middle, align="center"):
         return {"opacity": opacity * out, "x": x, "y": py, "sx": sx, "sy": sx if sy is None else sy, "align": align}
 
     fx = b.get("fx")

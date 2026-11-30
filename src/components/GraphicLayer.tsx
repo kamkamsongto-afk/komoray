@@ -1,7 +1,7 @@
 "use client";
 
 import { type PointerEvent as ReactPointerEvent, useEffect, useId, useMemo, useRef } from "react";
-import { type ArrowGraphic, type Graphic, graphicOutline, graphicPose, graphicShine, type LineGraphic, lineOutline, lineState, shineColor } from "@/lib/graphics";
+import { type ArrowGraphic, drawOutline, drawState, type Graphic, graphicOutline, graphicPose, graphicShine, type LineGraphic, lineOutline, lineState, shineColor } from "@/lib/graphics";
 import { svgPath } from "@/lib/graphic-shapes";
 
 type Props = {
@@ -56,7 +56,7 @@ export function GraphicLayer({ graphics, time, width, height, onChange }: Props)
 						onClick={(e) => onChange && e.stopPropagation()}
 						style={onChange ? { pointerEvents: "visiblePainted", cursor: "move", touchAction: "none" } : undefined}
 					>
-						{g.kind === "line" ? <Line graphic={g} width={width} drawn={line?.drawn ?? 1} grab={Boolean(onChange)} /> : <Arrow graphic={g} width={width} shine={graphicShine(g, time, width)} />}
+						{g.kind === "line" ? <Line graphic={g} width={width} drawn={line?.drawn ?? 1} grab={Boolean(onChange)} /> : g.anim === "draw" ? <DrawnArrow graphic={g} width={width} drawn={drawState(g, time)?.drawn ?? 1} /> : <Arrow graphic={g} width={width} shine={graphicShine(g, time, width)} />}
 					</g>
 				);
 			})}
@@ -76,6 +76,22 @@ function Line({ graphic, width, drawn, grab }: { graphic: LineGraphic; width: nu
 		<>
 			<path d={path} fill={graphic.color} />
 			{grab && <rect x={-long / 2} y={-high / 2} width={long} height={high} transform={`rotate(${angle})`} fill="transparent" style={{ pointerEvents: "all" }} />}
+		</>
+	);
+}
+
+// A Draw arrow with the pen that far (drawOutline): the arrow as it fills in, the pen's trace over it, the marks on top.
+export function DrawnArrow({ graphic, width, drawn }: { graphic: ArrowGraphic; width: number; drawn: number }) {
+	const { style, angle, size } = graphic;
+	const parts = useMemo(() => {
+		const outline = drawOutline({ style, angle, size }, width, drawn);
+		return { pen: svgPath(outline.pen), fill: svgPath(outline.fill), marks: svgPath(outline.marks), solid: outline.solid };
+	}, [style, angle, size, width, drawn]);
+	return (
+		<>
+			{parts.fill && <path d={parts.fill} fill={graphic.color} stroke={graphic.edge ? graphic.edgeColor : "none"} strokeWidth={graphic.edge * 2} strokeLinejoin="round" style={{ paintOrder: "stroke" }} opacity={parts.solid} />}
+			{parts.pen && <path d={parts.pen} fill={graphic.color} />}
+			{parts.marks && <path d={parts.marks} fill={graphic.edgeColor} opacity={parts.solid} />}
 		</>
 	);
 }

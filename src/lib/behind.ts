@@ -44,6 +44,7 @@ export type BehindText = {
 	fx: BehindFx;
 	speed: BehindSpeed;
 	y: number;
+	x?: number; // where its middle is, share of the width. Added 30 Nov; none = the middle. Running text goes right across
 	lineGap?: number; // extra px between lines, on the 1080-wide video. Older videos have none = 0
 	// Added 12 Nov (coach: Darken / Blur background). While the text shows, everything but the speaker gets darker (dim:
 	// black laid over it at that opacity) and blurrier (blur: px on the 1080-wide video), fading in and out over BEHIND.fade.
@@ -155,7 +156,7 @@ export function behindMotion(b: BehindText, t: number, width: number, height: nu
 	// Fade in switched off: solid from its first frame, whatever the effect (the arrival's own fade is that fade).
 	const arrive = (opacity: number) => (on.in ? opacity : 1);
 	const y = b.y * height;
-	const pose = (opacity: number, py = y, sx = 1, sy = sx, x = width / 2, align: Pose["align"] = "center"): Pose => ({ opacity: opacity * out, x, y: py, sx, sy, align });
+	const pose = (opacity: number, py = y, sx = 1, sy = sx, x = (b.x ?? 0.5) * width, align: Pose["align"] = "center"): Pose => ({ opacity: opacity * out, x, y: py, sx, sy, align });
 	switch (b.fx) {
 		case "fade": {
 			if (!on.in) return [pose(1, y)];
@@ -369,6 +370,7 @@ export function readCutout(value: unknown): CutoutLayers | null {
 			fx: typeof t.fx === "string" && t.fx in BEHIND_FX ? (t.fx as BehindFx) : "fade",
 			speed: t.speed === "slow" || t.speed === "fast" ? t.speed : "normal",
 			y: round(num(t.y, 0.03, 0.97, BEHIND.y), 1000),
+			...(num(t.x, 0, 1, 0.5) !== 0.5 && { x: round(num(t.x, 0, 1, 0.5), 1000) }),
 			lineGap: Math.round(num(t.lineGap, BEHIND.lineGap.min, BEHIND.lineGap.max, 0)),
 			...(num(t.dim, 0, BACKDROP.dim.max, 0) > 0 && { dim: round(num(t.dim, 0, BACKDROP.dim.max, 0), 100) }),
 			...(num(t.blur, 0, BACKDROP.blur.max, 0) >= 1 && { blur: Math.round(num(t.blur, 0, BACKDROP.blur.max, 0)) }),

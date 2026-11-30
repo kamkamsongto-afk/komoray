@@ -15,7 +15,9 @@ import { ClipSound } from "./ClipSound";
 import { ClipTrim } from "./ClipTrim";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { Switch } from "./FadeSwitches";
-import { MAIN_BUTTON, mainStyle, PICKED, PLAIN_BUTTON, TabGroup, ToolGroup } from "./ToolGroup";
+import { AppearanceCard } from "./AppearanceCard";
+import { LayoutSample } from "./AppearanceSamples";
+import { MAIN_BUTTON, mainStyle, PLAIN_BUTTON, TabGroup, ToolGroup } from "./ToolGroup";
 import { type Clock, FINAL_CLOCK, ON_TIMELINE, rangeText, TimeRange } from "./TimeField";
 
 type Props = {
@@ -48,6 +50,9 @@ function KindIcon({ kind, meFirst = true, split = 0.5, size = 22 }: { kind: Layo
 		</svg>
 	);
 }
+
+// What the Appearance card offers; fading is the Transition card's.
+const APPEARS = ["slide", "flash", "cut"] as const;
 
 // The editor's Layout box (coach, 14 Nov): for a stretch of the video, the screen is split, you in one part and a
 // picture or clip from Import in the other, top / bottom or side by side, sliding in or with a flash.
@@ -348,25 +353,21 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 						</TabGroup>
 
 						<ToolGroup tone={1} title="Transition">
-							<div role="radiogroup" aria-label="Transition" className="grid grid-cols-4 gap-1 rounded-lg bg-foreground/5 p-0.5">
-								{LAYOUT_ENTERS.map((e) => (
-									<button
-										key={e.id}
-										role="radio"
-										aria-checked={l.enter === e.id}
-										onClick={() => update(l.id, e.id === "fade" ? { enter: e.id, inFade: undefined, outFade: undefined } : { enter: e.id })}
-										title={`${e.note}, at the start and the end`}
-										className={`rounded-md px-1.5 py-1 text-xs whitespace-nowrap ${l.enter === e.id ? PICKED : "text-foreground/70 hover:text-foreground"}`}
-									>
-										{e.name}
-									</button>
-								))}
-							</div>
 							<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-foreground/70" title="On: that end fades instead">
-									<Switch on={l.enter === "fade" || Boolean(l.inFade)} label="Fade in" onChange={(on) => setFade(l, "in", on)} />
-									<Switch on={l.enter === "fade" || Boolean(l.outFade)} label="Fade out" onChange={(on) => setFade(l, "out", on)} />
-								</div>
-							</ToolGroup>
+								<Switch on={l.enter === "fade" || Boolean(l.inFade)} label="Fade in" onChange={(on) => setFade(l, "in", on)} />
+								<Switch on={l.enter === "fade" || Boolean(l.outFade)} label="Fade out" onChange={(on) => setFade(l, "out", on)} />
+							</div>
+						</ToolGroup>
+						<AppearanceCard
+							choices={APPEARS.map((id) => {
+								const e = LAYOUT_ENTERS.find((x) => x.id === id)!;
+								return { id, name: id === "cut" ? "None" : e.name, note: `${e.note}, at the start and the end`, sample: (run: number) => <LayoutSample enter={id} run={run} /> };
+							})}
+							// "fade" saved: both fades on and no movement, which this card shows as None.
+							value={l.enter === "fade" ? "cut" : l.enter}
+							// Slide and Flash show at both ends: the fades go off (switch one on again to fade that end).
+							onPick={(enter) => update(l.id, { enter, ...(enter !== "cut" && { inFade: undefined, outFade: undefined }) })}
+						/>
 
 						{subtitles && (
 							<SubtitlesCard item={l} subtitles={subtitles} tone={2}>
