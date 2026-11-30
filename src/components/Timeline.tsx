@@ -1050,7 +1050,7 @@ export function Timeline({
 	}, [openGroup]);
 
 	return (
-		<div className="relative flex flex-col gap-1 rounded-lg border border-foreground/15 bg-background p-2 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
+		<div className="g-time relative flex flex-col gap-1 rounded-lg border border-foreground/15 bg-background p-2 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
 			<div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-sm">
 				<button
 					onClick={onTogglePlay}

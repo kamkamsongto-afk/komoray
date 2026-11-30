@@ -1393,7 +1393,7 @@ if (!panel) return;
 					)}
 					</div>
 					{/* Beside the video on big screens, so the tools never take height from it. */}
-					<div ref={tabsRef} className="flex shrink-0 flex-wrap justify-center gap-1 lg:flex-col" role="tablist" aria-label="Settings">
+					<div ref={tabsRef} className="g-rail flex shrink-0 flex-wrap justify-center gap-1 lg:flex-col" role="tablist" aria-label="Settings">
 						{mode === "preview" &&
 							PANELS.filter((p) => p.id !== "cutout" || cutout.on).map((p) => {
 								const toolButton = (p: (typeof PANELS)[number]) => (
@@ -1437,7 +1437,7 @@ if (!panel) return;
 								// Open, a soft blue lies under the button and its tools, and the one in use is a solid blue (coach 30 Nov:
 								// the icons look alike, and which was picked, and that it sat under this button, was hard to see).
 								return (
-									<div key={p.group} className={`flex gap-1 rounded-xl lg:flex-col ${out ? "bg-sky-400/20 p-0.5 ring-1 ring-sky-500/50" : ""}`}>
+									<div key={p.group} className={`g-group flex gap-1 rounded-xl lg:flex-col ${out ? "g-open bg-sky-400/20 p-0.5 ring-1 ring-sky-500/50" : ""}`}>
 										<button
 											aria-expanded={out}
 											title={out ? "Fold these tools away" : "Point Out: open Pointer and Highlight"}
@@ -1478,7 +1478,7 @@ if (!panel) return;
 						<div
 							ref={panelRef}
 							onPointerDown={startPanelMove}
-							className={`relative flex flex-col surface-inverse rounded-lg border border-foreground/15 shadow-xl lg:cursor-grab lg:absolute lg:top-0 lg:right-full lg:z-30 lg:mr-3 lg:w-[26rem] lg:translate-x-[var(--move-x)] lg:translate-y-[var(--move-y)] ${panelHeight ? "" : "lg:max-h-[var(--panel-room,calc(100vh-26rem))]"}`}
+							className={`g-panel relative flex flex-col rounded-lg border border-foreground/15 shadow-xl lg:cursor-grab lg:absolute lg:top-0 lg:right-full lg:z-30 lg:mr-3 lg:w-[26rem] lg:translate-x-[var(--move-x)] lg:translate-y-[var(--move-y)] ${panelHeight ? "" : "lg:max-h-[var(--panel-room,calc(100vh-26rem))]"}`}
 							style={{ ...(panelHeight && { "--panel-h": `${panelHeight}px` }), ...(panelRoom && { "--panel-room": `${panelRoom}px` }), "--move-x": `${panelMove.x}px`, "--move-y": `${panelMove.y}px` } as CSSProperties}
 						>
 						<div className={`flex min-h-0 flex-col gap-2 lg:overflow-y-auto ${folded ? "[&>*:not(:first-child)]:hidden" : panelHeight ? "lg:h-[min(var(--panel-h),calc(100vh-2rem))]" : "lg:flex-1"}`}>
@@ -1491,10 +1491,10 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 <GripHorizontal className="hidden h-4 w-4 text-foreground/40 lg:block" aria-hidden />
 {PANELS.find((p) => p.id === panel)?.name}
 </span>
-								<button onClick={() => setFolded((f) => !f)} aria-expanded={!folded} aria-label={folded ? "Open this box" : "Fold this box to its name"} title={folded ? "Open" : "Fold to the name"} className="rounded p-1 text-foreground/50 hover:bg-foreground/5 hover:text-foreground">
+								<button onClick={() => setFolded((f) => !f)} aria-expanded={!folded} aria-label={folded ? "Open this box" : "Fold this box to its name"} title={folded ? "Open" : "Fold to the name"} className="g-round mr-2 ml-auto rounded p-1 text-foreground/50 hover:bg-foreground/5 hover:text-foreground">
 									{folded ? <ChevronDown className="h-4 w-4" aria-hidden /> : <ChevronUp className="h-4 w-4" aria-hidden />}
 								</button>
-								<button onClick={() => setPanel(null)} aria-label="Close settings" title="Close (Esc, or click outside)" className="rounded p-1 text-foreground/50 hover:bg-foreground/5 hover:text-foreground">
+								<button onClick={() => setPanel(null)} aria-label="Close settings" title="Close (Esc, or click outside)" className="g-round rounded p-1 text-foreground/50 hover:bg-foreground/5 hover:text-foreground">
 									<X className="h-4 w-4" aria-hidden />
 								</button>
 							</div>

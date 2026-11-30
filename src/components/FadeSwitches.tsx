@@ -14,7 +14,7 @@ export function Switch({ on, label, onChange }: { on: boolean; label: string; on
 				aria-checked={on}
 				aria-label={label}
 				onClick={() => onChange(!on)}
-				className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-green-500" : "bg-foreground/25"}`}
+				className={`g-switch relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-green-500" : "bg-foreground/25"}`}
 			>
 				<span className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${on ? "translate-x-4" : ""}`} />
 			</button>

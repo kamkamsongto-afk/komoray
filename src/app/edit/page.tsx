@@ -9,6 +9,7 @@ import type { BadTake } from "@/lib/bad-takes";
 import { HeaderMenu } from "@/components/HeaderMenu";
 import { RenderStatus } from "@/components/RenderStatus";
 import { ScriptView } from "@/components/ScriptView";
+import { RangeFill } from "@/components/RangeFill";
 import { ShapeButtons } from "@/components/ShapeButtons";
 import { TemplatesButton } from "@/components/TemplatesBox";
 import { VideoReady } from "@/components/VideoReady";
@@ -37,6 +38,7 @@ import { watermarkSeed } from "@/lib/watermark";
 import type { ZoomPart } from "@/lib/zoom";
 import { shownName } from "@/lib/upload-name";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import "./glass.css";
 
 type Cut = { start: number; end: number };
 type Analysis = {
@@ -972,7 +974,8 @@ export default function EditPage() {
 
 	return (
 		<WatermarkSeed.Provider value={watermarked ? watermarkSeed(key.split("/")[1] ?? "") : null}>
-		<main className="font-sans mx-auto flex min-h-screen max-w-7xl flex-col gap-4 p-4 sm:px-6">
+		<main className="glass-ui font-sans mx-auto flex min-h-screen max-w-7xl flex-col gap-4 p-4 sm:px-6">
+			<RangeFill />
 			{/* A few buttons only: the settings that go together sit in a menu (coach, 7 Nov: the top was crowded, not minimal). */}
 			<header className="flex flex-wrap items-center justify-between gap-3 border-b border-foreground/10 pb-3">
 				<div className="flex min-w-0 flex-col">

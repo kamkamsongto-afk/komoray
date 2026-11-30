@@ -1359,7 +1359,7 @@ lineHeight: `${row.size * size}px`,
 					)
 				)}
 			</div>
-			<div className={`flex items-center gap-2 text-xs text-foreground/70 ${bare ? "hidden" : ""}`}>
+			<div className={`g-play flex items-center gap-2 text-xs text-foreground/70 ${bare ? "hidden" : ""}`}>
 				<button onClick={onToggle} className="flex w-8 justify-center rounded border border-foreground/20 py-1 hover:bg-foreground/5" aria-label={playing ? "Pause" : "Play"}>
 					{playing ? <Pause className="h-3 w-3 fill-current" aria-hidden /> : <Play className="h-3 w-3 fill-current" aria-hidden />}
 				</button>
