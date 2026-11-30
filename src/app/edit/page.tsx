@@ -9,6 +9,7 @@ import type { BadTake } from "@/lib/bad-takes";
 import { HeaderMenu } from "@/components/HeaderMenu";
 import { RenderStatus } from "@/components/RenderStatus";
 import { ScriptView } from "@/components/ScriptView";
+import { ShapeButtons } from "@/components/ShapeButtons";
 import { TemplatesButton } from "@/components/TemplatesBox";
 import { VideoReady } from "@/components/VideoReady";
 import { WatermarkSeed } from "@/components/WatermarkContext";
@@ -1108,6 +1109,10 @@ export default function EditPage() {
 					>
 						{render.status === "processing" ? "Making…" : render.status === "done" && !render.part ? "Make video again" : "Make video"}
 					</button>
+				</div>
+				{/* Its own row at the right, under Make video (coach 30 Nov). */}
+				<div className="-mt-1.5 flex w-full justify-end">
+					<ShapeButtons style={subtitle} onChange={changeSubtitle} />
 				</div>
 			</header>
 

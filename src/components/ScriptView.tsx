@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Columns2, Crop, Film, Focus, FolderInput, GripHorizontal, Highlighter, Layers, type LucideIcon, MoveUpRight, Palette, Pencil, Scissors, Search, Shapes, Sparkles, Tag, Trash2, Type, Undo2, X, ZoomIn } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, Film, Focus, FolderInput, GripHorizontal, Highlighter, Layers, type LucideIcon, MoveUpRight, Palette, Pencil, Scissors, Search, Shapes, Sparkles, Tag, Trash2, Type, Undo2, X, ZoomIn } from "lucide-react";
 import { type CSSProperties, Fragment, memo, type PointerEvent as ReactPointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { KIND_NOTE, learnFromFix } from "@/lib/word-rules";
 import { fixesNeedThaiCut, loadThaiCut, useThaiCut } from "@/lib/thai-cut";
@@ -259,6 +259,8 @@ const SCRIPT_HEIGHT = "komoray.scriptHeight"; // the script box's dragged height
 // group "focus" (shown as Point Out): tools that draw the eye to something, folded under one button so the bar stays short (coach 30 Nov;
 // Circle joins them when it is built). They must stay next to each other here.
 const PANELS: { id: Panel; icon: LucideIcon; name: string; group?: "focus" }[] = [
+	// First in the menu (coach 30 Nov). Pictures and clips: My files (coach 21 Nov; was Import, Yoshi 12 Nov).
+	{ id: "import", icon: FolderInput, name: "My files" },
 	{ id: "text", icon: Type, name: "Subtitles" },
 	{ id: "zoom", icon: ZoomIn, name: "Zoom" },
 	{ id: "banners", icon: Tag, name: "Banners" },
@@ -267,8 +269,6 @@ const PANELS: { id: Panel; icon: LucideIcon; name: string; group?: "focus" }[] =
 	{ id: "cutout", icon: Layers, name: "Cutout" }, // only for people with Cutout on (/admin)
 	{ id: "frame", icon: Shapes, name: "Frame Me" }, // the speaker in a shape, nothing cut out (coach, 12 Nov)
 	{ id: "layout", icon: Columns2, name: "Layout" }, // the screen split: you and a picture or clip (coach, 14 Nov)
-	{ id: "import", icon: FolderInput, name: "My files" }, // pictures and clips: My files (coach 21 Nov; was Import, Yoshi 12 Nov)
-	{ id: "shape", icon: Crop, name: "Shape" },
 	{ id: "brand", icon: Palette, name: "Brand" },
 ];
 
