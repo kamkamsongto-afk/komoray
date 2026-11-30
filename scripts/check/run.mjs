@@ -337,8 +337,14 @@ const web = {
 		const shifts = behind.rowShifts(c.text.align, rows.map((row) => [...row].length * c.text.size * 0.5));
 		return c.frames.map((f) => {
 			const poses = behind.behindMotion(c.text, f / FPS, c.width, c.height).filter((pose) => pose.opacity > 0.004);
-			const x = poses.flatMap((pose) => shifts.map((shift) => pose.x + shift * pose.sx));
-			const front = !look ? [] : poses.flatMap((pose) => shifts.map((shift) => ({ solid: pose.opacity * look.strength, line: look.kind === "outline" ? [look.line * pose.sx, look.line * pose.sy] : null, x: pose.x + shift * pose.sx, hollow: look.kind === "outline" })));
+			// Left / right with more than one row: every row hung by that edge, from where the preview's widest row has it.
+			const side = rows.length > 1 ? { left: -1, right: 1 }[c.text.align] : undefined;
+			const place = (pose, r) => ({
+				x: pose.x + (side ? (shifts[r] + (side * [...rows[r]].length * c.text.size * 0.5) / 2) * pose.sx : 0),
+				anchor: side ? (side < 0 ? 4 : 6) : { center: 5, left: 4, right: 6 }[pose.align],
+			});
+			const x = poses.flatMap((pose) => rows.map((_, r) => place(pose, r)));
+			const front = !look ? [] : poses.flatMap((pose) => rows.map((_, r) => ({ solid: pose.opacity * look.strength, line: look.kind === "outline" ? [look.line * pose.sx, look.line * pose.sy] : null, ...place(pose, r), hollow: look.kind === "outline" })));
 			return { x, front };
 		});
 	},

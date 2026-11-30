@@ -268,6 +268,14 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 			{control}
 		</label>
 	);
+	// A row of choices. Not in a <label>: a click on its name would press the first button (review, 30 Nov: "Show"
+	// switched the words in front off).
+	const choiceRow = (label: string, control: React.ReactNode) => (
+		<div className="flex items-center gap-2 text-xs text-foreground/70">
+			<span className="w-16 shrink-0">{label}</span>
+			{control}
+		</div>
+	);
 	const range = (value: number, min: number, max: number, step: number, show: string, set: (n: number) => void) => (
 		<>
 			<input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
@@ -588,7 +596,7 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 							{t.text.includes("\n") &&
 								t.fx !== "runLeft" &&
 								t.fx !== "runRight" &&
-								row(
+								choiceRow(
 									"Align",
 									<span className="flex gap-1">
 										{ALIGNS.map(([align, Icon, name]) => (
@@ -606,11 +614,11 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 						</ToolGroup>
 						{/* The words once more over you, lightly (BehindText front, coach 29 Nov): readable where you cover them. */}
 						<ToolGroup tone={1} title="In front of you">
-							{row(
+							{choiceRow(
 								"Show",
 								<span className="flex gap-1">
 									{FRONT_CHOICES.map(([id, name]) => (
-										<button key={name} onClick={() => updateText(t.id, { front: id, frontStrength: undefined, ...(id !== "outline" && { frontLine: undefined }) })} className={`rounded border px-1.5 py-0.5 ${t.front === id ? "border-blue-600 bg-blue-600/10" : "border-foreground/20"}`}>
+										<button key={name} onClick={() => t.front !== id && updateText(t.id, { front: id, frontStrength: undefined, ...(id !== "outline" && { frontLine: undefined }) })} className={`rounded border px-1.5 py-0.5 ${t.front === id ? "border-blue-600 bg-blue-600/10" : "border-foreground/20"}`}>
 											{name}
 										</button>
 									))}

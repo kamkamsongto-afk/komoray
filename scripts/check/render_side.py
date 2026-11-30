@@ -218,9 +218,10 @@ def front(cases):
                     "solid": 1 - int(alpha[1], 16) / 255,
                     "line": [float(edge[1]), float(edge[2])] if edge else None,
                     "x": float(re.search(r"\\pos\(([-0-9.]+),", tags)[1]),
+                    "anchor": int(re.search(r"\\an([0-9])", tags)[1]),
                     "hollow": hollow,
                 })
-            x = [float(re.search(r"\\pos\(([-0-9.]+),", row[9])[1]) for row in behind_rows if row[1] == at]
+            x = [{"x": float(re.search(r"\\pos\(([-0-9.]+),", row[9])[1]), "anchor": int(re.search(r"\\an([0-9])", row[9])[1])} for row in behind_rows if row[1] == at]
             frames.append({"x": x, "front": drawn})
         out.append(frames)
     r.text_width = real_width

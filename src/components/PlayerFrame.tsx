@@ -737,10 +737,15 @@ mode === "move"
 		const em = own ? own.em : (FONTS[t.font as FontId]?.height ?? FONTS.kanit.height);
 		const words = t.fx === "runLeft" || t.fx === "runRight" ? runText(t, W) : t.text;
 		const rowStep = Math.max(0, t.size + (t.lineGap ?? 0)); // rows as far apart as build_behind in render.py puts them (never past each other)
+		// Its rows as the final video has them: a line break just typed at the end makes none yet.
+		const rows = words.replace(/\n$/, "").split("\n");
+		// A see-through second drawing is faded row by row, as the final video's separate rows are: where rows overlap
+		// (a negative Line gap) they add up there, so here too.
+		const byRow = Boolean(front) && rows.length > 1;
 		return behindMotion(t, outTime, W, H).map((pose, k) => {
 			const key = `${t.id}-${front ? "front-" : ""}${k}`;
 			if (front?.kind === "outline")
-				return <FrontOutline key={key} rows={words.split("\n")} align={t.align} step={rowStep} family={face.family} weight={face.weight} size={t.size / em} color={t.color} line={front.line} opacity={pose.opacity * front.strength} pose={pose} width={W} height={H} />;
+				return <FrontOutline key={key} rows={rows} align={t.align} step={rowStep} family={face.family} weight={face.weight} size={t.size / em} color={t.color} line={front.line} opacity={pose.opacity * front.strength} pose={pose} width={W} height={H} />;
 			return (
 				<div
 					key={key}
@@ -758,10 +763,16 @@ mode === "move"
 						lineHeight: `${rowStep}px`,
 						color: t.color,
 						textShadow: front ? "none" : roundOutline(t.stroke, t.strokeColor),
-						opacity: front ? pose.opacity * front.strength : pose.opacity,
+						opacity: front ? (byRow ? 1 : pose.opacity * front.strength) : pose.opacity,
 					}}
 				>
-					{words}
+					{byRow
+						? rows.map((row, r) => (
+								<div key={r} style={{ height: rowStep, opacity: pose.opacity * (front?.strength ?? 1) }}>
+									{row}
+								</div>
+							))
+						: words}
 				</div>
 			);
 		});

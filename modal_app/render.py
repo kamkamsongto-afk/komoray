@@ -1281,10 +1281,13 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
         shown = {**(style or {}), "font": b.get("font") if b.get("font") in FONTS or b.get("font") == "own" else "kanit", "ownFont": own}
         shift = middle_shift(font_face(shown), int(b["size"]), int(b["size"]))
         stroke = int(b.get("stroke") or 0)
-        # Align left / right (a banner's way): each row's middle moved from the text's, by how wide libass draws it.
-        shifts = [0.0] * len(rows)
+        # Align left / right (a banner's way): every row hung by that edge (\\an4 / \\an6) from one place, half the widest
+        # row from the middle. So the rows line up exactly whatever font libass draws each in (a letter the chosen font
+        # lacks comes from another); only where the edge falls rests on measuring (kerned, as the preview's browser measures).
+        edge = None
         if len(rows) > 1 and b.get("align") in ("left", "right"):
-            shifts = row_shifts(b["align"], [text_width(row, shown, int(b["size"])) for row in rows])
+            half = max(text_width(row, shown, int(b["size"])) for row in rows) / 2
+            edge = (-half, 4) if b["align"] == "left" else (half, 6)
         look = f"\\fn{font}\\fs{int(b['size'])}\\1c{ass_colour(b.get('color', '#FFFFFF'))}\\3c{ass_colour(b.get('strokeColor', '#000000'))}\\bord{stroke}\\shad2\\4c&H000000&"
         if again:
             # In front: the letters alone, or only a line round them in their colour (libass leaves the inside of an
@@ -1296,9 +1299,11 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
                 if pose["opacity"] <= 0.004:
                     continue
                 an = {"center": 5, "left": 4, "right": 6}[pose["align"]]
+                x = pose["x"]
+                if edge:
+                    x, an = x + edge[0] * pose["sx"], edge[1]
                 for r, row in enumerate(rows):
                     y = pose["y"] + ((r - (len(rows) - 1) / 2) * row_step + shift) * pose["sy"]
-                    x = pose["x"] + shifts[r] * pose["sx"]
                     # The soft shadow under the letters, as in the preview (roundOutline in PlayerFrame): 40% black.
                     tags = (
                         f"\\an{an}\\pos({x:.1f},{y:.1f})\\fscx{pose['sx'] * 100:.2f}\\fscy{pose['sy'] * 100:.2f}"

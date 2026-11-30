@@ -52,14 +52,14 @@ export function FrontOutline({ rows, align, step, family, weight, size, color, l
 						<mask id={mask} maskUnits="userSpaceOnUse" x={0} y={0} width={width} height={height}>
 							<rect width={width} height={height} fill="white" />
 							<g transform={place}>
-								<text {...letters} fill="black">
+								<text {...letters} xmlSpace="preserve" fill="black">
 									{row}
 								</text>
 							</g>
 						</mask>
 						<g mask={`url(#${mask})`}>
 							<g transform={place}>
-								<text {...letters} fill="none" stroke={color} strokeWidth={2 * line} strokeLinejoin="round" strokeLinecap="round">
+								<text {...letters} xmlSpace="preserve" fill="none" stroke={color} strokeWidth={2 * line} strokeLinejoin="round" strokeLinecap="round">
 									{row}
 								</text>
 							</g>
