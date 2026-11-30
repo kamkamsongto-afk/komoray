@@ -192,6 +192,42 @@ def behind(cases):
     return [[r.behind_motion(c["text"], t, c["width"], c["height"]) for t in c["times"]] for c in cases]
 
 
+def front(cases):
+    """The rows build_behind draws in front of the speaker on each frame: how solid, the outline's width, where."""
+    out = []
+    # A stand-in for measuring a row (the check's machine has no font files): half the size a letter.
+    real_width, r.text_width = r.text_width, lambda text, style, size, *a, **k: len(text) * size * 0.5
+    for c in cases:
+        events = r.build_behind([c["text"]], c["shape"], front=True).splitlines()
+        rows = [e.split(",", 9) for e in events if e.startswith("Dialogue:")]
+        behind_rows = [e.split(",", 9) for e in r.build_behind([c["text"]], c["shape"]).splitlines() if e.startswith("Dialogue:")]
+        frames = []
+        for f in c["frames"]:
+            at = r.ass_time(f / r.FPS)
+            drawn = []
+            for row in rows:
+                if row[1] != at:
+                    continue
+                tags = row[9]
+                hollow = "\\1a&HFF&" in tags
+                alpha = re.search(r"\\(?:alpha|3a)&H([0-9A-F]{2})&", tags)
+                edge = re.search(r"\\xbord([-0-9.]+)\\ybord([-0-9.]+)", tags)
+                assert "\\shad0" in tags and "\\shad2" not in tags, "the text's shadow is drawn twice"
+                assert hollow or "\\bord0" in tags, "the text's outline is drawn twice"
+                drawn.append({
+                    "solid": 1 - int(alpha[1], 16) / 255,
+                    "line": [float(edge[1]), float(edge[2])] if edge else None,
+                    "x": float(re.search(r"\\pos\(([-0-9.]+),", tags)[1]),
+                    "anchor": int(re.search(r"\\an([0-9])", tags)[1]),
+                    "hollow": hollow,
+                })
+            x = [{"x": float(re.search(r"\\pos\(([-0-9.]+),", row[9])[1]), "anchor": int(re.search(r"\\an([0-9])", row[9])[1])} for row in behind_rows if row[1] == at]
+            frames.append({"x": x, "front": drawn})
+        out.append(frames)
+    r.text_width = real_width
+    return out
+
+
 def framing(cases):
     """The face to frame and where the whole picture then goes."""
     out = []
@@ -435,7 +471,7 @@ def rates(cases):
     return out
 
 
-SECTIONS = {f.__name__: f for f in (rates, joined, graphics, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, framing, logo, words, layout_file, frame_back, wraps)}
+SECTIONS = {f.__name__: f for f in (rates, joined, graphics, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, front, framing, logo, words, layout_file, frame_back, wraps)}
 
 if __name__ == "__main__":
     asked = json.loads(sys.stdin.buffer.read().decode("utf-8"))
