@@ -145,8 +145,40 @@ export type PolarSubscription = {
 	ended_at?: string | null;
 	past_due_at?: string | null;
 	metadata?: Record<string, unknown> | null;
-	customer?: { external_id?: string | null } | null;
+	customer?: { external_id?: string | null; email?: string | null } | null;
+	recurring_interval?: string;
+	amount?: number | null; // US cents when currency is usd
+	currency?: string | null;
+	discount_id?: string | null;
 };
+
+// A yearly plan about to renew, for our own reminder (lib/renewal-mail.ts). cents: its price before tax, or null when
+// it can't be said for sure (another currency, a discount).
+export type Renewal = { subscriptionId: string; email: string; plan: PaidPlan; renews: string; cents: number | null };
+
+// Yearly plans that will renew within `within` ms, asked of Polar, which holds the email and the date: we keep neither.
+// null: Polar couldn't be asked. Soonest first, so asking stops at the first page that reaches past the window.
+export async function polarYearlyRenewals(setup: PolarSetup, now: number, within: number): Promise<Renewal[] | null> {
+	const found: Renewal[] = [];
+	for (let page = 1; page <= 100; page++) {
+		const res = await call<{ items?: PolarSubscription[]; pagination?: { max_page?: number } }>(setup, "GET", `/subscriptions/?status=active&cancel_at_period_end=false&sorting=current_period_end&limit=100&page=${page}`);
+		const items = res.data?.items;
+		if (!items) return null;
+		for (const sub of items) {
+			const renews = Date.parse(sub.current_period_end ?? "");
+			const meaning = productMeaning(sub.product_id);
+			const email = sub.customer?.email;
+			// Checked again here, whatever the filters did: only a paid-up yearly plan of ours that will really renew.
+			if (sub.status !== "active" || sub.cancel_at_period_end || sub.recurring_interval !== "year") continue;
+			if (!meaning || !email || !SAFE_ID.test(sub.id) || !(renews > now && renews - now <= within)) continue;
+			const cents = sub.currency === "usd" && !sub.discount_id && typeof sub.amount === "number" && sub.amount > 0 ? sub.amount : null;
+			found.push({ subscriptionId: sub.id, email, plan: meaning.plan, renews: new Date(renews).toISOString(), cents });
+		}
+		if (page >= (res.data?.pagination?.max_page ?? 1) || Date.parse(items.at(-1)?.current_period_end ?? "") - now > within) return found;
+	}
+	console.error("renewal reminders: more plans renew soon than one run reads");
+	return found;
+}
 
 // Polar's statuses as ours. unpaid (every retry failed) and trial_ended give nothing and may buy again; a status not
 // known gives nothing. null: a checkout not paid yet, nothing to keep.

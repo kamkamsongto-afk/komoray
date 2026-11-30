@@ -1,5 +1,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import type { PolarEnv } from "@/lib/payments/polar";
 import { putObject } from "@/lib/r2";
+import { renewalReminders } from "@/lib/renewal-mail";
 import { storageCleanup } from "@/lib/storage-cleanup";
 
 // The daily storage clean-up (lib/storage-cleanup.ts), called once a day by modal_app/cron.py with the shared secret
@@ -23,7 +25,14 @@ export async function POST(request: Request) {
 	if (!env.CRON_SECRET || !given || !(await same(given, env.CRON_SECRET))) return Response.json({ error: "Not allowed" }, { status: 403 });
 	const body = (await request.json().catch(() => ({}))) as { apply?: unknown };
 	const apply = body.apply === true && env.STORAGE_CLEANUP === "on";
-	const report = await storageCleanup(apply, new URL(request.url).origin);
+	const site = new URL(request.url).origin;
+	// The reminder before a yearly renewal (lib/renewal-mail.ts) rides on the same daily call. It deletes nothing, so
+	// STORAGE_CLEANUP doesn't hold it back; and neither job's failure stops the other.
+	const renewals = await renewalReminders(env as unknown as PolarEnv, site, body.apply === true).catch((error) => {
+		console.error("renewal reminders failed:", error);
+		return "failed" as const;
+	});
+	const report = { ...(await storageCleanup(apply, site)), renewals };
 	await putObject(`logs/storage-cleanup/${report.at}.json`, JSON.stringify(report, null, 2), "application/json").catch(() => {});
 	return Response.json(report);
 }
