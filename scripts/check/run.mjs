@@ -236,7 +236,7 @@ cases.front = many(120, (k) => {
 	const start = ms(between(0, 5));
 	const end = ms(start + between(0.2, 3));
 	const kind = [undefined, "ghost", "outline"][k % 3];
-	const text = { id: "t", text: pick(["WOW", "สวัสดี ผู้ที่", "One\nTwo\nThree", "A B   C"]), start, end, fx: pick(Object.keys(behind.BEHIND_FX)), speed: pick(["slow", "normal", "fast"]), size: pick([80, 200, 420, 1600]), lineGap: pick([-200, 0, 160]), y: pick([0.03, 0.5, 0.97]), color: "#FFE600", stroke: pick([0, 24]), strokeColor: "#000000", font: "kanit", ...(random() < 0.2 && { fadeIn: false }), ...(random() < 0.2 && { fadeOut: false }), ...(kind && { front: kind }), ...(kind && random() < 0.6 && { frontStrength: pick([0.1, 0.5, 0.9]) }), ...(kind === "outline" && random() < 0.6 && { frontLine: pick([1, 4, 16]) }) };
+	const text = { id: "t", text: pick(["WOW", "สวัสดี ผู้ที่", "One\nTwo\nThree", "A B   C"]), start, end, fx: pick(Object.keys(behind.BEHIND_FX)), speed: pick(["slow", "normal", "fast"]), size: pick([80, 200, 420, 1600]), lineGap: pick([-200, 0, 160]), y: pick([0.03, 0.5, 0.97]), color: "#FFE600", stroke: pick([0, 24]), strokeColor: "#000000", font: "kanit", ...(random() < 0.2 && { fadeIn: false }), ...(random() < 0.2 && { fadeOut: false }), ...(kind && { front: kind }), ...(kind && random() < 0.6 && { frontStrength: pick([0.1, 0.5, 0.9]) }), ...(kind === "outline" && random() < 0.6 && { frontLine: pick([1, 4, 16]) }), ...(random() < 0.6 && { align: pick(["left", "right"]) }) };
 	const shape = pick(Object.keys(style.FORMATS));
 	const { width, height } = style.FORMATS[shape];
 	return { text, shape, width, height, frames: many(8, (n) => Math.floor((start + ((end - start) * n) / 7) * FPS)) };
@@ -330,18 +330,17 @@ const web = {
 	}),
 	behind: (c) => c.times.map((t) => behind.behindMotion(c.text, t, c.width, c.height)),
 	// The second drawing in front of the speaker: what each row of it looks like on a given frame.
+	// Each row's place too (Align left / right), with a stand-in for measuring: half the size a letter.
 	front: (c) => {
 		const look = behind.frontLook(c.text);
-		if (!look) return c.frames.map(() => []);
-		const rows = c.text.fx.startsWith("run") ? 1 : c.text.text.split("\n").length;
-		return c.frames.map((f) =>
-			behind.behindMotion(c.text, f / FPS, c.width, c.height).flatMap((pose) => {
-				const solid = pose.opacity * look.strength;
-				if (pose.opacity <= 0.004) return [];
-				const one = { solid, line: look.kind === "outline" ? [look.line * pose.sx, look.line * pose.sy] : null, x: pose.x, hollow: look.kind === "outline" };
-				return Array(rows).fill(one);
-			}),
-		);
+		const rows = c.text.fx.startsWith("run") ? [c.text.text] : c.text.text.split("\n");
+		const shifts = behind.rowShifts(c.text.align, rows.map((row) => [...row].length * c.text.size * 0.5));
+		return c.frames.map((f) => {
+			const poses = behind.behindMotion(c.text, f / FPS, c.width, c.height).filter((pose) => pose.opacity > 0.004);
+			const x = poses.flatMap((pose) => shifts.map((shift) => pose.x + shift * pose.sx));
+			const front = !look ? [] : poses.flatMap((pose) => shifts.map((shift) => ({ solid: pose.opacity * look.strength, line: look.kind === "outline" ? [look.line * pose.sx, look.line * pose.sy] : null, x: pose.x + shift * pose.sx, hollow: look.kind === "outline" })));
+			return { x, front };
+		});
 	},
 	framing: (c) => {
 		const focus = framing.focusFor(c.faces, c.start, c.end);

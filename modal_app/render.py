@@ -1281,6 +1281,10 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
         shown = {**(style or {}), "font": b.get("font") if b.get("font") in FONTS or b.get("font") == "own" else "kanit", "ownFont": own}
         shift = middle_shift(font_face(shown), int(b["size"]), int(b["size"]))
         stroke = int(b.get("stroke") or 0)
+        # Align left / right (a banner's way): each row's middle moved from the text's, by how wide libass draws it.
+        shifts = [0.0] * len(rows)
+        if len(rows) > 1 and b.get("align") in ("left", "right"):
+            shifts = row_shifts(b["align"], [text_width(row, shown, int(b["size"])) for row in rows])
         look = f"\\fn{font}\\fs{int(b['size'])}\\1c{ass_colour(b.get('color', '#FFFFFF'))}\\3c{ass_colour(b.get('strokeColor', '#000000'))}\\bord{stroke}\\shad2\\4c&H000000&"
         if again:
             # In front: the letters alone, or only a line round them in their colour (libass leaves the inside of an
@@ -1294,14 +1298,15 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
                 an = {"center": 5, "left": 4, "right": 6}[pose["align"]]
                 for r, row in enumerate(rows):
                     y = pose["y"] + ((r - (len(rows) - 1) / 2) * row_step + shift) * pose["sy"]
+                    x = pose["x"] + shifts[r] * pose["sx"]
                     # The soft shadow under the letters, as in the preview (roundOutline in PlayerFrame): 40% black.
                     tags = (
-                        f"\\an{an}\\pos({pose['x']:.1f},{y:.1f})\\fscx{pose['sx'] * 100:.2f}\\fscy{pose['sy'] * 100:.2f}"
+                        f"\\an{an}\\pos({x:.1f},{y:.1f})\\fscx{pose['sx'] * 100:.2f}\\fscy{pose['sy'] * 100:.2f}"
                         f"\\alpha{alpha_of(pose['opacity'])}\\4a{alpha_of(0.4 * pose['opacity'])}"
                     )
                     if again:
                         solid = alpha_of(pose["opacity"] * again["strength"])
-                        tags = f"\\an{an}\\pos({pose['x']:.1f},{y:.1f})\\fscx{pose['sx'] * 100:.2f}\\fscy{pose['sy'] * 100:.2f}"
+                        tags = f"\\an{an}\\pos({x:.1f},{y:.1f})\\fscx{pose['sx'] * 100:.2f}\\fscy{pose['sy'] * 100:.2f}"
                         if again["kind"] == "ghost":
                             tags += f"\\alpha{solid}"
                         else:  # the line grows and squashes with the letters, as the preview's does

@@ -61,6 +61,9 @@ export type BehindText = {
 	front?: BehindFront;
 	frontStrength?: number; // how solid that second drawing is, 0..1
 	frontLine?: number; // outline only: how wide its line round each letter is, px on the 1080-wide video
+	// Added 30 Nov (coach: as a banner's): its rows start, or end, where the widest row does. The block as a whole stays
+	// in the middle of the screen. None = each row centred, as before. Running text is one row. See rowShifts.
+	align?: "left" | "right";
 } & Fades; // Fade in / Fade out switches (lib/fades.ts). Added 20 Nov
 
 // ghost: the letters, see-through. outline: only a line round each letter. Neither has the text's shadow or stroke.
@@ -328,6 +331,14 @@ function readSpeaker(t: Record<string, unknown>) {
 	return { speakerScale, speakerX, speakerLift, soft: round(num(t.soft, 0, INSERT.soft.max, INSERT.edgeFade)) };
 }
 
+// How far each row's middle is from the block's, px: 0 when centred; left / right, every row starts / ends where the
+// widest does, as the preview's text-align puts them. Same as row_shifts in render.py.
+export function rowShifts(align: BehindText["align"], widths: number[]) {
+	const widest = Math.max(0, ...widths);
+	const side = align === "left" ? -1 : align === "right" ? 1 : 0;
+	return widths.map((w) => (side * (widest - w)) / 2);
+}
+
 // Saved only while switched on, so a video without it stays exactly as before.
 function readFront(t: Record<string, unknown>) {
 	const front = t.front;
@@ -363,6 +374,7 @@ export function readCutout(value: unknown): CutoutLayers | null {
 			...(num(t.blur, 0, BACKDROP.blur.max, 0) >= 1 && { blur: Math.round(num(t.blur, 0, BACKDROP.blur.max, 0)) }),
 			...readSpeaker(t),
 			...readFront(t),
+			...((t.align === "left" || t.align === "right") && { align: t.align as "left" | "right" }),
 			...readFades(t),
 		});
 	}

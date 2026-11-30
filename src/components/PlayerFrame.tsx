@@ -740,7 +740,7 @@ mode === "move"
 		return behindMotion(t, outTime, W, H).map((pose, k) => {
 			const key = `${t.id}-${front ? "front-" : ""}${k}`;
 			if (front?.kind === "outline")
-				return <FrontOutline key={key} rows={words.split("\n")} step={rowStep} family={face.family} weight={face.weight} size={t.size / em} color={t.color} line={front.line} opacity={pose.opacity * front.strength} pose={pose} width={W} height={H} />;
+				return <FrontOutline key={key} rows={words.split("\n")} align={t.align} step={rowStep} family={face.family} weight={face.weight} size={t.size / em} color={t.color} line={front.line} opacity={pose.opacity * front.strength} pose={pose} width={W} height={H} />;
 			return (
 				<div
 					key={key}
@@ -751,7 +751,7 @@ mode === "move"
 						transform: `translate(${pose.align === "center" ? "-50%" : pose.align === "right" ? "-100%" : "0"}, -50%) scale(${pose.sx}, ${pose.sy})`,
 						transformOrigin: pose.align === "center" ? "50% 50%" : pose.align === "right" ? "100% 50%" : "0 50%",
 						whiteSpace: "pre",
-						textAlign: "center",
+						textAlign: t.align ?? "center", // rows within the widest one, as row_shifts in render.py
 						fontFamily: face.family,
 						fontWeight: face.weight,
 						fontSize: t.size / em,

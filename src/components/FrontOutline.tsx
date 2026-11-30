@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import type { Pose } from "@/lib/behind";
+import { type BehindText, type Pose, rowShifts } from "@/lib/behind";
 
 let measurer: CanvasRenderingContext2D | null = null; // one for all: asked on every frame the preview draws
 function measuringPen() {
@@ -33,15 +33,19 @@ function useBaseline(family: string, weight: number, size: number) {
 // make one (a text stroke runs over the letters and has sharp corners), so it is drawn in SVG: a round stroke twice
 // as wide, with the letters themselves cut out of it. Each row on its own, as each is its own line in the final video.
 // size: the CSS font size. Everything in px of the 1080-wide video; the whole screen is the canvas.
-export function FrontOutline({ rows, step, family, weight, size, color, line, opacity, pose, width, height }: { rows: string[]; step: number; family: string; weight: number; size: number; color: string; line: number; opacity: number; pose: Pose; width: number; height: number }) {
+export function FrontOutline({ rows, align, step, family, weight, size, color, line, opacity, pose, width, height }: { rows: string[]; align?: BehindText["align"]; step: number; family: string; weight: number; size: number; color: string; line: number; opacity: number; pose: Pose; width: number; height: number }) {
 	const id = useId().replace(/[^a-zA-Z0-9]/g, "");
 	const baseline = useBaseline(family, weight, size);
 	const place = `translate(${pose.x} ${pose.y}) scale(${pose.sx} ${pose.sy})`;
 	const anchor = pose.align === "center" ? "middle" : pose.align === "right" ? "end" : "start";
+	// Align left / right: each row moved from the middle by its width, to where CSS puts the filled words.
+	const pen = align && rows.length > 1 ? measuringPen() : null;
+	if (pen) pen.font = `${weight} ${size}px ${family}`;
+	const shifts = rowShifts(align, rows.map((row) => pen?.measureText(row).width ?? 0));
 	return (
 		<svg className="pointer-events-none absolute top-0 left-0" width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
 			{rows.map((row, r) => {
-				const letters = { x: 0, y: (r - (rows.length - 1) / 2) * step + baseline, textAnchor: anchor, style: { fontFamily: family, fontWeight: weight, fontSize: size, whiteSpace: "pre" } } as const;
+				const letters = { x: shifts[r], y: (r - (rows.length - 1) / 2) * step + baseline, textAnchor: anchor, style: { fontFamily: family, fontWeight: weight, fontSize: size, whiteSpace: "pre" } } as const;
 				const mask = `front-${id}-${r}`;
 				return (
 					<g key={r} opacity={opacity}>

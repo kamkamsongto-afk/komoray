@@ -195,9 +195,12 @@ def behind(cases):
 def front(cases):
     """The rows build_behind draws in front of the speaker on each frame: how solid, the outline's width, where."""
     out = []
+    # A stand-in for measuring a row (the check's machine has no font files): half the size a letter.
+    real_width, r.text_width = r.text_width, lambda text, style, size, *a, **k: len(text) * size * 0.5
     for c in cases:
         events = r.build_behind([c["text"]], c["shape"], front=True).splitlines()
         rows = [e.split(",", 9) for e in events if e.startswith("Dialogue:")]
+        behind_rows = [e.split(",", 9) for e in r.build_behind([c["text"]], c["shape"]).splitlines() if e.startswith("Dialogue:")]
         frames = []
         for f in c["frames"]:
             at = r.ass_time(f / r.FPS)
@@ -217,8 +220,10 @@ def front(cases):
                     "x": float(re.search(r"\\pos\(([-0-9.]+),", tags)[1]),
                     "hollow": hollow,
                 })
-            frames.append(drawn)
+            x = [float(re.search(r"\\pos\(([-0-9.]+),", row[9])[1]) for row in behind_rows if row[1] == at]
+            frames.append({"x": x, "front": drawn})
         out.append(frames)
+    r.text_width = real_width
     return out
 
 
