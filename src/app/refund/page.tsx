@@ -10,7 +10,7 @@ const CONTACT = "hello@komoray.com";
 // already promise ("Payments" in app/terms/page.tsx, approved by the coach 18 Nov): change both together, never one.
 export default function RefundPage() {
 	return (
-		<LegalPage title="Refund Policy" updated="November 27, 2026">
+		<LegalPage title="Refund Policy" updated="December 1, 2026">
 			<ul>
 				<li>
 					If you are not happy, email us at <a href={`mailto:${CONTACT}`}>{CONTACT}</a> within 14 days of a payment and we will

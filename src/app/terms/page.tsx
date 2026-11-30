@@ -14,7 +14,7 @@ const OPERATOR = "Kampon Ulanwiriyo, Thailand";
 // page, the Privacy and Refund pages and the Pricing page's small print first.
 export default function TermsPage() {
 	return (
-		<LegalPage title="Terms of Service" updated="November 27, 2026">
+		<LegalPage title="Terms of Service" updated="December 1, 2026">
 			<p>
 				By using Komoray, you agree to these terms. They are short on purpose. Komoray is run by {OPERATOR}{" "}
 				(&ldquo;we&rdquo;).
@@ -56,7 +56,7 @@ export default function TermsPage() {
 				<li>Prices are in US dollars. Sales tax or VAT for your country is added at checkout.</li>
 				<li>
 					Paid plans are billed in advance, monthly or yearly, and renew automatically, with a new charge each time, until you
-					cancel. For yearly plans, you get an email 7 days before the renewal.
+					cancel. For yearly plans, you get an email 30 days before the renewal, and we send you a second one 7 days before.
 				</li>
 				<li>
 					Paid features start once your payment is received. If a renewal payment fails, they pause until it goes through; your
@@ -103,8 +103,9 @@ export default function TermsPage() {
 			<h2>No guarantees</h2>
 			<p>
 				We work hard to make Komoray good, but it is provided &quot;as is&quot;. Automatic cuts and subtitles can contain
-				mistakes, so please check your video before you publish it. Always keep your own copy of your original videos. As far as
-				the law allows, we are not liable for lost content or indirect losses.
+				mistakes, so please check your video before you publish it. Speech-to-text may miss or misread words, in any language.
+				You can correct the script and type in missing words before you make your video. Always keep your own copy of your
+				original videos. As far as the law allows, we are not liable for lost content or indirect losses.
 			</p>
 
 			<h2>Privacy</h2>

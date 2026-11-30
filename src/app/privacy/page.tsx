@@ -7,7 +7,7 @@ const CONTACT = "hello@komoray.com";
 
 export default function PrivacyPage() {
 	return (
-		<LegalPage title="Privacy Policy" updated="November 27, 2026">
+		<LegalPage title="Privacy Policy" updated="December 1, 2026">
 			<p>
 				Komoray is an AI studio for talking-head creators. You upload a video, we cut the silences, add subtitles and give you
 				back a finished video. This page explains what we collect to do that, who helps us, and how long we keep it.
@@ -72,7 +72,8 @@ export default function PrivacyPage() {
 					Polar your email address, a scrambled code made from it, and your internet (IP) address, which helps it work out your
 					country and its tax. From Polar we get which plan you bought, whether it is monthly or yearly, when it renews or ends,
 					whether a payment went through, and the IDs Polar gives your purchase. We keep this with the same scrambled code, so we
-					know which plan is yours. We never see or keep your card or bank details.
+					know which plan is yours. To send our reminder before a yearly plan renews, we ask Polar for the email address, renewal date
+					and price of that plan. We never see or keep your card or bank details.
 				</li>
 				<li>
 					<strong>How you use Komoray:</strong> we link your email address to your videos and keep track of how far each one got, how many words you fixed and any errors you saw, to help you and to improve Komoray. We also keep how many minutes you used each month. The link to each video is deleted with the video.
@@ -113,12 +114,13 @@ export default function PrivacyPage() {
 				</li>
 				<li>
 					<strong>Polar</strong> sells our plans as the Merchant of Record: it takes your payment (using the payment company
-					Stripe), adds the right tax, sends your receipts and the reminder before a yearly plan renews, and lets you manage or
+					Stripe), adds the right tax, sends your receipts and a reminder 30 days before a yearly plan renews, and lets you manage or
 					cancel your plan. Polar handles your payment details under its own{" "}
 					<a href="https://polar.sh/legal/privacy-policy">privacy policy</a>.
 				</li>
 				<li>
-					<strong>Brevo</strong> sends our emails to you, such as an invite or a warning before an original video is deleted. It gets your email address and the message.
+					<strong>Brevo</strong> sends our emails to you, such as an invite, a second reminder 7 days before a yearly plan renews, or a
+					warning before an original video is deleted. It gets your email address and the message.
 				</li>
 				<li>
 					<strong>Google</strong> lets you sign in with your Google account.

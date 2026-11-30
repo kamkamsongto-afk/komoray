@@ -7,7 +7,7 @@
 // Rows are only how the timeline is drawn: nothing here changes the video. The memo is kept per video in this
 // browser (ScriptView), so a reload keeps the rows the creator chose.
 
-export type LaneGroup = "banner" | "cutout" | "frame" | "layout";
+export type LaneGroup = "banner" | "graphic" | "cutout" | "frame" | "layout";
 export type RowEntry = { row: number; start: number; end: number; group: LaneGroup };
 export type RowMemo = Map<string, RowEntry>;
 type Timed = { id: string; start: number; end: number };

@@ -1,17 +1,20 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Columns2, Crop, Film, FolderInput, GripHorizontal, Layers, type LucideIcon, Palette, Pencil, Scissors, Search, Shapes, Sparkles, Tag, Trash2, Type, Undo2, X, ZoomIn } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, Crop, Film, FolderInput, GripHorizontal, Layers, type LucideIcon, MoveUpRight, Palette, Pencil, Scissors, Search, Shapes, Sparkles, Tag, Trash2, Type, Undo2, X, ZoomIn } from "lucide-react";
 import { type CSSProperties, Fragment, memo, type PointerEvent as ReactPointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { KIND_NOTE, learnFromFix } from "@/lib/word-rules";
-import { fixesNeedThaiCut, useThaiCut } from "@/lib/thai-cut";
+import { fixesNeedThaiCut, loadThaiCut, useThaiCut } from "@/lib/thai-cut";
+import { addedSound, findAddedWords, wordsOf } from "@/lib/added-words";
 import { allCuts, findInside, type Fix, fixedWords, LEAD_BREAK, LINE_BREAK, MAX_FIX_LENGTH, mergeSpans, normText, setFix, subtractSpans, TRAIL, TRAIL_BREAK, withNeighbours, type WordFix } from "@/lib/edit";
 import { BANNER, BANNER_FILE, type Banner } from "@/lib/banners";
+import type { Graphic } from "@/lib/graphics";
 import { cleanInsertName, type CutoutLayers, INSERT, type Insert } from "@/lib/behind";
 import { addToLibrary, filesInUse, type LibraryItem, loadLibrary, projectFileSrc } from "@/lib/media-library";
 import type { useCutout } from "@/lib/use-cutout";
 import type { Faces } from "@/lib/framing";
 import { DEFAULT_STYLE, fontMetrics, outputSize, type SubtitleStyle, withVideoZoom } from "@/lib/subtitle-style";
 import { findRepeatedTakes, groupTakes, type TakeGroup } from "@/lib/takes";
+import { useSubtitleFit } from "@/components/PlayerFrame";
 import { FPS, keepSegments, placeStretch, stretchPlace, subtitleLines, toOutSeconds, toSourceSeconds, totalFrames } from "@/lib/timeline";
 import { reportError } from "@/lib/report";
 import { studioSupported } from "@/lib/player/engine";
@@ -19,6 +22,7 @@ import { type PreviewHandle, PreviewPlayer } from "./PreviewPlayer";
 import { type StudioMedia, StudioPlayer } from "./StudioPlayer";
 import { type ControlSection, SubtitleControls } from "./SubtitleControls";
 import { BannerControls } from "./BannerControls";
+import { GraphicControls } from "./GraphicControls";
 import { CutoutControls } from "./CutoutControls";
 import { FrameControls } from "./FrameControls";
 import type { FrameMe } from "@/lib/frame-me";
@@ -29,6 +33,7 @@ import type { RenderPart } from "@/lib/render-part";
 import { newClipSound } from "@/lib/clip-sound";
 import { ImportControls } from "./ImportControls";
 import { clock } from "@/lib/cutout";
+import { setWatching } from "@/lib/cutout-local";
 import { waitLabel } from "@/lib/use-cutout";
 import { AudioControls } from "./AudioControls";
 import { type Clock, FINAL_CLOCK, rangeText, RowFit } from "./TimeField";
@@ -227,6 +232,8 @@ type Props = {
 	startKit?: string; // the Brand Kit picked when uploading (lib/upload-options.ts)
 	banners: Banner[];
 	onBannersChange: (banners: Banner[]) => void;
+	graphics: Graphic[];
+	onGraphicsChange: (graphics: Graphic[]) => void;
 	// Cutout (lib/behind.ts): text behind the speaker, pictures and clips behind a smaller speaker.
 	cutoutLayers: CutoutLayers;
 	onCutoutChange: (layers: CutoutLayers) => void;
@@ -246,12 +253,13 @@ type Props = {
 
 // What can be opened under the video. Nothing is open at first: the editor stays calm, and every
 // setting is a click away (here, or by clicking its part of the timeline).
-type Panel = ControlSection | "banners" | "cutout" | "frame" | "layout" | "import";
+type Panel = ControlSection | "banners" | "graphic" | "cutout" | "frame" | "layout" | "import";
 const SCRIPT_HEIGHT = "komoray.scriptHeight"; // the script box's dragged height, px
 const PANELS: { id: Panel; icon: LucideIcon; name: string }[] = [
 	{ id: "text", icon: Type, name: "Subtitles" },
 	{ id: "zoom", icon: ZoomIn, name: "Zoom" },
 	{ id: "banners", icon: Tag, name: "Banners" },
+	{ id: "graphic", icon: MoveUpRight, name: "Pointer" }, // arrows that point at things (coach 29 Nov)
 	{ id: "cutout", icon: Layers, name: "Cutout" }, // only for people with Cutout on (/admin)
 	{ id: "frame", icon: Shapes, name: "Frame Me" }, // the speaker in a shape, nothing cut out (coach, 12 Nov)
 	{ id: "layout", icon: Columns2, name: "Layout" }, // the screen split: you and a picture or clip (coach, 14 Nov)
@@ -291,6 +299,8 @@ export function ScriptView({
 	startKit,
 	banners,
 	onBannersChange,
+	graphics,
+	onGraphicsChange,
 	cutoutLayers,
 	onCutoutChange,
 	cutout,
@@ -310,8 +320,19 @@ export function ScriptView({
 	const [current, setCurrent] = useState(-1);
 	const [playing, setPlaying] = useState(false);
 	const [selected, setSelected] = useState<number[]>([]);
+	// While the preview plays, Cut me out holds back so the picture and the sound stay smooth. Not in a hidden tab: nobody
+	// watches there, and the player can't even reach its end to stop (review 28 Nov).
+	useEffect(() => {
+		const tell = () => setWatching(playing && !document.hidden);
+		tell();
+		document.addEventListener("visibilitychange", tell);
+		return () => {
+			document.removeEventListener("visibilitychange", tell);
+			setWatching(false);
+		};
+	}, [playing]);
 	// What the script marks with ✂️: the silences still cut, and the parts cut by hand.
-	const shownCuts = useMemo(() => mergeSpans([...subtractSpans(cuts, keep), ...manual]), [cuts, keep, manual]);
+	const shownCuts = useMemo(() => mergeSpans([...subtractSpans(cuts, [...keep, ...addedSound(fixes, deleted, words)]), ...manual]), [cuts, keep, manual, fixes, deleted, words]);
 	const items = useMemo(() => layout(words, shownCuts, fixes), [words, shownCuts, fixes]);
 	// Retyping words: the transcript positions being fixed, what showed before and what is in the box now.
 	const [editing, setEditing] = useState<{ from: number; to: number; text: string; before: string; original: string } | null>(null);
@@ -325,9 +346,24 @@ export function ScriptView({
 	const [speed, setSpeed] = useState(1); // the preview's; outlives the player, which is made again after the Original
 	const [panel, setPanel] = useState<Panel | null>(null);
 	const [focusBanner, setFocusBanner] = useState<string | null>(null);
+	const [focusGraphic, setFocusGraphic] = useState<string | null>(null);
 	const [focusCutout, setFocusCutout] = useState<string | null>(null);
 	const [focusFrame, setFocusFrame] = useState<string | null>(null);
 	const [focusLayout, setFocusLayout] = useState<string | null>(null);
+	// A tool box starts on its main view, ready to add, unless a strip was just clicked to open it: after a tool's button
+	// is pressed, and after the timeline is pressed anywhere else (coach 28 Nov: a box that remembered the last item had
+	// people changing it while they meant to make a new one). fresh counts those; an open box sees it change.
+	const [fresh, setFresh] = useState(0);
+	const startFresh = useCallback(() => {
+		// A time typed in the box is applied when its field loses focus: first that, or resetting the box threw it away
+		// (review 28 Nov).
+		(document.activeElement as HTMLElement | null)?.blur();
+		setFresh((n) => n + 1);
+		setFocusBanner(null);
+		setFocusCutout(null);
+		setFocusFrame(null);
+		setFocusLayout(null);
+	}, []);
 	// From the timeline: the panels live under the preview.
 	const openPanel = (next: Panel) => {
 		setMode("preview");
@@ -400,14 +436,16 @@ export function ScriptView({
 	// Don't start the <video> player for a moment only to swap it for ours.
 	const deciding = Boolean(studio) && canStudio === null;
 	const segments = useMemo(
-		() => keepSegments(duration, allCuts({ duration, words, cuts, deleted, manual, keep })),
-		[duration, words, cuts, deleted, manual, keep],
+		() => keepSegments(duration, allCuts({ duration, words, cuts, deleted, manual, keep, fixes })),
+		[duration, words, cuts, deleted, manual, keep, fixes],
 	);
-	// Thai typed in becomes its words once newmm is here (loaded only for a video with Thai fixes, lib/thai-cut.ts).
-	const thaiCut = useThaiCut(fixesNeedThaiCut(fixes));
+	// Thai typed in becomes its words once newmm is here (loaded only for a video with Thai fixes, or Thai in the edit
+	// box: what a fix teaches needs it too, lib/thai-cut.ts).
+	const thaiCut = useThaiCut(fixesNeedThaiCut(editing ? [...fixes, { text: editing.before }] : fixes));
+	const fit = useSubtitleFit(subtitle); // lines hold what fits one row in the very font (the final video draws these)
 	const lines = useMemo(
-		() => subtitleLines(fixedWords(words, fixes, thaiCut, deleted), segments, subtitle.look, subtitle.size, subtitle.letterSpacing, subtitle.splits, subtitle.spots),
-		[words, fixes, thaiCut, deleted, segments, subtitle.look, subtitle.size, subtitle.letterSpacing, subtitle.splits, subtitle.spots],
+		() => subtitleLines(fixedWords(words, fixes, thaiCut, deleted), segments, subtitle.look, subtitle.size, subtitle.letterSpacing, subtitle.splits, subtitle.spots, fit),
+		[words, fixes, thaiCut, deleted, segments, subtitle.look, subtitle.size, subtitle.letterSpacing, subtitle.splits, subtitle.spots, fit],
 	);
 	// Where we are in the source video, so switching between Preview and Original keeps the spot.
 	const timeRef = useRef(0);
@@ -417,7 +455,7 @@ export function ScriptView({
 	// Into it, not at its very start (still fading in, so it looked as if nothing was there), and left where it is if
 	// already well inside it (coach, 17 Nov: spotInside). One just added isn't in the lists yet: half a second in.
 	const reveal = (id: string, start: number) => {
-		const thing = [...banners, ...cutoutLayers.texts, ...cutoutLayers.inserts, ...frames, ...layouts].find((x) => x.id === id);
+		const thing = [...banners, ...graphics, ...cutoutLayers.texts, ...cutoutLayers.inserts, ...frames, ...layouts].find((x) => x.id === id);
 		const spot = thing && thing.start === start ? spotInside(thing.start, thing.end, toOutSeconds(timeRef.current, segments)) : start + 0.5;
 		jump(toSourceSeconds(Math.min(spot, totalFrames(segments) / FPS), segments));
 		setRevealed((s) => ({ id, n: (s?.n ?? 0) + 1 }));
@@ -568,18 +606,27 @@ export function ScriptView({
 
 	// What saving words from..to as `text` teaches My words (lib/word-rules.ts): only the misspelled words, never
 	// spacing, words added or taken out, numbers or ๆ, which belong to this video (coach, 13 Nov).
-	const lessonOf = (from: number, to: number, text: string) => learnFromFix(words.slice(from, to + 1).map((w) => fixThai(w.text)), text);
+	// cut: the Thai dictionary, so a pair is never half of a word typed.
+	const lessonOf = (from: number, to: number, text: string, cut = thaiCut) => learnFromFix(words.slice(from, to + 1).map((w) => fixThai(w.text)), text, cut);
+	// Learning waits for that dictionary (Thai only): without it คอมพิวเตอร์ is learned as its second half (coach 28 Nov).
+	// If it can't be loaded, learn without it rather than not at all.
+	const withDictionary = (text: string, teach: (cut: typeof thaiCut) => void) =>
+		void (/[฀-๿]/.test(text) ? loadThaiCut().catch(() => undefined) : Promise.resolve(undefined)).then(teach);
 
 	// Remember a fix in the personal dictionary, keyed by what speech-to-text wrote. Back to the original: forget what
 	// the fix there (`before`) had taught.
 	function learn(from: number, to: number, text: string, before = "") {
 		const original = originalText(from, to);
-		if (!text.trim() || norm(text) === norm(original)) {
-			for (const p of before ? lessonOf(from, to, before).pairs : []) onLearn?.(p.heard, null);
-			onLearn?.(original, null);
-			return;
-		}
-		for (const p of lessonOf(from, to, text).pairs) onLearn?.(p.heard, p.fixed);
+		withDictionary(original + text + before, (cut) => {
+			if (!text.trim() || norm(text) === norm(original)) {
+				// Both ways of cutting: what was taught before 28 Nov was cut without the dictionary.
+				const taught = before ? [...lessonOf(from, to, before, cut).pairs, ...learnFromFix(words.slice(from, to + 1).map((w) => fixThai(w.text)), before).pairs] : [];
+				for (const heard of new Set(taught.map((p) => p.heard))) onLearn?.(heard, null);
+				onLearn?.(original, null);
+				return;
+			}
+			for (const p of lessonOf(from, to, text, cut).pairs) onLearn?.(p.heard, p.fixed);
+		});
 	}
 
 	// The words from..to as the script draws them now (fixes in).
@@ -589,13 +636,39 @@ export function ScriptView({
 			.map((w, k) => (k && w.space ? " " : "") + w.text)
 			.join("");
 
+	// The waveform (the timeline loads it): where typed-in words are said (lib/added-words.ts).
+	const peaksRef = useRef<{ peaks: Float32Array; seconds: number } | null>(null);
+	const takePeaks = useCallback((peaks: Float32Array, seconds: number) => {
+		peaksRef.current = { peaks, seconds };
+	}, []);
+
 	// remember: also into My words (the box's "Save + My words"); "Save (this video only)" leaves it out.
 	function saveEdit(text: string, remember = true) {
 		if (!editing || text.trim().length > MAX_FIX_LENGTH) return;
 		// Typed in the word next to it too ("ใช่" → "ไม่ใช่" right after "ไม่"): the fix covers that word, never repeats it.
 		const { from, to } = withNeighbours(wordItems, editing.from, editing.to, text, editing.before, isGone);
 		const original = from === editing.from && to === editing.to ? editing.original : originalText(from, to);
-		onFixesChange(setFix(fixes, from, to, text, original));
+		// Words typed in that speech-to-text never wrote go to the voice beside these words, which stays in the video.
+		const here = (f: Fix) => f.to >= from && f.from <= to;
+		const heard = !fixes.some(here); // what shows is the clip's own words, one each
+		const wave = peaksRef.current;
+		const added = wave
+			? findAddedWords({
+					words,
+					from,
+					to,
+					before: heard ? words.slice(from, to + 1).map((w) => fixThai(w.text)) : wordsOf(drawnText(from, to), thaiCut),
+					heard,
+					after: text,
+					cut: thaiCut,
+					manual,
+					taken: fixes.flatMap((f) => f.adds ?? []),
+					peaks: wave.peaks,
+					loaded: wave.seconds,
+					duration,
+				})
+			: [];
+		onFixesChange(setFix(fixes, from, to, text, original, added, words, thaiCut));
 		if (remember) learn(from, to, text, editing.before);
 		setEditing(null);
 	}
@@ -611,7 +684,7 @@ export function ScriptView({
 			const text = m.keep ? m.keep.join(replacement.trim()) : replacement.trim() && m.trail && !TRAIL.test(replacement.trim()) ? replacement.trim() + m.trail : replacement;
 			const span = withNeighbours(wordItems, m.from, m.to, text, drawnText(m.from, m.to), isGone);
 			if (skip?.(span)) continue;
-			next = setFix(next, span.from, span.to, text, originalText(span.from, span.to));
+			next = setFix(next, span.from, span.to, text, originalText(span.from, span.to), [], words, thaiCut);
 			if (norm(text) !== norm(originalText(span.from, span.to))) applied++; // widened onto words that already read so: nothing changed
 			if (span.from === m.from && span.to === m.to) plain.push(m);
 		}
@@ -624,8 +697,10 @@ export function ScriptView({
 		onFixesChange(next);
 		// Only what was replaced as found is learned: "ใช่" → "ไม่ใช่" next to "ไม่" took that word in, and must not
 		// teach the dictionary to put "ไม่" before every "ใช่" (Codex review 13 Nov).
-		const learned = new Map(plain.flatMap((m) => lessonOf(m.from, m.to, m.keep ? m.keep.join(replacement.trim()) : replacement).pairs).map((p) => [p.heard, p.fixed]));
-		for (const [heard, fixed] of learned) onLearn?.(heard, fixed);
+		withDictionary(query + replacement, (cut) => {
+			const learned = new Map(plain.flatMap((m) => lessonOf(m.from, m.to, m.keep ? m.keep.join(replacement.trim()) : replacement, cut).pairs).map((p) => [p.heard, p.fixed]));
+			for (const [heard, fixed] of learned) onLearn?.(heard, fixed);
+		});
 	}
 
 	// Personal dictionary, once per video: fix every word it knows that isn't fixed by hand already.
@@ -1235,7 +1310,7 @@ if (!panel) return;
 							key={playerKey}
 							ref={playerRef}
 							media={stackedPreview ? { ...studio, videoUrl: stackedPreview, stacked: true } : studio}
-							cutout={{ layers: cutoutLayers, files: cutoutFiles, onInsert: (id, patch) => onCutoutChange({ ...cutoutLayers, inserts: cutoutLayers.inserts.map((i) => (i.id === id ? { ...i, ...patch } : i)) }) }}
+							cutout={{ layers: cutoutLayers, files: cutoutFiles, onInsert: (id, patch) => onCutoutChange({ ...cutoutLayers, inserts: cutoutLayers.inserts.map((i) => (i.id === id ? { ...i, ...patch } : i)) }), onText: (id, patch) => onCutoutChange({ ...cutoutLayers, texts: cutoutLayers.texts.map((t) => (t.id === id ? { ...t, ...patch } : t)) }) }}
 							segments={segments}
 							lines={lines}
 							subtitle={subtitle}
@@ -1244,6 +1319,8 @@ if (!panel) return;
 							onPlayingChange={setPlaying}
 							banners={banners}
 							onBannersChange={onBannersChange}
+							graphics={graphics}
+							onGraphicsChange={onGraphicsChange}
 							frames={frames}
 							onFrameChange={panel === "frame" ? changeFrame : undefined}
 							layouts={layouts}
@@ -1272,6 +1349,8 @@ if (!panel) return;
 							onPlayingChange={setPlaying}
 							banners={banners}
 							onBannersChange={onBannersChange}
+							graphics={graphics}
+							onGraphicsChange={onGraphicsChange}
 							frames={frames}
 							onFrameChange={panel === "frame" ? changeFrame : undefined}
 							layouts={layouts}
@@ -1318,6 +1397,11 @@ if (!panel) return;
 									onClick={() => {
 										if (p.id === "cutout") markCutoutSeen();
 										if (p.id === "import") setImportNews(false);
+										startFresh();
+										if (p.id === "zoom") {
+											setZoomTab("part");
+											setZoomDraft(null);
+										}
 										setPanel(panel === p.id ? null : p.id);
 									}}
 									className={`flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 ${
@@ -1375,7 +1459,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 									<X className="h-4 w-4" aria-hidden />
 								</button>
 							</div>
-					{panel !== "banners" && panel !== "cutout" && panel !== "frame" && panel !== "layout" && panel !== "import" && (
+					{panel !== "banners" && panel !== "graphic" && panel !== "cutout" && panel !== "frame" && panel !== "layout" && panel !== "import" && (
 						<SubtitleControls
 							style={panel === "zoom" && zoomDraft ? zoomDraft : subtitle}
 							onChange={panel === "zoom" ? setZoomDraft : onSubtitleChange}
@@ -1564,6 +1648,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							videoUrl={studio?.videoUrl ?? null}
 							thai={thaiClip}
 							focus={focusCutout}
+							fresh={fresh}
 							onReveal={reveal}
 							ruler={ruler}
 							onPickImported={putInPicClip}
@@ -1581,6 +1666,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							now={() => toOutSeconds(timeRef.current, segments)}
 							total={totalFrames(segments) / FPS}
 							focus={focusFrame}
+							fresh={fresh}
 							onReveal={reveal}
 							ruler={ruler}
 							format={subtitle.format}
@@ -1593,6 +1679,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							now={() => toOutSeconds(timeRef.current, segments)}
 							total={totalFrames(segments) / FPS}
 							focus={focusLayout}
+							fresh={fresh}
 							onReveal={reveal}
 							ruler={ruler}
 							note={layoutNote}
@@ -1609,6 +1696,20 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							onUploading={importUploading}
 						/>
 					)}
+					{panel === "graphic" && (
+						<GraphicControls
+							graphics={graphics}
+							onChange={onGraphicsChange}
+							now={() => toOutSeconds(timeRef.current, segments)}
+							total={totalFrames(segments) / FPS}
+							focus={focusGraphic}
+							fresh={fresh}
+							onReveal={reveal}
+							onShow={(at) => {
+								if (!playing) jump(toSourceSeconds(Math.min(at, totalFrames(segments) / FPS), segments));
+							}}
+						/>
+					)}
 					{panel === "banners" && (
 						<BannerControls
 							subtitles={subtitlesHere}
@@ -1618,6 +1719,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							total={totalFrames(segments) / FPS}
 							brand={subtitle.color}
 							focus={focusBanner}
+							fresh={fresh}
 							onUseFile={putAsBanner}
 							onReveal={reveal}
 						/>
@@ -1892,17 +1994,25 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 					playing={playing}
 					onTogglePlay={togglePlay}
 					onSeek={jump}
+					onLeaveItem={startFresh}
 					audioUrl={studio?.audioUrl ?? null}
 					groups={groups}
 					onPickTake={pickTake}
 					onCut={cutRange}
 					onKeep={keepRange}
+					onPeaks={takePeaks}
 					onAuto={autoRange}
 					handSpans={handSpans}
 					zoomStyle={subtitle}
 					zoomEditing={mode === "preview" && panel === "zoom"}
 					onOpenZoom={() => (panel === "zoom" ? setPanel(null) : openPanel("zoom"))}
 					onOpenSubtitles={() => openPanel("text")}
+					graphics={graphics}
+					onGraphicsChange={onGraphicsChange}
+					onOpenGraphics={(id) => {
+						setFocusGraphic(id);
+						openPanel("graphic");
+					}}
 					banners={banners}
 					onBannersChange={onBannersChange}
 					onOpenBanners={(id) => {

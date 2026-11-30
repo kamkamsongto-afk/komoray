@@ -3,6 +3,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { createDebugLog, type DebugLog, videoState } from "@/lib/debug-log";
 import type { Banner } from "@/lib/banners";
+import type { Graphic } from "@/lib/graphics";
 import type { FrameMe } from "@/lib/frame-me";
 import type { LayoutDrop, VideoLayout } from "@/lib/layout";
 import type { Faces } from "@/lib/framing";
@@ -23,6 +24,8 @@ export type PreviewProps = {
 	onPlayingChange: (playing: boolean) => void;
 	banners?: Banner[];
 	onBannersChange?: (banners: Banner[]) => void; // a banner dragged or resized on the video
+	graphics?: Graphic[]; // motion graphics (lib/graphics.ts)
+	onGraphicsChange?: (graphics: Graphic[]) => void; // one dragged on the video
 	frames?: FrameMe[]; // Frame Me (lib/frame-me.ts)
 	onFrameChange?: (id: string, patch: Partial<FrameMe>) => void; // a frame dragged or resized on the video
 	layouts?: VideoLayout[]; // Layout (lib/layout.ts)
@@ -53,7 +56,7 @@ const isSafari = () => /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chrom
 // Safari takes a moment to start a video, which showed as a freeze and a black flash at each cut.
 // Only on Safari: Chrome starts instantly, and decoding two videos at once made it drop frames.
 export const PreviewPlayer = forwardRef<PreviewHandle, PreviewProps>(function PreviewPlayer(
-	{ src, segments, lines, subtitle, onSubtitleChange, onTime, onPlayingChange, banners, onBannersChange, frames, onFrameChange, layouts, onLayoutChange, onLayoutDrop, noZoom, zoomParts },
+	{ src, segments, lines, subtitle, onSubtitleChange, onTime, onPlayingChange, banners, onBannersChange, graphics, onGraphicsChange, frames, onFrameChange, layouts, onLayoutChange, onLayoutDrop, noZoom, zoomParts },
 	ref,
 ) {
 	const pieces = useMemo(() => toPieces(segments), [segments]);
@@ -300,6 +303,8 @@ export const PreviewPlayer = forwardRef<PreviewHandle, PreviewProps>(function Pr
 			zoom={zoom}
 			banners={banners}
 			onBannersChange={onBannersChange}
+			graphics={graphics}
+			onGraphicsChange={onGraphicsChange}
 			frames={frames}
 			onFrameChange={onFrameChange}
 			layouts={layouts}

@@ -7,13 +7,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SignInCard, useUser } from "@/components/Account";
 import type { BadTake } from "@/lib/bad-takes";
 import { HeaderMenu } from "@/components/HeaderMenu";
+import { RenderStatus } from "@/components/RenderStatus";
 import { ScriptView } from "@/components/ScriptView";
 import { TemplatesButton } from "@/components/TemplatesBox";
 import { VideoReady } from "@/components/VideoReady";
 import { WatermarkSeed } from "@/components/WatermarkContext";
 import type { StudioMedia } from "@/components/StudioPlayer";
 import type { Banner } from "@/lib/banners";
-import { type CutoutLayers, NO_LAYERS } from "@/lib/behind";
+import type { Graphic } from "@/lib/graphics";
+import { type CutoutLayers, keptWindows, NO_LAYERS } from "@/lib/behind";
 import type { FrameMe } from "@/lib/frame-me";
 import type { VideoLayout } from "@/lib/layout";
 import type { RenderPart } from "@/lib/render-part";
@@ -27,11 +29,13 @@ import { LANGUAGES, NOT_A_TRANSLATION, TRANSLATIONS } from "@/lib/languages";
 import { reportError } from "@/lib/report";
 import { DEFAULT_STYLE, fontMetrics, FORMATS, readStyle, type SubtitleStyle, withVideoZoom } from "@/lib/subtitle-style";
 import { fitLook, leftOutText, type LeftOut, type TemplateLook } from "@/lib/templates";
-import { FPS, keepSegments, subtitleLines, toSrt, totalFrames } from "@/lib/timeline";
+import { subtitleFit } from "@/components/PlayerFrame";
+import { FPS, keepSegments, linePlan, subtitleLines, toSrt, totalFrames } from "@/lib/timeline";
 import type { UploadOptions } from "@/lib/upload-options";
 import { watermarkSeed } from "@/lib/watermark";
 import type { ZoomPart } from "@/lib/zoom";
 import { shownName } from "@/lib/upload-name";
+import { supabaseBrowser } from "@/lib/supabase/browser";
 
 type Cut = { start: number; end: number };
 type Analysis = {
@@ -47,8 +51,10 @@ type Analysis = {
 	takesApplied?: boolean; // repeated takes were already looked for on this video once
 	options?: UploadOptions; // what was asked for when uploading (none on videos from before)
 	badTakesApplied?: boolean; // the AI's bad takes were cut once, as asked when uploading
+	cutoutApplied?: boolean; // Cut person was started once, as asked when uploading
 	style?: unknown;
 	banners?: Banner[];
+	graphics?: Graphic[]; // motion graphics, the arrows (lib/graphics.ts)
 	cutout?: CutoutLayers; // text behind the speaker, pictures and clips behind them (lib/behind.ts)
 	frames?: FrameMe[]; // Frame Me: the speaker inside a shape over a background (lib/frame-me.ts)
 	layouts?: VideoLayout[]; // Layout: the screen split, the speaker and a picture or clip (lib/layout.ts)
@@ -250,6 +256,19 @@ export default function EditPage() {
 			.catch(() => {});
 	}, [userId]);
 
+	// The name given in My projects (Rename, projects.filename). The key keeps the file's first name, so the title showed
+	// the old one (coach, 27 Nov). Not found (someone else's video, as the admin): the key's name.
+	const [named, setNamed] = useState<{ key: string; name: string } | null>(null);
+	useEffect(() => {
+		if (!userId || !key) return;
+		void supabaseBrowser()
+			.from("projects")
+			.select("filename")
+			.eq("video_key", key)
+			.maybeSingle<{ filename: string }>()
+			.then(({ data }) => data?.filename && setNamed({ key, name: data.filename }));
+	}, [userId, key]);
+
 	// The preview copy (or where the face is) is still being worked out: play the original / frame the
 	// middle until it is ready, then switch.
 	const proxyPending = analysis?.proxy === "processing" || Boolean(analysis?.facesPending) || Boolean(analysis?.cleanPending);
@@ -310,8 +329,10 @@ export default function EditPage() {
 			spellingApplied?: boolean;
 			takesApplied?: boolean;
 			badTakesApplied?: boolean;
+			cutoutApplied?: boolean;
 			style?: SubtitleStyle;
 			banners?: Banner[];
+			graphics?: Graphic[];
 			manual?: Cut[];
 			keep?: Cut[];
 			noZoom?: Cut[];
@@ -357,14 +378,34 @@ export default function EditPage() {
 	// Undo / Redo for script and timeline edits (deleted and fixed words, hand cuts, zoom parts) and for
 	// banners and Cutout layers: what they were before each change. Without banners in it, Undo after moving
 	// a banner skipped back to the last fixed word and brought a wrong subtitle back (coach, 11 Nov).
-	type Snapshot = { deleted: number[]; fixes: Fix[]; manual: Cut[]; keep: Cut[]; noZoom: Cut[]; zoomParts: ZoomPart[]; banners: Banner[]; cutout: CutoutLayers; frames: FrameMe[]; layouts: VideoLayout[] };
+	type Snapshot = { deleted: number[]; fixes: Fix[]; manual: Cut[]; keep: Cut[]; noZoom: Cut[]; zoomParts: ZoomPart[]; banners: Banner[]; graphics: Graphic[]; cutout: CutoutLayers; frames: FrameMe[]; layouts: VideoLayout[] };
 	const analysisRef = useRef(analysis);
 	useEffect(() => {
 		analysisRef.current = analysis;
 	});
 	const cutout = useCutout(key, analysis?.duration ?? 0);
+	// Cut person, ticked when uploading (coach, 27 Nov): started once, Fast, on this computer, as soon as it can be: the
+	// preview copy is there, Cutout is on for them and this computer can run it (one that can't leaves it for one that
+	// can). Marked as it starts, so Stop or a reload is the last word.
+	const autoCut = useRef("");
+	const startCut = cutout.start;
+	const cutNow = Boolean(analysis?.options?.cutout && !analysis.cutoutApplied && cutout.on && cutout.support.fast && cutout.status === "none" && !cutout.local);
+	const cutVideo = analysis?.studio?.videoUrl;
+	useEffect(() => {
+		if (!key || !cutNow || !cutVideo || autoCut.current === key) return;
+		const timer = setTimeout(() => {
+			const a = analysisRef.current;
+			if (!a) return;
+			autoCut.current = key;
+			setAnalysis((now) => (now ? { ...now, cutoutApplied: true } : now));
+			save({ cutoutApplied: true });
+			startCut(keptWindows(keepSegments(a.duration, allCuts(a))), "fast", cutVideo);
+		}, 0);
+		return () => clearTimeout(timer);
+	}, [key, cutNow, cutVideo, save, startCut]);
 	const cutoutTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const bannersTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const graphicsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const framesTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const layoutsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const refreshCutoutRef = useRef(cutout.refresh);
@@ -375,7 +416,7 @@ export default function EditPage() {
 	const [historySize, setHistorySize] = useState({ past: 0, future: 0 });
 	const snapshot = (): Snapshot => {
 		const a = analysisRef.current;
-		return { deleted: a?.deleted ?? [], fixes: a?.fixes ?? [], manual: a?.manual ?? [], keep: a?.keep ?? [], noZoom: a?.noZoom ?? [], zoomParts: a?.zoomParts ?? [], banners: a?.banners ?? [], cutout: a?.cutout ?? NO_LAYERS, frames: a?.frames ?? [], layouts: a?.layouts ?? [] };
+		return { deleted: a?.deleted ?? [], fixes: a?.fixes ?? [], manual: a?.manual ?? [], keep: a?.keep ?? [], noZoom: a?.noZoom ?? [], zoomParts: a?.zoomParts ?? [], banners: a?.banners ?? [], graphics: a?.graphics ?? [], cutout: a?.cutout ?? NO_LAYERS, frames: a?.frames ?? [], layouts: a?.layouts ?? [] };
 	};
 	// Banners and Cutout layers change on every key typed and every step of a drag: changes from the same
 	// place less than BURST_MS apart are one step to undo.
@@ -400,6 +441,7 @@ export default function EditPage() {
 			burst.current = { from: "", at: 0 };
 			// A banner or layer change still waiting to be saved would put back what was just undone.
 			if (bannersTimer.current) clearTimeout(bannersTimer.current);
+			if (graphicsTimer.current) clearTimeout(graphicsTimer.current);
 			if (cutoutTimer.current) clearTimeout(cutoutTimer.current);
 			if (framesTimer.current) clearTimeout(framesTimer.current);
 			if (layoutsTimer.current) clearTimeout(layoutsTimer.current);
@@ -670,6 +712,17 @@ export default function EditPage() {
 		[save, remember],
 	);
 
+	// Arrows: dragged and slid like banners, so saved a moment after the last change too.
+	const changeGraphics = useCallback(
+		(graphics: Graphic[]) => {
+			remember("graphics");
+			setAnalysis((a) => (a ? { ...a, graphics } : a));
+			if (graphicsTimer.current) clearTimeout(graphicsTimer.current);
+			graphicsTimer.current = setTimeout(() => save({ graphics }), STYLE_SAVE_DELAY_MS);
+		},
+		[save, remember],
+	);
+
 	// Frame Me: dragged and slid like banners, so saved a moment after the last change too.
 	const changeFrames = useCallback(
 		(frames: FrameMe[]) => {
@@ -769,15 +822,17 @@ export default function EditPage() {
 		// failed (and a style change still waiting for its delay goes out now).
 		if (styleTimer.current) clearTimeout(styleTimer.current);
 		if (bannersTimer.current) clearTimeout(bannersTimer.current);
+		if (graphicsTimer.current) clearTimeout(graphicsTimer.current);
 		if (cutoutTimer.current) clearTimeout(cutoutTimer.current);
 		if (framesTimer.current) clearTimeout(framesTimer.current);
 		if (layoutsTimer.current) clearTimeout(layoutsTimer.current);
-		styleTimer.current = bannersTimer.current = cutoutTimer.current = framesTimer.current = layoutsTimer.current = null;
+		styleTimer.current = graphicsTimer.current = bannersTimer.current = cutoutTimer.current = framesTimer.current = layoutsTimer.current = null;
 		save({
 			deleted: analysis?.deleted ?? [],
 			fixes: analysis?.fixes ?? [],
 			style: subtitle,
 			banners: analysis?.banners ?? [],
+			...(analysis?.graphics && { graphics: analysis.graphics }),
 			manual: analysis?.manual ?? [],
 			keep: analysis?.keep ?? [],
 			noZoom: analysis?.noZoom ?? [],
@@ -791,10 +846,12 @@ export default function EditPage() {
 		setRender({ status: "processing", ...(part && { part }) });
 		try {
 			if (!(await savingRef.current)) throw new Error("Your edits could not be saved. Please try again.");
+			// The preview's subtitle lines, made again from what was just saved: the video draws these, none of its own.
+			const lines = analysis && subtitle.subtitles ? linePlan(await previewLines(analysis)) : undefined;
 			const res = await fetch("/api/render", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ key, ...(part && { part }), ...(again && { again }) }),
+				body: JSON.stringify({ key, ...(part && { part }), ...(again && { again }), ...(lines && { lines }) }),
 			});
 			const data = (await res.json()) as { error?: string; unchanged?: boolean };
 			if (data.unchanged) setUnchanged(true);
@@ -805,6 +862,14 @@ export default function EditPage() {
 			setRender({ status: "failed", error });
 			reportError("make video", error, { key });
 		}
+	}
+
+	// The subtitle lines as the preview shows them (ScriptView): measured in the real font, with the Splits and spots.
+	async function previewLines(of: NonNullable<typeof analysis>) {
+		// Thai typed in is cut into words, as in the video (lib/thai-cut.ts).
+		const cut = fixesNeedThaiCut(of.fixes) ? await loadThaiCut() : undefined;
+		const segments = keepSegments(of.duration, allCuts(of));
+		return subtitleLines(fixedWords(of.words, of.fixes ?? [], cut, of.deleted), segments, subtitle.look, subtitle.size, subtitle.letterSpacing, subtitle.splits, subtitle.spots, await subtitleFit(subtitle));
 	}
 
 	// Stop (coach 15 Nov: Make video pressed by mistake). Closing the page never stopped Modal.
@@ -855,21 +920,18 @@ export default function EditPage() {
 	const fixes = analysis.fixes ?? [];
 	const silentSeconds = cutSeconds(analysis.cuts);
 	const finalSeconds = analysis.duration - cutSeconds(allCuts(analysis));
-	const filename = shownName(key);
+	const filename = named?.key === key ? named.name : shownName(key);
 
 	// The subtitles of the final video as a file, same lines and timing as the preview.
 	async function downloadSrt() {
 		if (!analysis) return;
-		const segments = keepSegments(analysis.duration, allCuts(analysis));
-		// Thai typed in is cut into words, as in the video (lib/thai-cut.ts).
-		const cut = fixesNeedThaiCut(analysis.fixes) ? await loadThaiCut() : undefined;
-		saveSrt(toSrt(subtitleLines(fixedWords(analysis.words, analysis.fixes ?? [], cut, analysis.deleted), segments, subtitle.look, subtitle.size, subtitle.letterSpacing)), "");
+		saveSrt(toSrt(await previewLines(analysis)), "");
 	}
 
 	function saveSrt(srt: string, suffix: string) {
 		const link = document.createElement("a");
 		link.href = URL.createObjectURL(new Blob([srt], { type: "application/x-subrip;charset=utf-8" }));
-		link.download = filename.replace(/\.[^.]+$/, "") + suffix + ".srt";
+		link.download = filename.replace(/\.(mp4|mov)$/i, "") + suffix + ".srt"; // a name typed in may have dots of its own ("Ver 2.5")
 		link.click();
 		URL.revokeObjectURL(link.href);
 	}
@@ -1036,12 +1098,15 @@ export default function EditPage() {
 							Notify me on my desktop
 						</label>
 					</HeaderMenu>
+					{render.status === "processing" && (
+						<RenderStatus percent={render.percent} part={render.part && `${clock(render.part.start)}–${clock(render.part.end)}`} stopping={stopping} onStop={() => void stopVideo()} />
+					)}
 					<button
 						onClick={() => void makeVideo()}
 						disabled={render.status === "processing"}
 						className="rounded-lg bg-blue-600 px-5 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
 					>
-						{render.status === "processing" ? `Making your ${render.part ? "part" : "video"}…${render.percent === undefined ? "" : ` ${render.percent}%`}` : render.status === "done" && !render.part ? "Make video again" : "Make video"}
+						{render.status === "processing" ? "Making…" : render.status === "done" && !render.part ? "Make video again" : "Make video"}
 					</button>
 				</div>
 			</header>
@@ -1161,21 +1226,7 @@ export default function EditPage() {
 					</button>
 				</div>
 			)}
-			{render.status === "processing" && (
-				<div className="flex flex-col gap-2">
-					<div className="h-2 w-full overflow-hidden rounded-full bg-foreground/10">
-						<div className="h-full rounded-full bg-blue-600 transition-[width] duration-500" style={{ width: `${render.percent ?? 0}%` }} />
-					</div>
-					<p className="flex flex-wrap items-center gap-2 text-sm text-foreground/70">
-						<span>
-							{render.percent === undefined ? "Getting started…" : `Making your ${render.part ? `part (${clock(render.part.start)}–${clock(render.part.end)})` : "video"}… ${render.percent}%`} Keep editing or switch tabs, you&apos;ll hear a ding when it&apos;s ready.
-						</span>
-						<button onClick={() => void stopVideo()} disabled={stopping} className="rounded-md bg-foreground px-3 py-1 text-xs font-medium text-background hover:opacity-85 disabled:opacity-60" title="Stop making it. Closing the page doesn't stop it.">
-							{stopping ? "Stopping…" : "Stop"}
-						</button>
-					</p>
-				</div>
-			)}
+			{render.status === "processing" && <p className="-mt-2 text-right text-xs text-foreground/55">Keep editing or switch tabs, you&apos;ll hear a ding when it&apos;s ready.</p>}
 			{render.status === "failed" && (
 				<p className={`text-sm ${render.stopped ? "text-foreground/60" : "text-red-500"}`}>
 					{render.part ? `This part could not be made: ${render.error}` : render.error}
@@ -1250,6 +1301,8 @@ export default function EditPage() {
 				onSubtitleChange={changeSubtitle}
 				banners={analysis.banners ?? []}
 				onBannersChange={changeBanners}
+				graphics={analysis.graphics ?? []}
+				onGraphicsChange={changeGraphics}
 				cutoutLayers={analysis.cutout ?? NO_LAYERS}
 				onCutoutChange={changeCutout}
 				frames={analysis.frames ?? []}

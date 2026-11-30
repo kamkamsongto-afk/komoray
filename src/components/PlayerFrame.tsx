@@ -4,7 +4,9 @@ import { Pause, Play, RotateCw } from "lucide-react";
 import { Anton, Bebas_Neue, Chakra_Petch, Fira_Sans, Kanit, Mitr, Poppins, Prompt, Sarabun, Itim, Sriracha, Pattaya, Chonburi, Charm, Mali, Bai_Jamjuree, K2D, Krub, Kodchasan, Trirong, Maitree, Bangers, Pacifico, Lobster, Abril_Fatface, Alfa_Slab_One, Righteous, Archivo_Black, Titan_One } from "next/font/google";
 import { type CSSProperties, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { BANNER_ANIMS, BANNER_FILE, BANNER_SCALE, BANNER_TOP, type Banner, bannerFileSrc, bannerFit, bannerInk, bannerMotion, bannerPad, bannerRoll, bannerRows, bannerStrokeShadow, bannerTall } from "@/lib/banners";
-import { backdropShown, behindMotion, type CutoutLayers, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, speakerTransform } from "@/lib/behind";
+import type { Graphic } from "@/lib/graphics";
+import { GraphicLayer } from "./GraphicLayer";
+import { backdropShown, behindMotion, type BehindText, type CutoutLayers, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerLayer, speakerOnScreen, speakerTransform } from "@/lib/behind";
 import { bgStyle } from "@/lib/bg-motion";
 import { clipGain, soundOf } from "@/lib/clip-sound";
 import { type FrameMe, FRAME, frameAt, frameBackMoved, frameBackPlace, frameBackWindow, frameShown, framePicture, frameRect, shapeMask, shapePolygon } from "@/lib/frame-me";
@@ -14,10 +16,10 @@ import { logoPictureName, logoPictureUrl } from "@/lib/logo";
 import { myFileUrl } from "@/lib/my-files";
 import { LOGO_MOTION, logoLook } from "@/lib/logo-motion";
 import type { OwnFont } from "@/lib/font-info";
-import { CYRILLIC_FONT, FONTS, type FontId, fontMetrics, hasCyrillic, LIMITS, outputSize, type SubtitleStyle } from "@/lib/subtitle-style";
+import { BOX_PAD_Y, CYRILLIC_FONT, FONTS, type FontId, fontMetrics, hasCyrillic, LIMITS, outputSize, type SubtitleStyle } from "@/lib/subtitle-style";
 import { FONT_CHANGED, type FontChange } from "@/lib/use-my-fonts";
 import { BOUNCE_WORD_GAP, motionScale } from "@/lib/motion";
-import { FPS, type Line, setSpot, ZOOM_ORIGIN } from "@/lib/timeline";
+import { type Fit, FPS, type Line, setSpot, ZOOM_ORIGIN } from "@/lib/timeline";
 import { WATERMARK, watermarkAt } from "@/lib/watermark";
 import { WatermarkSeed } from "@/components/WatermarkContext";
 
@@ -94,6 +96,26 @@ const ownFamily = (font: OwnFont) => `"${ownName(font)}", ${kanit.style.fontFami
 const ownLoads = new Map<string, Promise<boolean>>();
 const ownReady = new Set<string>();
 const ownGone = new Set<string>(); // My files ids
+// Loads an own font once; true when it can be drawn with.
+function loadOwnFont(font: OwnFont) {
+	const name = ownName(font);
+	let load = ownLoads.get(name);
+	if (!load) {
+		load = new FontFace(name, `url(${ownSource(font)})`).load().then(
+			(loaded) => {
+				document.fonts.add(loaded);
+				ownReady.add(name);
+				return true;
+			},
+			() => {
+				ownLoads.delete(name); // asked for again next time
+				return false;
+			},
+		);
+		ownLoads.set(name, load);
+	}
+	return load;
+}
 // Returns how to draw an own font now: its family, weight, and height in ems (see FONTS[].height).
 function useOwnFonts(fonts: (OwnFont | undefined)[]) {
 	const [, setSeen] = useState(0);
@@ -109,25 +131,7 @@ function useOwnFonts(fonts: (OwnFont | undefined)[]) {
 		};
 		window.addEventListener(FONT_CHANGED, changed);
 		if (typeof FontFace !== "undefined") {
-			for (const font of wanted) {
-				const name = ownName(font);
-				let load = ownLoads.get(name);
-				if (!load) {
-					load = new FontFace(name, `url(${ownSource(font)})`).load().then(
-						(loaded) => {
-							document.fonts.add(loaded);
-							ownReady.add(name);
-							return true;
-						},
-						() => {
-							ownLoads.delete(name); // asked for again next time
-							return false;
-						},
-					);
-					ownLoads.set(name, load);
-				}
-				void load.then((ok) => ok && redraw());
-			}
+			for (const font of wanted) void loadOwnFont(font).then((ok) => ok && redraw());
 		}
 		// Which of these My files still has. No answer: nothing changes (not sure is not deleted).
 		const kept = wanted.flatMap((f) => (f.file ? [f.file] : []));
@@ -153,6 +157,68 @@ function useOwnFonts(fonts: (OwnFont | undefined)[]) {
 }
 
 const SIDE_MARGIN = 80;
+
+// How wide subtitle words are in the final video (lib/timeline.ts Fit), measured with the very fonts the preview draws
+// them in, once those have loaded. The lines made with it are the lines the final video draws (linePlan).
+export async function subtitleFit(subtitle: SubtitleStyle): Promise<Fit> {
+	const own = subtitle.font === "own" ? subtitle.ownFont : undefined;
+	const ownThere = own ? (await loadOwnFont(own)) && !(own.file && ownGone.has(own.file)) : false;
+	// As PlayerFrame picks them: an own font that isn't there is Kanit at Kanit's size.
+	const face =
+		subtitle.font === "own"
+			? own && ownThere ? { family: ownFamily(own), weight: 400, em: own.height } : { ...FONT_FACES.kanit, em: FONTS.kanit.height }
+			: { ...(FONT_FACES[subtitle.font as FontId] ?? FONT_FACES.kanit), em: fontMetrics(subtitle).height };
+	const russian = { family: fira.style.fontFamily, weight: 500, em: CYRILLIC_FONT.height };
+	// Each font file loads only when its letters are asked for. Every family of a list is waited for on its own: asked for
+	// together, a stand-in that isn't on the device (Arial on Android or Linux) failed the lot at once, and words were
+	// measured before the real font had come (review, 29 Nov). One that fails: measured in what the browser shows.
+	await Promise.allSettled([face, russian].flatMap((f) => f.family.split(",").map((family) => document.fonts.load(`${f.weight} 100px ${family.trim()}`, f === russian ? "Жя" : "กิ้Aaéż"))));
+	const pen = document.createElement("canvas").getContext("2d");
+	const seen = new Map<string, number>();
+	// Letters as spacing counts them. A browser without Intl.Segmenter (Firefox before 125): by character.
+	const letters = subtitle.letterSpacing && typeof Intl.Segmenter === "function" ? new Intl.Segmenter() : null;
+	const boxed = subtitle.look === "box";
+	return {
+		measure: (text, line = text) => {
+			// A line with Russian letters anywhere is drawn in the Russian font, both rows of it (font_tag in render.py).
+			const f = subtitle.font !== "own" && hasCyrillic(line) ? russian : face;
+			const key = f === russian ? `ru ${text}` : text;
+			let width = seen.get(key);
+			if (width === undefined) {
+				if (pen) pen.font = `${f.weight} ${subtitle.size / f.em}px ${f.family}`;
+				// No canvas to measure with: half the size a letter, so lines still stay short.
+				const drawn = pen ? pen.measureText(text).width : text.length * subtitle.size * 0.5;
+				width = drawn + (subtitle.letterSpacing ? subtitle.letterSpacing * (letters ? [...letters.segment(text)] : [...text]).length : 0);
+				seen.set(key, width);
+			}
+			return width;
+		},
+		room: outputSize(subtitle).width - 2 * SIDE_MARGIN - (boxed ? 2 * BOX_PADDING : 0),
+		wordGap: subtitle.motion === "bounce" ? subtitle.size * BOUNCE_WORD_GAP : 0,
+	};
+}
+
+// subtitleFit for what is on screen: worked out again when the font, size, spacing, look, motion or shape changes, or a
+// font is deleted or comes back. Until the first one is ready, nothing (the letter limits alone).
+export function useSubtitleFit(subtitle: SubtitleStyle): Fit | undefined {
+	const [fit, setFit] = useState<Fit>();
+	const [fontNews, setFontNews] = useState(0);
+	useEffect(() => {
+		const news = () => setFontNews((n) => n + 1);
+		window.addEventListener(FONT_CHANGED, news);
+		return () => window.removeEventListener(FONT_CHANGED, news);
+	}, []);
+	const asked = [subtitle.font, subtitle.ownFont?.file, subtitle.ownFont?.version, subtitle.size, subtitle.letterSpacing, subtitle.look, subtitle.motion, subtitle.format].join(" ");
+	useEffect(() => {
+		let wanted = true;
+		void subtitleFit(subtitle).then((next) => wanted && setFit(next));
+		return () => {
+			wanted = false;
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- asked says what of the style matters here
+	}, [asked, fontNews]);
+	return fit;
+}
 const BOX_PADDING = 20; // the Box look: space around the letters (Outline of the box in render.py)
 // The channel name in a corner (the Logo style in render.py).
 const LOGO = { size: 52, outline: 4, side: 40, top: 40 }; // the same small gap from both edges of a corner (coach, 10 Nov). Same in render.py
@@ -193,12 +259,14 @@ type Props = {
 	zoom?: number; // Auto zoom for pictures that don't zoom themselves (the <video> player)
 	banners?: Banner[];
 	onBannersChange?: (banners: Banner[]) => void; // dragged or resized on the video (while paused)
+	graphics?: Graphic[]; // motion graphics (lib/graphics.ts)
+	onGraphicsChange?: (graphics: Graphic[]) => void; // dragged on the video (while paused)
 	speed?: number;
 	onSpeedChange?: (speed: number) => void; // left out: this player can't change speed
 	// Cutout (lib/behind.ts): text behind the speaker, pictures and clips behind a smaller speaker.
 	// person: the canvas the cut-out speaker is drawn on; files: a link to each inserted picture or clip.
 	// onInsert: the speaker dragged or resized on the video, while paused.
-	cutout?: { layers: CutoutLayers; files: Record<string, string>; person: ReactNode; onInsert?: (id: string, patch: Partial<Insert>) => void };
+	cutout?: { layers: CutoutLayers; files: Record<string, string>; person: ReactNode; onInsert?: (id: string, patch: Partial<Insert>) => void; onText?: (id: string, patch: Partial<BehindText>) => void };
 	// Frame Me (lib/frame-me.ts): the picture and the cutout layers inside a shape, over a background.
 	// onFrameChange: the frame dragged or resized on the video, while paused (left out: it can't be moved here).
 	frames?: FrameMe[];
@@ -490,6 +558,8 @@ export function PlayerFrame({
 	zoom = 1,
 	banners = [],
 	onBannersChange,
+	graphics = [],
+	onGraphicsChange,
 	speed = 1,
 	onSpeedChange,
 	cutout,
@@ -605,8 +675,10 @@ mode === "move"
 	const rowGap = line?.row2 !== undefined ? subtitle.lineSpacing : 0; // only a line split in two rows has a gap
 	const boxed = subtitle.look === "box";
 	// Box: letters on a box. Every other look: letters with an outline.
+	// The box is one row (lines hold what fits one): a block as tall as the line plus BOX_PAD_Y each side, whatever the
+	// font, as draw_box in render.py draws it. An inline box took its height from the font and came out another size.
 	const letters: CSSProperties = boxed
-		? { background: `${subtitle.boxColor}${solid(subtitle.boxOpacity)}`, borderRadius: subtitle.boxRadius, padding: `${BOX_PADDING / 2}px ${BOX_PADDING}px`, boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone" }
+		? { display: "block", width: "max-content", margin: "0 auto", background: `${subtitle.boxColor}${solid(subtitle.boxOpacity)}`, borderRadius: subtitle.boxRadius, padding: `${BOX_PAD_Y}px ${BOX_PADDING}px` }
 		: { textShadow: roundOutline(subtitle.outline, subtitle.outlineColor) };
 	// Highlight: the word being said is in the brand colour until the next one starts.
 	const frame = outTime * FPS;
@@ -642,7 +714,7 @@ mode === "move"
 								display: "inline-block",
 								position: "relative",
 								whiteSpace: "pre",
-								marginLeft: k > 0 && k !== line.row2 ? subtitle.size * BOUNCE_WORD_GAP : undefined,
+								marginLeft: k > 0 && k !== line.row2 ? subtitle.size * (line.shrink ?? 1) * BOUNCE_WORD_GAP : undefined,
 								transform: `scale(${wordScale})`,
 								zIndex: jumping ? 1 : undefined,
 								color: k === said ? subtitle.color : undefined,
@@ -658,27 +730,32 @@ mode === "move"
 	// Under the subtitles, in this order: text behind the speaker, an inserted picture or clip (fading in
 	// over the whole picture), then the cut-out speaker: full size over the text, or smaller in front of an
 	// insert (or hidden). Same order and sizes as the final video (render.py).
-	function cutoutLayers({ layers, files, person, onInsert }: NonNullable<Props["cutout"]>) {
-		// Two at once: the speaker goes by the one on top, the later in the list (lib/layers.ts), as the final video does
-		// (cutout_filters only draws a smaller speaker while no later picture shows, Codex review 12 Nov).
-		const insert = layers.inserts.findLast((i) => insertShown(i, outTime) > 0) as Insert | undefined;
-		const shown = insert ? insertShown(insert, outTime) : 0;
-		const soft = (insert?.soft ?? INSERT.edgeFade) * 100;
+	function cutoutLayers({ layers, files, person, onInsert, onText }: NonNullable<Props["cutout"]>) {
+		// Who places the speaker now: the picture on top, else a text that makes them smaller (speakerLayer), as the final
+		// video does (speaker_places).
+		const placed = speakerLayer(layers, outTime);
+		const soft = (placed?.soft ?? 0) * 100;
 		// Soft edges: melting at the left, right and bottom, clear towards the top. Same as cutout_filters in render.py.
 		const edges = `linear-gradient(to right, transparent 0%, #000 ${soft}%, #000 ${100 - soft}%, transparent 100%), linear-gradient(to top, transparent 0%, #000 ${soft}%)`;
-		const personStyle: CSSProperties = insert
+		const personStyle: CSSProperties = placed
 			? {
 					...(soft > 0 ? { maskImage: edges, WebkitMaskImage: edges, maskComposite: "intersect", WebkitMaskComposite: "source-in" } : {}),
 					transformOrigin: "50% 100%",
-					transform: speakerTransform(insert, boxWidth),
-					opacity: insert.hidden ? 0 : shown,
+					transform: speakerTransform(placed, boxWidth),
+					opacity: placed.hidden ? 0 : placed.shown,
 				}
 			: {};
+		// What a drag on the video changes: that picture's numbers, or that text's.
+		const move = (patch: { speakerScale?: number; speakerX?: number; speakerLift?: number }) => {
+			if (placed?.insert) onInsert?.(placed.insert.id, patch);
+			else if (placed?.text) onText?.(placed.text.id, patch);
+		};
+		const movable = Boolean(placed && !placed.hidden && (placed.insert ? onInsert : onText));
 		return (
 			<>
 				{/* Darken / Blur background while a text shows (BehindText dim, blur), under the text and the speaker. Blur in
 				    screen px (the video's px times scale), as gblur's sigma in cutout_filters is the video's px. */}
-				{layers.texts.map((t) => {
+				{[...layers.texts, ...layers.inserts.filter((i) => i.seeThrough)].map((t) => {
 					const show = backdropShown(t, outTime);
 					if (!show) return null;
 					const blur = t.blur ? `blur(${(t.blur * scale).toFixed(2)}px)` : undefined;
@@ -741,8 +818,9 @@ mode === "move"
 				<div className="pointer-events-none absolute inset-0" style={{ zIndex: 1, ...personStyle }}>
 					{person}
 				</div>
-				{/* While paused: drag the speaker to move them, a top corner to resize them. Writes the same numbers as the sliders. */}
-				{insert && !insert.hidden && !insert.seeThrough && !playing && onInsert && (
+				{/* While paused: drag the speaker to move them, a top corner to resize them. Writes the same numbers as the sliders.
+				    Only once they are cut out (person): before that an empty box could be dragged off the screen unseen. */}
+				{placed && movable && person && !playing && (
 					<div
 						title="Drag to move yourself. Drag a corner to resize."
 						onClick={(e) => speakerMoved.current && e.stopPropagation()}
@@ -753,7 +831,7 @@ mode === "move"
 							const r = e.currentTarget.getBoundingClientRect();
 							const corner = (e.target as HTMLElement).dataset.corner !== undefined;
 							const ax = r.left + r.width / 2;
-							speakerDrag.current = { corner, x: e.clientX, y: e.clientY, ax, ay: r.bottom, from: Math.hypot(e.clientX - ax, e.clientY - r.bottom), scale: insert.speakerScale, speakerX: insert.speakerX, lift: insert.speakerLift ?? 0 };
+							speakerDrag.current = { corner, x: e.clientX, y: e.clientY, ax, ay: r.bottom, from: Math.hypot(e.clientX - ax, e.clientY - r.bottom), scale: placed.speakerScale, speakerX: placed.speakerX, lift: placed.speakerLift };
 						}}
 						onPointerMove={(e) => {
 							const d = speakerDrag.current;
@@ -762,20 +840,36 @@ mode === "move"
 							speakerMoved.current = true;
 							if (d.corner) {
 								const scale = d.scale * (Math.hypot(e.clientX - d.ax, e.clientY - d.ay) / Math.max(1, d.from));
-								onInsert(insert.id, { speakerScale: Math.round(Math.min(INSERT.scale.max, Math.max(INSERT.scale.min, scale)) * 100) / 100 });
+								const speakerScale = Math.round(Math.min(INSERT.scale.max, Math.max(INSERT.scale.min, scale)) * 100) / 100;
+								const at = { speakerX: placed.speakerX, speakerLift: placed.speakerLift };
+								// Made small out near an edge, they would leave the screen: brought along.
+								move({ speakerScale, ...(speakerOnScreen({ speakerScale, ...at }) < SPEAKER_LOST && speakerDragged(at.speakerX, at.speakerLift, speakerScale)) });
 							} else {
-								const speakerX = d.speakerX + (e.clientX - d.x) / box.clientWidth;
-								const speakerLift = d.lift - (e.clientY - d.y) / box.clientHeight;
-								onInsert(insert.id, { speakerX: Math.round(Math.min(INSERT.stand.max, Math.max(INSERT.stand.min, speakerX)) * 1000) / 1000, speakerLift: Math.round(Math.min(INSERT.lift.max, Math.max(INSERT.lift.min, speakerLift)) * 1000) / 1000 });
+								move(speakerDragged(d.speakerX + (e.clientX - d.x) / box.clientWidth, d.lift - (e.clientY - d.y) / box.clientHeight, placed.speakerScale, { speakerX: d.speakerX, speakerLift: d.lift }));
 							}
 						}}
 						onPointerUp={() => (speakerDrag.current = null)}
 						className="absolute inset-0 cursor-move outline-2 -outline-offset-2 outline-blue-400 outline-dashed"
-						style={{ zIndex: 1, touchAction: "none", transformOrigin: "50% 100%", transform: speakerTransform(insert, boxWidth) }}
+						style={{ zIndex: 1, touchAction: "none", transformOrigin: "50% 100%", transform: speakerTransform(placed, boxWidth) }}
 					>
 						{["top-0 left-0", "top-0 right-0"].map((at) => (
-							<span key={at} data-corner="" className={`absolute ${at} h-4 w-4 cursor-nwse-resize rounded-sm bg-blue-400`} style={{ transform: `scale(${1 / insert.speakerScale})` }} />
+							<span key={at} data-corner="" className={`absolute ${at} h-4 w-4 cursor-nwse-resize rounded-sm bg-blue-400`} style={{ transform: `scale(${1 / placed.speakerScale})` }} />
 						))}
+					</div>
+				)}
+				{placed && movable && person && speakerOnScreen(placed) < SPEAKER_LOST && (
+					<div className="pointer-events-none absolute inset-x-0 top-1/4 flex justify-center px-2" style={{ zIndex: 3 }}>
+						<button
+							type="button"
+							onPointerDown={(e) => e.stopPropagation()}
+							onClick={(e) => {
+								e.stopPropagation(); // not also play
+								move({ speakerX: placed.insert ? 0.25 : 0.5, speakerLift: 0 });
+							}}
+							className="pointer-events-auto rounded-full bg-blue-600 px-3 py-1.5 text-center text-xs font-medium text-white shadow-lg hover:bg-blue-700"
+						>
+							You&apos;re off the screen here · Put me back
+						</button>
 					</div>
 				)}
 			</>
@@ -1021,16 +1115,19 @@ mode === "move"
 							title="Drag to move the subtitles"
 							style={{
 								position: "absolute",
-								left: SIDE_MARGIN,
-								right: SIDE_MARGIN,
+								// The whole width, so a line popping a little past its room stays centred, as in the final video. Its rows
+								// never wrap: each holds only what fits (useSubtitleFit), as the final video draws them.
+								left: 0,
+								right: 0,
+								whiteSpace: "nowrap",
 								// The extra row gap goes half under the last row in a browser: the bottom row stays put, as in the final video.
-								bottom: H * (line?.position ?? subtitle.position) - rowGap / 2,
+								bottom: H * (line?.position ?? subtitle.position) - (boxed ? BOX_PAD_Y : rowGap / 2),
 								textAlign: "center",
 								fontFamily: lineFace.family,
 								fontWeight: lineFace.weight,
-								fontSize: (subtitle.size / em) * motion.line,
-								lineHeight: em * (1 + rowGap / subtitle.size),
-								letterSpacing: subtitle.letterSpacing,
+								fontSize: ((subtitle.size * (line?.shrink ?? 1)) / em) * motion.line,
+								lineHeight: em * (1 + rowGap / (subtitle.size * (line?.shrink ?? 1))),
+								letterSpacing: subtitle.letterSpacing * (line?.shrink ?? 1), // an over-wide word shrinks, spacing and all
 								color: subtitle.textColor,
 								opacity: line ? 1 : 0.5,
 								cursor: "ns-resize",
@@ -1145,6 +1242,7 @@ lineHeight: `${row.size * size}px`,
 							</div>
 						);
 					})}
+					<GraphicLayer graphics={graphics} time={outTime} width={W} height={H} onChange={playing ? undefined : onGraphicsChange} />
 					{subtitle.logoImage ? (
 						// The logo picture, logoSize px wide, in its corner (the overlay in render.py). Keyed by the picture,
 						// so another Brand Kit's logo starts out loading, never showing the last one (LogoPicture).
@@ -1175,7 +1273,7 @@ lineHeight: `${row.size * size}px`,
 								WebkitTextStroke: `${LOGO.outline * 2}px ${logoNow.glow > 0 ? `rgb(${Math.round(255 * logoNow.glow)},${Math.round(255 * logoNow.glow)},${Math.round(255 * logoNow.glow)})` : "black"}`,
 								textShadow: logoNow.glow > 0 ? `0 0 ${LOGO_MOTION.glow * 2 * logoNow.glow}px white` : undefined,
 								paintOrder: "stroke fill",
-								whiteSpace: "nowrap",
+								whiteSpace: "pre", // one line, its spaces as typed, as the final video draws it (NO_WRAP in render.py)
 								opacity: logoNow.opacity,
 								transform: `scale(${logoNow.scale})`,
 								transformOrigin: logoOrigin,

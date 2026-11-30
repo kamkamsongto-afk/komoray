@@ -82,11 +82,11 @@ survives("Banner (a clip)", "src/lib/banners.ts", "Banner", {
 
 survives("Cutout picture or clip", "src/lib/behind.ts", "Insert", {
 	id: "a", kind: "video", file: "insert-abc.mp4", start: 1, end: 4, speakerScale: 0.6, speakerX: 0.7, hidden: true, name: "Mine", soft: 0.1, speakerLift: 0.1, picScale: 1.2, picX: 0.1, picY: -0.1, picRotate: 20,
-	seeThrough: false, picMotion: "tiltUp", picZoom: 0.3, picSpeed: 3, ...CLIP, ...FADES,
+	seeThrough: false, picMotion: "tiltUp", picZoom: 0.3, picSpeed: 3, dim: 0.3, blur: 8, ...CLIP, ...FADES,
 }, (x) => behind.readCutout({ texts: [], inserts: [x] })?.inserts[0]);
 
 survives("Cutout text", "src/lib/behind.ts", "BehindText", {
-	id: "a", text: "WOW", start: 1, end: 4, font: "kanit", size: 200, color: "#FFE600", stroke: 6, strokeColor: "#FF3B30", fx: "pulse", speed: "fast", y: 0.4, lineGap: 10, dim: 0.3, blur: 8, ...FADES,
+	id: "a", text: "WOW", start: 1, end: 4, font: "kanit", size: 200, color: "#FFE600", stroke: 6, strokeColor: "#FF3B30", fx: "pulse", speed: "fast", y: 0.4, lineGap: 10, dim: 0.3, blur: 8, speakerScale: 0.5, speakerX: 0.3, speakerLift: 0.1, soft: 0.1, ...FADES,
 }, (x) => behind.readCutout({ texts: [x], inserts: [] })?.texts[0], ["ownFont"]);
 
 // A text with a font of one's own (from 25 Nov, once the type has the field).
@@ -108,6 +108,35 @@ check("Subtitle style: reading it twice changes nothing", () => {
 	return same(style.readStyle(once), once);
 });
 
+// ---- motion graphics (docs/motion-graphics.md) ----
+survives(
+	"Graphic",
+	"src/lib/graphics.ts",
+	"Graphic",
+	{ id: "g1", kind: "arrow", start: 1, end: 8, style: "hand", angle: 270, x: 0.2, y: 0.8, size: 0.6, color: "#22D3EE", edge: 12, edgeColor: "#FFFFFF", anim: "bounce", timing: { mode: "times", times: 3, show: 2.5, gap: 1 }, ...FADES },
+	(g) => lib("src/lib/graphics").readGraphics([g])?.[0],
+);
+check("Motion graphics: rounds stay inside the strip, a gap apart, as many as asked", () => {
+	const { graphicRounds, ARROW_TIMING, LOWER_THIRD_TIMING, readTiming } = lib("src/lib/graphic-timing");
+	const spans = (start, end, timing) => graphicRounds(start, end, timing).map((r) => [r.from, r.to]);
+	return same(
+		[spans(0, 10, ARROW_TIMING), spans(5, 60, { mode: "times", times: 2, show: 1.5, gap: 3 }), spans(0, 95, LOWER_THIRD_TIMING), spans(0, 3, { mode: "to-end", times: 1, show: 1, gap: 0 }), spans(0, 4.6, ARROW_TIMING), spans(2, 2, ARROW_TIMING), readTiming({ mode: "x", times: 999, show: -1, gap: "3" }, ARROW_TIMING)],
+		[[[0, 1.5], [4.5, 6], [9, 10]], [[5, 6.5], [9.5, 11]], [[0, 30], [40, 70], [80, 95]], [[0, 1], [1, 2], [2, 3]], [[0, 1.5]], [], { mode: "to-end", times: 50, show: 0.5, gap: 3 }],
+	);
+});
+check("Motion graphics: every arrow fits its frame, points right, and its pieces go round the same way", () => {
+	const { arrowShape, ARROW_STYLES } = lib("src/lib/graphic-shapes");
+	const bad = Object.keys(ARROW_STYLES).filter((style) => {
+		const shape = [0, 180].flatMap((angle) => Object.values(arrowShape(style, angle)).flat());
+		const all = shape.flat();
+		const tip = Math.max(...all.map((p) => p[0]));
+		const outside = all.some(([x, y]) => !Number.isFinite(x + y) || Math.abs(x) > 500 || Math.abs(y) > 450);
+		const turns = new Set(shape.map((poly) => Math.sign(poly.reduce((sum, [x, y], i) => sum + x * poly[(i + 1) % poly.length][1] - poly[(i + 1) % poly.length][0] * y, 0))));
+		return outside || tip < 495 || turns.size !== 1;
+	});
+	return bad.length ? bad.join(", ") : null;
+});
+
 // ---- old bugs ----
 const w = (text, start, end) => ({ text, start, end });
 const said = (...texts) => texts.map((text, k) => w(text, k * 0.3, k * 0.3 + 0.28));
@@ -127,6 +156,29 @@ check("English: a count is not joined into one number (22 Nov)", () => same(text
 check("Thai numbers in words become digits (22 Nov)", () => same(texts(thaiNumbers.mergeThaiNumbers(said("ราคา", "สาม", "สิบ", "บาท"))), ["ราคา", "30", "บาท"]));
 check("Thai: ร้อย ละ (percent) is left as heard (22 Nov)", () => same(texts(thaiNumbers.mergeThaiNumbers(said("คิด", "เป็น", "ร้อย", "ละ"))), ["คิด", "เป็น", "ร้อย", "ละ"]));
 
+check("Thai: a letter on the wrong side of a long pause goes back to its word (28 Nov)", () => {
+	const pieces = [w("เว", 84.94, 85.09), w("ลาด", 85.09, 85.66), w("ัง", 88.9, 89.14), w("นั้น", 89.14, 89.3)];
+	const got = thaiWords.mergeThaiWords(thaiWords.mendAcrossPause(pieces)).map((x) => [x.text, x.start, x.end]);
+	return same(got, [["เวลา", 84.94, 85.66], ["ดังนั้น", 88.9, 89.3]]);
+});
+check("Thai: a short pause before a vowel mark still joins, nothing moved (13 Nov)", () => {
+	const pieces = [w("ส", 263, 263.35), w("่วน", 263.62, 263.9)];
+	return same([texts(thaiWords.mendAcrossPause(pieces)), texts(thaiWords.mergeThaiWords(thaiWords.mendAcrossPause(pieces)))], [["ส", "่วน"], ["ส่วน"]]);
+});
+
+check("Cutout: a speaker off the screen is noticed, and a drag can't lose them (28 Nov)", () => {
+	const { speakerOnScreen, speakerDragged, SPEAKER_LOST } = behind;
+	if (speakerOnScreen({ speakerScale: 0.65, speakerX: -0.5, speakerLift: -0.164 }) >= SPEAKER_LOST) return "the coach's lost speaker counts as seen";
+	if (speakerOnScreen({ speakerScale: 0.5, speakerX: 0.25, speakerLift: 0 }) < 0.99) return "a new picture's speaker counts as off the screen";
+	for (const scale of [0.25, 0.5, 1, 1.5])
+		for (const [x, lift] of [[-9, -9], [9, -9], [-9, 9], [9, 9]]) {
+			const got = speakerDragged(x, lift, scale);
+			if (speakerOnScreen({ speakerScale: scale, ...got }) < SPEAKER_LOST) return `dragged to ${x}, ${lift} at ${scale}: lost at ${JSON.stringify(got)}`;
+		}
+	const far = speakerDragged(-0.2, 0, 0.5, { speakerX: -0.2, speakerLift: 0 });
+	return far.speakerX === -0.2 ? null : `a speaker the slider put at -0.2 jumped to ${far.speakerX} on the first drag`;
+});
+
 check("Timeline: a strip stretched into its neighbour stops at it (17 Nov)", () => {
 	const memo = new Map();
 	rows.packRows([{ id: "a", start: 0, end: 2 }, { id: "b", start: 3, end: 5 }], "banners", 0, memo);
@@ -140,12 +192,206 @@ if (bugs.includes("findSilences` ตัดช่วงเงียบระห�
 	check("Silences: nothing cut between two numbers said close together (25 Nov)", () =>
 		same(silences.findSilences({ duration: 2, words: [w("59", 0, 0.3), w("0", 0.9, 1.2), w("บาท", 1.25, 2)] }), []));
 }
+if (bugs.includes("`mendBackwardWords`")) {
+	check("A word saved ending before it starts stays in the subtitles and is not cut as a silence (29 Nov)", () => {
+		const timeline = lib("src/lib/timeline");
+		const { fixedWords } = lib("src/lib/edit");
+		const { cutThaiWords } = lib("src/lib/newmm");
+		const words = [w("มัน", 31.24, 31.54), w("ส้าง", 33.4, 32.58), w("ความรู้สึก", 33.64, 34.36)];
+		const fixed = fixedWords(words, [{ from: 1, to: 2, text: "สร้างความรู้สึก" }], cutThaiWords);
+		const segments = timeline.keepSegments(40, [{ start: 31.463, end: 32.633 }, { start: 32.648, end: 32.924 }]);
+		const shown = timeline.subtitleLines(fixed, segments).flatMap((l) => l.parts.map((p) => p.text.trim())).join("");
+		const cut = silences.findSilences({ duration: 40, words }).filter((c) => c.start < 33.6 && c.end > 33.4);
+		return same([shown.includes("สร้างความรู้สึก"), cut], [true, []]);
+	});
+}
+if (bugs.includes("`findAddedWords`")) {
+	const A = lib("src/lib/added-words");
+	const E = lib("src/lib/edit");
+	const timeline = lib("src/lib/timeline");
+	const { cutThaiWords } = lib("src/lib/newmm");
+	// A waveform 100 s long: quiet, with a voice in each of these seconds.
+	const wave = (...voices) => Array.from({ length: 10000 }, (_, p) => (voices.some(([a, b]) => p >= Math.round(a * 100) && p < Math.round(b * 100)) ? 0.3 : 0.001));
+	// words: the clip's; from, to: the words the box was opened on; typed: what was saved.
+	const find = (words, from, to, typed, voices, more = {}) =>
+		A.findAddedWords({ words, from, to, before: words.slice(from, to + 1).map((x) => x.text), heard: true, after: typed, cut: cutThaiWords, manual: [], taken: [], peaks: wave(...voices, ...words.filter((x) => x.end > x.start).map((x) => [x.start, x.end])), loaded: 100, duration: 100, ...more });
+	const spots = (adds) => adds.map((a) => [a.text, a.at, a.start, a.end]);
+	// "เรา" 1.0-1.5, a voice nobody wrote down at 2.1-2.8, "ดี" 3.4-3.8.
+	const words = [w("เรา", 1.0, 1.5), w("ดี", 3.4, 3.8)];
+	const heardIt = [[2.1, 2.8]];
+	check("Words typed in that were never heard show where they are said, and that sound stays (29 Nov)", () => {
+		const after = find(words, 0, 0, "เรารู้สึก", heardIt);
+		const fixes = E.setFix([], 0, 0, "เรารู้สึก", "เรา", after);
+		const saved = E.readFixes(JSON.parse(JSON.stringify(fixes)), 2);
+		const cuts = silences.findSilences({ duration: 10, words });
+		const shown = (list, deleted = []) => {
+			const segments = timeline.keepSegments(10, E.allCuts({ duration: 10, words, cuts, fixes: list, deleted }));
+			return [segments.some((s) => 75 >= s.trim && 75 <= s.trim + s.frames), E.fixedWords(words, list, cutThaiWords, deleted).map((x) => [x.text, x.start, x.end])];
+		};
+		return same(
+			[spots(after), spots(find(words, 1, 1, "รู้สึกดี", heardIt)), spots(find(words, 0, 1, "เรารู้สึกดี", heardIt)), shown(saved), shown(fixes, [0])[0], spots(find([w("ส้าง", 1.0, 1.5), words[1]], 0, 0, "สร้างความรู้สึก", heardIt))],
+			[[["รู้สึก", 3, 2.1, 2.8]], [["รู้สึก", 0, 2.1, 2.8]], [["รู้สึก", 3, 2.1, 2.8]], [true, [["เรา", 1.0, 1.5], ["รู้สึก", 2.1, 2.8], ["ดี", 3.4, 3.8]]], false, [["ความรู้สึก", 5, 2.1, 2.8]]],
+		);
+	});
+	check("Typed-in words: a spelling put right, a hand cut or a silent pause places nothing (review, 29 Nov)", () => {
+		const english = [w("walk", 1.0, 1.4), w("home", 2.4, 2.8)];
+		const tail = [[1.5, 1.9]];
+		const backward = [w("ส้าง", 33.4, 32.58), w("ความรู้สึก", 33.64, 34.36)];
+		return same(
+			[
+				find(english, 0, 0, "walked", tail), find(english, 1, 1, "unhome", tail), find([w("คร", 1.0, 1.4), english[1]], 0, 0, "ครับ", tail), find([w("มาก", 1.0, 1.2), w("ครับ", 1.2, 1.4), english[1]], 0, 1, "มากกครับ", tail),
+				find(words, 0, 0, "เขา", heardIt), find(words, 0, 0, "เราๆ", heardIt), find(words, 1, 1, "ดีมาก", heardIt),
+				find(words, 0, 0, "เรารู้สึก", heardIt, { manual: [{ start: 1.5, end: 3.4 }] }),
+				find(words, 0, 0, "เรารู้สึก", heardIt, { taken: [{ start: 2.1, end: 2.8 }] }),
+				find(words, 0, 0, "เรารู้สึก", heardIt, { loaded: 2.4 }),
+				find(backward, 0, 0, "สร้างความ", [[33.4, 33.6]]),
+			].map(spots),
+			Array.from({ length: 11 }, () => []),
+		);
+	});
+	check("Typed-in words: only the voice next to them, never a long stretch of the pause (review, 29 Nov)", () => {
+		const last = [w("say", 1.5, 2.0)];
+		const late = [w("ok", 20, 20.4)];
+		return same(
+			[
+				find(last, 0, 0, "say today", [[2.4, 2.9], [38, 38.3]]),
+				find(late, 0, 0, "well ok", [[0.3, 0.45], [19.2, 19.7]]),
+				find(last, 0, 0, "say today", [[14, 14.3]]),
+				find(last, 0, 0, "say today", [[2.1, 30]]),
+				find([w("A", 1.0, 1.5), w("go", 1.52, 1.9)], 1, 1, "so go", [[1.2, 1.5]]),
+				// Typed-in sound right beside a deleted word: the room kept round it stops at that word.
+				A.addedSound([{ from: 1, to: 1, adds: [{ text: "so", at: 0, start: 1.55, end: 1.8 }] }], [0], [w("A", 1.0, 1.5), w("go", 1.9, 2.2)]).map((s) => [s.start, Math.round(s.end * 100) / 100]),
+			].map((x) => (x[0] && "text" in x[0] ? spots(x) : x)),
+			[[["today", 3, 2.4, 2.9]], [["well", 0, 19.2, 19.7]], [], [], [], [[1.5, 1.9]]],
+		);
+	});
+	// Saves in turn, as the edit box makes them: each finds the words typed in, then puts the fix.
+	const session = (clip, voices) => {
+		let fixes = [];
+		const peaks = wave(...voices, ...clip.map((x) => [x.start, x.end]));
+		return (from, to, typed) => {
+			const heard = !fixes.some((f) => f.to >= from && f.from <= to);
+			const showing = A.shownWords(fixes, clip, from, to, cutThaiWords);
+			const added = A.findAddedWords({ words: clip, from, to, before: showing.map((x) => x.text), heard, after: typed, cut: cutThaiWords, manual: [], taken: fixes.flatMap((f) => f.adds ?? []), peaks, loaded: Infinity, duration: 100 });
+			const original = clip.slice(from, to + 1).map((x) => x.text).join(/[ก-๙]/.test(clip[0].text) ? "" : " ");
+			fixes = E.setFix(fixes, from, to, typed, original, added, clip, cutThaiWords);
+			const shown = E.fixedWords(clip, fixes, cutThaiWords);
+			return { adds: fixes.flatMap((f) => f.adds ?? []).map((x) => [x.text, x.start]), times: shown.map((x) => [x.text, x.start]), inOrder: shown.every((x, k) => !k || x.start >= shown[k - 1].start - 0.001) };
+		};
+	};
+	// A heard word at 1.0, then silence with a voice at 2.0, then the next heard word.
+	const after = (first, second, typedFirst, ...then) => {
+		const save = session([w(first, 1.0, 1.5), w(second, 3.4, 3.8)], [[2.1, 2.8]]);
+		save(0, 0, typedFirst);
+		return then.map((text) => save(0, 0, text).adds);
+	};
+	// A voice at 2.1 before the heard word at 3.4.
+	const ahead = (heard, typedFirst, ...then) => {
+		const save = session([w("so", 1.0, 1.5), w(heard, 3.4, 3.8)], [[2.1, 2.8]]);
+		save(1, 1, typedFirst);
+		return then.map((text) => save(1, 1, text).adds);
+	};
+	check("Typed-in words: they keep their place through later corrections, and go when taken out (review, 29 Nov)", () =>
+		same(
+			[
+				after("เรา", "ดี", "เรารู้สึก", "เรารู้ตัว"), after("เรา", "ดี", "เรารู้สึก", "เรารู้สึกว่า"), after("เรา", "ดี", "เรารู้สึก", "เขารู้สึก"), after("เรา", "ดี", "เรารู้สึก", "เรา"),
+				ahead("cat", "my cat", "my hat"), ahead("there", "go there", "go where"), after("we", "go", "we should", "they should"), ahead("good", "very good", "very nice"),
+				ahead("good", "very good", "nice"), after("this", "fine", "this is", "This"), after("we", "go", "we should", "we."), after("um", "fine", "um welcome", "welcome"),
+			],
+			[
+				[[["รู้ตัว", 2.1]]], [[["รู้สึกว่า", 2.1]]], [[["รู้สึก", 2.1]]], [[]],
+				[[["my", 2.1]]], [[["go", 2.1]]], [[["should", 2.1]]], [[["very", 2.1]]],
+				[[]], [[]], [[]], [[["welcome", 2.1]]],
+			],
+		));
+	check("Typed-in words: a save over more words, or a second typed word, takes nothing away (review, 29 Nov)", () => {
+		const clip = [w("I", 0.2, 0.5), w("am", 0.6, 0.9), w("good", 3.4, 3.8)];
+		const wider = session(clip, [[2.1, 2.8]]);
+		wider(2, 2, "very good");
+		const same1 = wider(0, 2, "I am very good");
+		const two = session([w("we", 4.0, 4.4), w("go", 6.0, 6.4)], [[1.0, 1.5], [3.0, 3.5]]);
+		two(0, 0, "okay we");
+		const both = two(0, 0, "and okay we");
+		const twice = session([w("yes", 1.0, 1.4), w("fine", 3.4, 3.8)], [[2.1, 2.8]])(0, 0, "yes yes");
+		return same(
+			[same1.adds, same1.times.map((x) => x[1]), both.adds.map((x) => x[1]).includes(3.0), both.inOrder, twice.adds],
+			[[["very", 2.1]], [0.2, 0.6, 2.1, 3.4], true, true, [["yes", 2.1]]],
+		);
+	});
+	check("Typed-in words: a Thai one that joins its neighbour into one word keeps its sound (review, 29 Nov)", () => {
+		// "ควม" heard, "รัก" typed after it, then the first word's spelling put right: the dictionary reads "ความรัก".
+		const save = session([w("ควม", 1.0, 1.5), w("ดี", 3.4, 3.8)], [[2.1, 2.8]]);
+		save(0, 0, "ควมรัก");
+		const respelled = save(0, 0, "ความรัก");
+		const both = session([w("ความ", 1.0, 1.5), w("ดี", 3.4, 3.8)], [[2.1, 2.8]]);
+		both(1, 1, "รักดี");
+		const wider = both(0, 1, "ความรักดี");
+		// Taken out, it stays out.
+		const gone = both(0, 1, "ความดี");
+		return same([respelled.adds, wider.adds, gone.adds, respelled.inOrder], [[["รัก", 2.1]], [["รัก", 2.1]], [], true]);
+	});
+	check("Typed-in words: never out of order, and never a later sound in place of the one beside (review, 29 Nov)", () => {
+		// Retyped words ("Alpha"), then a word typed between them while the only unheard voice is further along.
+		const clip = [w("alpha", 1.0, 1.4), w("bravo", 1.7, 1.9), w("charlie", 3.0, 3.4), w("delta", 5.0, 5.4)];
+		const save = session(clip, [[3.8, 4.6]]);
+		save(0, 3, "Alpha bravo charlie delta");
+		const middle = save(0, 3, "Alpha hello bravo charlie delta");
+		const wrong = E.fixedWords(clip, [{ from: 1, to: 1, text: "bravo oh", adds: [{ text: "oh", at: 5, start: 0.2, end: 0.5 }] }], cutThaiWords);
+		const last = [w("say", 1.5, 2.0)];
+		const next = [w("go", 1.0, 1.4), w("now", 20, 20.4)];
+		return same(
+			[middle.adds, middle.inOrder, wrong.every((x, k) => !k || x.start >= wrong[k - 1].start), spots(find(last, 0, 0, "say today", [[38, 38.3]])), spots(find(next, 0, 0, "go there", [[18, 18.4]])), spots(find(next, 0, 0, "go to", [[1.7, 3.7], [6, 6.3]]))],
+			[[], true, true, [], [], []],
+		);
+	});
+}
+
+if (bugs.includes("`momentToSee`")) {
+	check("Pointer: an arrow changed while out of view is brought into view (29 Nov)", () => {
+		const { momentToSee, newArrow } = lib("src/lib/graphics");
+		const g = newArrow(0, 12);
+		return same([momentToSee(g, 0), momentToSee(g, 1), momentToSee(g, 3), momentToSee(g, 5.2), momentToSee(g, 100)], [0.65, null, 5.15, null, 9.65]);
+	});
+}
+
 if (bugs.includes("`uploadName`")) {
 	check("Uploads: no name can land on a file Komoray writes (25 Nov)", () => {
 		const { uploadName } = lib("src/lib/upload-name");
 		const written = ["final.mp4", "part.mp4", "proxy.mp4", "matte.mp4", "proxy-cutout.mp4", "access.json", "edit.json", "owner.json", "removed.json", "banner-a.mp4", "media-a.mp4", "insert-a.mp4"];
 		const bad = written.map((n) => [n, uploadName(n, "video/mp4")]).filter(([, stored]) => written.includes(stored) || !/^src-.*\.(mp4|mov)$/i.test(stored));
 		return bad.length ? JSON.stringify(bad) : null;
+	});
+}
+
+if (bugs.includes("`wordUse`, `thaiSpoken`")) {
+	check("Word pairs: a heard side of one or two Thai letters is never fixed everywhere by itself (28 Nov)", () => {
+		const { wordUse } = lib("src/lib/word-rules");
+		const dictionary = lib("src/lib/word-check").thaiWords;
+		const short = [["จ", "จา"], ["พ่", "พ่น"], ["อิ", "อิฐ"], ["โค้", "โค้ช"]].map(([h, f]) => `${h} ${wordUse(h, f, { ...dictionary, shared: true })}`);
+		return same([...short, wordUse("ผูหญิง", "ผู้หญิง", { ...dictionary, shared: true })], ["จ ai", "พ่ ai", "อิ ai", "โค้ ai", "always"]);
+	});
+}
+if (bugs.includes("`wordEdges`")) {
+	check("Word pairs: never cut down to part of a word the creator typed (28 Nov)", () => {
+		const { learnFromFix } = lib("src/lib/word-rules");
+		const { cutThaiWords } = lib("src/lib/newmm");
+		const learned = [[["คอม", "พิเตอร์"], "คอมพิวเตอร์"], [["โปร", "แกม"], "โปรแกรม"], [["ที่", "คอม", "พิเตอร์", "เลย"], "ที่คอมพิวเตอร์เลย"], [["ทีละ", "กอน"], "ทีละ ก้อน"]].map(([pieces, typed]) =>
+			learnFromFix(pieces, typed, cutThaiWords).pairs.map((p) => `${p.heard}>${p.fixed}`).join());
+		return same(learned, ["คอมพิเตอร์>คอมพิวเตอร์", "โปรแกม>โปรแกรม", "คอมพิเตอร์>คอมพิวเตอร์", "กอน>ก้อน"]);
+	});
+}
+
+if (bugs.includes("`agrees` ใน")) {
+	check("Word suggestions: a rule that would double a word or change a right one is counted as left (28 Nov)", () => {
+		const { suggestWords } = lib("src/lib/word-suggestions");
+		const { cutThaiWords, isThaiWord } = lib("src/lib/newmm");
+		const say = (...texts) => texts.map((text) => ({ text }));
+		const options = { cut: cutThaiWords, oneWord: isThaiWord, allowed: () => true, known: () => false, done: () => false, safe: () => false };
+		const left = (clip, heard) => suggestWords([clip], options).flatMap((s) => s.variants).find((v) => v.heard === heard)?.left;
+		const doubled = left({ words: say("เพราะ", "ฉ", "เรา", "เพราะ", "ฉ", "นั้น"), fixes: [{ from: 0, to: 1, text: "เพราะฉะนั้น" }, { from: 3, to: 5, text: "เพราะฉะนั้น" }], ai: [] }, "เพราะ ฉ");
+		const right = left({ words: say("ยาย", "กิน", "ยาย", "มา"), fixes: [{ from: 0, to: 0, text: "ยา" }], ai: [] }, "ยาย");
+		const added = suggestWords([{ words: say("ผม", "ไป"), fixes: [{ from: 0, to: 1, text: "ผมจะไม่ได้ไป" }], ai: [] }], options).length;
+		return same([doubled, right, added], [1, 1, 0]);
 	});
 }
 

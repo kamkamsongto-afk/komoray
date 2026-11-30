@@ -17,6 +17,7 @@ import math
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -134,7 +135,8 @@ FONTS = {
 # asked for smaller to draw letters as big as Kanit's.
 CYRILLIC_FONT = "Fira Sans Medium"
 CYRILLIC_SCALE = 1.2 / 1.58
-BOX_PADDING = 20  # the Box look: space around the letters, px
+BOX_PADDING = 20  # the Box look: space left and right of the letters, px
+BOX_PAD_Y = 5  # and above and below the line (BOX_PAD_Y in subtitle-style.ts)
 # To measure text for rounded boxes: each font's file, and its full height in ems (FONTS in subtitle-style.ts).
 FONT_FOLDER = "/usr/share/fonts/truetype/google/"
 FONT_FILES = {
@@ -258,7 +260,7 @@ def logo_picture_filters(parts: list[str], base: str, index: int, size: int, opa
     parts.append(f"[lgso][lgt]overlay={x}:{y}:format=auto:enable='{moving}'{out}")
 
 
-def logo_text_events(text: str, total: float, style: dict) -> list[str]:
+def logo_text_events(text: str, total: float, style: dict, margin_v: int = 0) -> list[str]:
     """The channel name's Dialogue lines: one for the whole video when always on, else one per showing, each coming in
     and going with ASS tags, linear as logo_in: alpha (see-through), fscx/fscy and its outline from its corner (Zoom; the
     preview's CSS scale shrinks the outline too, libass doesn't with fscx), a white outline with a glow that settles to
@@ -288,7 +290,7 @@ def logo_text_events(text: str, total: float, style: dict) -> list[str]:
             tags += f"\\3c&HFFFFFF&\\blur{glow}\\t(0,{d},\\3c&H000000&\\blur0)"
             if goes:
                 tags += f"\\t({show - d},{show},\\3c&HFFFFFF&\\blur{glow})"
-        lines.append(f"Dialogue: {LOGO_LAYER},{ass_time(a)},{ass_time(b)},Logo,,0,0,0,,{{{tags}{text}")
+        lines.append(f"Dialogue: {LOGO_LAYER},{ass_time(a)},{ass_time(b)},Logo,,0,0,{margin_v},,{{{NO_WRAP}{tags}{text}")  # 0: the style's margin
     return lines
 
 # The Free plan's watermark (WATERMARK in src/lib/watermark.ts, coach 18 Nov): the white word Komoray at 45% with a thin
@@ -361,6 +363,11 @@ def watermark_filters(parts: list[str], base: str, size: tuple[int, int], index:
         base = label
     return length
 
+
+# For a line placed by us, whose rows the preview never breaks (a banner's rows are `pre` and the channel name `nowrap`
+# in PlayerFrame): libass breaks no line by itself. Without it a row wider than the video less its side margins (920 of
+# 1080) was cut in two at a space, the halves on top of the rows next to it (coach, 28 Nov).
+NO_WRAP = "\\q2"
 
 # Banners (src/lib/banners.ts): sizes in px, fade in seconds, top of each place.
 BANNER = {"size": 72, "sub_size": 44, "padding": 28, "fade": 0.25}
@@ -480,19 +487,70 @@ def rename_font(path: str, family: str):
     Path(path).write_bytes(bytes(data))
 
 
+def font_face(style: dict, text: str = "", cyrillic: bool = False) -> tuple[str, float]:
+    """The font file a line is drawn with, and the height in ems the preview sizes it by (FONTS in subtitle-style.ts)."""
+    if style.get("font") == "own" and own_font_path(style, style.get("ownFont")):
+        return own_font_path(style, style.get("ownFont")), float((style.get("ownFont") or {}).get("height") or 1.58)
+    if style.get("font") != "own" and (cyrillic or re.search("[Ѐ-ԯ]", text)):
+        return FONT_FOLDER + "FiraSans-Medium.ttf", 1.58  # asked for smaller, drawn as big as Kanit's (CYRILLIC_SCALE)
+    name, height = FONT_FILES.get(style.get("font"), FONT_FILES["kanit"])
+    return FONT_FOLDER + name, height
+
+
+_heights: dict = {}
+
+
+def font_heights(path: str) -> tuple[float, float, float, float] | None:
+    """A font file's two heights, in ems: (ascent, descent) as browsers lay a line out (its typographic numbers where it
+    says to use them, else hhea) and (ascent, descent) as libass sizes it (the Windows numbers). None: not readable."""
+    import struct
+
+    if path not in _heights:
+        try:
+            data = Path(path).read_bytes()
+            count = struct.unpack_from(">H", data, 4)[0]
+            at = {data[12 + i * 16:16 + i * 16]: struct.unpack_from(">I", data, 20 + i * 16)[0] for i in range(count)}
+            upem = struct.unpack_from(">H", data, at[b"head"] + 18)[0]
+            ascent, descent = struct.unpack_from(">hh", data, at[b"hhea"] + 4)
+            os2 = at[b"OS/2"]
+            if struct.unpack_from(">H", data, os2 + 62)[0] & 128:  # USE_TYPO_METRICS
+                ascent, descent = struct.unpack_from(">hh", data, os2 + 68)
+            top, bottom = struct.unpack_from(">HH", data, os2 + 74)
+            _heights[path] = (ascent / upem, -descent / upem, top / upem, bottom / upem) if top + bottom else None
+        except (OSError, KeyError, struct.error) as err:
+            print("font heights not read:", path, type(err).__name__, file=sys.stderr)
+            _heights[path] = None
+    return _heights[path]
+
+
+def baseline_lift(face: tuple[str, float], size: float, full: float) -> float:
+    """px to move a line up so its letters sit where the preview draws them. The preview centres the font's own content
+    in a line `size` tall; libass makes the Windows height `full` and stands it on the line's bottom. Without this the
+    video's letters sat ~5 px lower in Kanit and ~24 px lower in the Russian font (coach, 28 Nov)."""
+    heights = font_heights(face[0])
+    if not heights:
+        return 0.0
+    ascent, descent, top, bottom = heights
+    em = size / face[1]
+    return (size - (ascent + descent) * em) / 2 + descent * em - full * bottom / (top + bottom)
+
+
+def middle_shift(face: tuple[str, float], size: float, full: float) -> float:
+    """The same for a line placed by its middle (\\an5: banners, text behind the speaker): px to add to its y."""
+    heights = font_heights(face[0])
+    if not heights:
+        return 0.0
+    ascent, descent, top, bottom = heights
+    return (ascent - descent) * (size / face[1]) / 2 - full * (top - bottom) / (2 * (top + bottom))
+
+
 def text_width(text: str, style: dict, size: float, spacing: int = 0, cyrillic: bool = False) -> float:
     """How wide libass draws this text, px, to draw a box around it: libass makes a font's full height the
     font size, and Thai needs real shaping to know its width. cyrillic: part of a line drawn in the Russian
     font (font_tag picks one font for a whole line)."""
     import uharfbuzz as hb
 
-    if style.get("font") == "own" and own_font_path(style, style.get("ownFont")):
-        path, height = own_font_path(style, style.get("ownFont")), float((style.get("ownFont") or {}).get("height") or 1.58)
-    elif style.get("font") != "own" and (cyrillic or re.search("[Ѐ-ԯ]", text)):
-        path, height = FONT_FOLDER + "FiraSans-Medium.ttf", 1.58  # asked for smaller, drawn as big as Kanit's (CYRILLIC_SCALE)
-    else:
-        name, height = FONT_FILES.get(style.get("font"), FONT_FILES["kanit"])
-        path = FONT_FOLDER + name
+    path, height = font_face(style, text, cyrillic)
     if path not in _shapers:
         face = hb.Face(hb.Blob.from_file_path(path))
         _shapers[path] = (hb.Font(face), face.upem)
@@ -617,7 +675,7 @@ def banner_frames(b, rows, looks, box, fill_colour, ink, centre, box_middle, mid
         for (row_text, _), middle, look, shift in zip(rows, middles, looks, shifts):
             y = box_middle + (middle - box_middle) * scale + dy
             grow = size * scale * 100
-            events.append(f"Dialogue: {layer + 1},{when},Banner,,0,0,0,,{{\\an5{spin_f}{edge}\\shad0\\1c{ink}\\alpha{alpha_of(opacity)}{look}\\pos({centre + shift * scale + dx:.1f},{y:.1f})\\fscx{grow:.2f}\\fscy{grow:.2f}}}{row_text}")
+            events.append(f"Dialogue: {layer + 1},{when},Banner,,0,0,0,,{{{NO_WRAP}\\an5{spin_f}{edge}\\shad0\\1c{ink}\\alpha{alpha_of(opacity)}{look}\\pos({centre + shift * scale + dx:.1f},{y:.1f})\\fscx{grow:.2f}\\fscy{grow:.2f}}}{row_text}")
     spin_s = f"\\org({centre:.1f},{box_middle:.1f})\\frz{-turn:g}" if turn else ""
     if last / FPS < end:
         # Settled: still until the end, then the fade out, as banner_motion does it.
@@ -626,7 +684,7 @@ def banner_frames(b, rows, looks, box, fill_colour, ink, centre, box_middle, mid
         if not b.get("noBox"):
             events.append(f"Dialogue: {layer},{rest},Banner,,0,0,0,,{{\\an5{spin_s}\\bord0\\shad0{fill_colour}\\pos({centre:.0f},{box_middle:.0f})\\fad(0,{fade})\\p1}}{box}{{\\p0}}")
         for (row_text, _), middle, look, shift in zip(rows, middles, looks, shifts):
-            events.append(f"Dialogue: {layer + 1},{rest},Banner,,0,0,0,,{{\\an5{spin_s}{edge}\\shad0\\1c{ink}{look}\\pos({centre + shift:.0f},{middle:.0f})\\fad(0,{fade})\\fscx{size * 100:g}\\fscy{size * 100:g}}}{row_text}")
+            events.append(f"Dialogue: {layer + 1},{rest},Banner,,0,0,0,,{{{NO_WRAP}\\an5{spin_s}{edge}\\shad0\\1c{ink}{look}\\pos({centre + shift:.0f},{middle:.0f})\\fad(0,{fade})\\fscx{size * 100:g}\\fscy{size * 100:g}}}{row_text}")
     return events
 
 
@@ -706,9 +764,12 @@ def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16"
         box = rounded_box(box_width, tall, radius)
         named = f"\\fn{name}" if name else ""
         looks = []
-        for row_text, row_size in rows:
+        for k, (row_text, row_size) in enumerate(rows):
             font = font_tag(row_text, row_own, row_size)
             looks.append(font or f"{named}\\fs{row_size}")
+            # Each row's letters moved to where the preview draws them in this font; the box stays (middle_shift).
+            drawn = row_size * size
+            middles[k] += middle_shift(font_face(row_style, row_text, bool(font)), drawn, drawn * (CYRILLIC_SCALE if font else 1))
         anim, seconds = b.get("anim") or "fade", end - start
         grows = anim in ("pop", "bounce", "pulse")
         layer += 2
@@ -720,7 +781,384 @@ def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16"
         if not b.get("noBox"):
             events.append(f"Dialogue: {layer - 2},{ass_time(start)},{ass_time(end)},Banner,,0,0,0,,{{\\an5{spin}\\bord0\\shad0{fill}{banner_motion(anim, centre, box_middle, seconds, 1, fades_of(b), roll)}\\p1}}{box}{{\\p0}}")
         for (row_text, _), middle, look, shift in zip(rows, middles, looks, shifts):
-            events.append(f"Dialogue: {layer - 1},{ass_time(start)},{ass_time(end)},Banner,,0,0,0,,{{\\an5{spin}{edge}\\shad0\\1c{ink}{look}{banner_motion(anim, centre + shift, middle, seconds, size, fades_of(b), roll)}}}{row_text}")
+            events.append(f"Dialogue: {layer - 1},{ass_time(start)},{ass_time(end)},Banner,,0,0,0,,{{{NO_WRAP}\\an5{spin}{edge}\\shad0\\1c{ink}{look}{banner_motion(anim, centre + shift, middle, seconds, size, fades_of(b), roll)}}}{row_text}")
+    return events
+
+
+# ---- Motion graphics (src/lib/graphics.ts, graphic-shapes.ts, graphic-timing.ts): so far the arrows. Every function
+# here has a twin there under the web name; npm run check compares what they give.
+GRAPHIC = {"fade": 0.25, "bounce": 0.12, "beat": 0.6, "size": (0.05, 1.5), "edge": (0, 40)}
+GRAPHIC_SLIDE = [(0, 1), (0.12, 0.45), (0.24, 0.15), (0.4, 0)]  # SLIDE in graphics.ts
+GRAPHIC_BEAT = [(0, 0), (0.25, 0.7), (0.5, 1), (0.75, 0.7)]  # BEAT in graphics.ts
+GRAPHIC_TIMING = {"mode": "to-end", "times": 1, "show": 1.5, "gap": 3}  # ARROW_TIMING
+SHINE = {"after": 0.25, "long": 0.8, "every": 1.6, "bands": [(0.64, 0.07), (0.54, 0.08), (0.45, 0.08), (0.36, 0.09), (0.28, 0.1), (0.2, 0.11), (0.13, 0.12), (0.07, 0.14)]}  # SHINE in graphics.ts
+GRAPHIC_ANIMS = ("slide", "bounce", "reflect")
+GRAPHIC_LIMITS = {"times": (1, 50), "show": (0.5, 120), "gap": (0, 60)}  # GRAPHIC_TIMES, GRAPHIC_SHOW, GRAPHIC_GAP
+ARROW_STYLES = ("classic", "hand", "brush", "curved", "sharp", "dashed")
+GRAPHIC_LAYER = 50  # over every banner (3..43), under the channel name or logo (LOGO_LAYER)
+MAX_GRAPHICS = 20
+
+
+def read_timing(value) -> dict:
+    """readTiming in graphic-timing.ts."""
+    raw = value if isinstance(value, dict) else {}
+
+    def within(name: str) -> float:
+        n, (low, high) = raw.get(name), GRAPHIC_LIMITS[name]
+        if isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n):
+            return GRAPHIC_TIMING[name]
+        return js_round(min(high, max(low, n)) * 10) / 10
+
+    mode = raw.get("mode") if raw.get("mode") in ("times", "to-end") else GRAPHIC_TIMING["mode"]
+    return {"mode": mode, "times": js_round(within("times")), "show": within("show"), "gap": within("gap")}
+
+
+def graphic_rounds(start: float, end: float, timing: dict) -> list[tuple[float, float]]:
+    """graphicRounds: each time it shows, from the strip's start, none past its end."""
+    out = []
+    for k in range(timing["times"] if timing["mode"] == "times" else 1000):
+        a = js_round((start + k * (timing["show"] + timing["gap"])) * 1000) / 1000
+        b = min(end, js_round((a + timing["show"]) * 1000) / 1000)
+        if a >= end or (k > 0 and b - a < 0.2):
+            break
+        out.append((a, b))
+    return out
+
+
+def _tenths(polygons: list) -> list:
+    """finish in graphic-shapes.ts: rounded to a tenth, every polygon the same way round."""
+    return [_clockwise([(js_round(x * 10) / 10, js_round(y * 10) / 10) for x, y in polygon]) for polygon in polygons]
+
+
+def _clockwise(polygon: list) -> list:
+    area = sum(x * polygon[(i + 1) % len(polygon)][1] - polygon[(i + 1) % len(polygon)][0] * y for i, (x, y) in enumerate(polygon))
+    return polygon if area >= 0 else polygon[::-1]
+
+
+def _headed(half, back, reach, neck=None):
+    neck = back if neck is None else neck
+    return [(-500, -half), (neck, -half), (back, -reach), (500, 0), (back, reach), (neck, half), (-500, half)]
+
+
+def _bar(a, b, half):
+    return [(a, -half), (b, -half), (b, half), (a, half)]
+
+
+def _curve(a, b, c, d, steps=8):
+    out = []
+    for i in range(steps):
+        p = (i + 1) / steps
+        q = 1 - p
+        out.append((q * q * q * a[0] + 3 * q * q * p * b[0] + 3 * q * p * p * c[0] + p * p * p * d[0],
+                    q * q * q * a[1] + 3 * q * q * p * b[1] + 3 * q * p * p * c[1] + p * p * p * d[1]))
+    return out
+
+
+def _hand() -> dict:
+    def half(cx, cy, r):
+        return [(cx - r * math.cos(i * math.pi / 12), cy - r * math.sin(i * math.pi / 12)) for i in range(13)]
+
+    outline = [
+        (143, 286),
+        *half(170, 68, 27),
+        *half(224, 158, 27),
+        *half(278, 183, 27),
+        *half(332.5, 209, 27.5),
+        (360, 318),
+        *_curve((360, 318), (360, 382), (318, 424), (250, 424)),
+        (226, 424),
+        *_curve((226, 424), (182, 424), (150, 400), (124, 366)),
+        (76, 296),
+        *_curve((76, 296), (48, 258), (66, 232), (90, 231)),
+        *_curve((90, 231), (110, 231), (122, 244), (143, 286), 6),
+    ]
+
+    def line(x, a, b):
+        return [*half(x, a, 9), *[(2 * x - px, 2 * b - py) for px, py in half(x, b, 9)]]
+
+    def turn(polygon):
+        return [((232.5 - y) * (1000 / 383), (x - 212) * (1000 / 383)) for x, y in polygon]
+
+    return {"fill": _tenths([turn(outline)]), "marks": _tenths([turn(line(197, 150, 224)), turn(line(251, 176, 236)), turn(line(305, 202, 244))])}
+
+
+def _dice(seed: int):
+    state = [seed]
+
+    def roll() -> float:
+        state[0] = (state[0] * 48271) % 2147483647
+        return state[0] / 2147483647
+
+    return roll
+
+
+def _stroke(a, b, c, width, hairs, dry, loaded, roll) -> list:
+    steps = 16
+    out = []
+    for k in range(hairs):
+        side = -0.86 + (1.72 * k) / (hairs - 1)
+        start = dry * roll() * (1 if k % 2 else 0.45)
+        wave = roll() * 6.283
+        left, right = [], []
+        for i in range(steps + 1):
+            p = start + ((1 - start) * i) / steps
+            q = 1 - p
+            x = q * q * a[0] + 2 * q * p * b[0] + p * p * c[0]
+            y = q * q * a[1] + 2 * q * p * b[1] + p * p * c[1]
+            dx = 2 * q * (b[0] - a[0]) + 2 * p * (c[0] - b[0])
+            dy = 2 * q * (b[1] - a[1]) + 2 * p * (c[1] - b[1])
+            long = math.hypot(dx, dy)
+            nx, ny = -dy / long, dx / long
+            wide = width(p)
+            at = side * wide + 0.05 * wide * math.sin(p * 23 + wave)
+            thick = wide * (0.07 + 0.072 * min(1, p / loaded)) * min(1, 0.25 + (p - start) * 9)
+            left.append((x + nx * (at + thick), y + ny * (at + thick)))
+            right.append((x + nx * (at - thick), y + ny * (at - thick)))
+        out.append(left + right[::-1])
+    return out
+
+
+def _brush() -> dict:
+    roll = _dice(20261129)
+    sweep = _stroke((-490, -48), (-120, 196), (430, -74), lambda p: 24 + 34 * min(1, p / 0.7), 8, 0.2, 0.72, roll)
+    upper = _stroke((150, -214), (330, -168), (478, -82), lambda p: 34 + 14 * p, 9, 0.16, 0.42, roll)
+    lower = _stroke((318, 226), (392, 78), (478, -80), lambda p: 34 + 14 * p, 9, 0.16, 0.42, roll)
+    point = [(500, -84), (468, -118), (420, -118), (396, -76), (414, -30), (466, -36)]
+    flecks = []
+    for i in range(16):
+        p = 0.02 + 0.5 * roll()
+        q = 1 - p
+        x = max(-490, q * q * -490 + 2 * q * p * -120 + p * p * 430)
+        y = q * q * -48 + 2 * q * p * 196 + p * p * -74 + (1 if i % 2 else -1) * (34 + 34 * p + 16 * roll())
+        r = 3 + 6 * roll()
+        flecks.append([(x - r * 1.6, y), (x, y - r * 0.7), (x + r * 1.2, y + r * 0.2), (x - r * 0.2, y + r * 0.7)])
+    kept = [[(min(500, max(-500, x)), y) for x, y in polygon] for polygon in [*sweep, *upper, *lower, point, *flecks]]
+    return {"fill": _tenths(kept), "marks": []}
+
+
+def _curved() -> dict:
+    a, b, c = (-478, 250), (-230, -50), (262, 0)
+    steps = 28
+
+    def at(t):
+        u = 1 - t
+        p = (u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1])
+        d = (2 * u * (b[0] - a[0]) + 2 * t * (c[0] - b[0]), 2 * u * (b[1] - a[1]) + 2 * t * (c[1] - b[1]))
+        long = math.hypot(*d)
+        return p, (d[0] / long, d[1] / long)
+
+    def edge(side):
+        out = []
+        for i in range(steps + 1):
+            p, along = at(i / steps)
+            half = 16 + 44 * (i / steps)
+            out.append((p[0] - side * along[1] * half, p[1] + side * along[0] * half))
+        return out
+
+    p, along = at(1)
+    head = [
+        (p[0] - along[0] * 20 + along[1] * 168, p[1] - along[1] * 20 - along[0] * 168),
+        (p[0] + along[0] * 238, p[1] + along[1] * 238),
+        (p[0] - along[0] * 20 - along[1] * 168, p[1] - along[1] * 20 + along[0] * 168),
+    ]
+    return {"fill": _tenths([edge(-1) + edge(1)[::-1], head]), "marks": []}
+
+
+def arrow_shape(style: str, angle: float = 0) -> dict:
+    """arrowShape: the outline pointing right; a hand that will point leftwards is mirrored first."""
+    turned = angle % 360
+    if style == "hand":
+        shape = _hand()
+        if turned <= 90 or turned >= 270:
+            return shape
+        return {name: [_clockwise([(x, 0 if y == 0 else -y) for x, y in polygon]) for polygon in shape[name]] for name in shape}
+    if style == "brush":
+        return _brush()
+    if style == "curved":
+        return _curved()
+    if style == "sharp":
+        polygons = [_headed(36, 20, 215, 185)]
+    elif style == "dashed":
+        polygons = [_bar(-500, -372, 46), _bar(-288, -160, 46), _bar(-76, 52, 46), [(128, -52), (180, -52), (180, -180), (500, 0), (180, 180), (180, 52), (128, 52)]]
+    else:
+        polygons = [_headed(55, 170, 175)]
+    return {"fill": _tenths(polygons), "marks": []}
+
+
+def read_graphic(g) -> dict | None:
+    """One saved arrow with every value inside its limits, or None."""
+    if not isinstance(g, dict) or g.get("kind") != "arrow":
+        return None
+
+    def number(name, other, low, high):
+        n = g.get(name)
+        ok = not isinstance(n, bool) and isinstance(n, (int, float)) and math.isfinite(n)
+        return min(high, max(low, n)) if ok else other
+
+    def colour(name, other):
+        c = g.get(name)
+        return c if isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c) else other
+
+    start, end = number("start", 0, 0, 1e6), number("end", 0, 0, 1e6)
+    if end <= start:
+        return None
+    return {
+        "start": start, "end": end,
+        "style": g.get("style") if g.get("style") in ARROW_STYLES else "classic",
+        "angle": number("angle", 0, -360000, 360000) % 360,
+        "x": number("x", 0.5, 0, 1), "y": number("y", 0.5, 0, 1),
+        "size": number("size", 0.35, *GRAPHIC["size"]),
+        "color": colour("color", "#FFE600"), "edge": number("edge", 0, *GRAPHIC["edge"]), "edgeColor": colour("edgeColor", "#000000"),
+        "anim": g.get("anim") if g.get("anim") in GRAPHIC_ANIMS else "reflect",
+        "fadeIn": g.get("fadeIn") is not False, "fadeOut": g.get("fadeOut") is not False,
+        "timing": read_timing(g.get("timing")),
+    }
+
+
+def _along(keys: list, t: float) -> float:
+    if t <= keys[0][0]:
+        return keys[0][1]
+    for a, b in zip(keys, keys[1:]):
+        if t < b[0]:
+            return a[1] + ((b[1] - a[1]) * (t - a[0])) / (b[0] - a[0])
+    return keys[-1][1]
+
+
+def slide_reach(g: dict, width: int, height: int) -> float:
+    """slideReach: px behind its place a sliding graphic starts, just wholly off the video."""
+    out = g["size"] * width * 0.5 + g["edge"]
+    turn = (g["angle"] * math.pi) / 180
+    reach = []
+    for way, at, whole in ((math.cos(turn), g["x"] * width, width), (math.sin(turn), g["y"] * height, height)):
+        if way > 0.001:
+            reach.append((at + out) / way)
+        elif way < -0.001:
+            reach.append((whole - at + out) / -way)
+    return min(reach)
+
+
+def graphic_keys(g: dict, a: float, b: float, width: int, height: int) -> list[tuple[float, float, float]]:
+    """graphicKeys: one round's key moments (second, how solid, px behind its place)."""
+    def centi(t):
+        return js_round(t * 100) / 100
+
+    start, end = centi(a), centi(b)
+    if end <= start:
+        return []
+    # Fading in and out, each by its switch (graphicKeys).
+    on_in, on_out = fades_of(g)
+    room = (end - start) / 2 if on_in and on_out else end - start
+    peak = min(1, room / GRAPHIC["fade"]) if on_in or on_out else 1
+    ramp = min(GRAPHIC["fade"], room)
+    strength = [(start, 0 if on_in else peak), *([(centi(start + ramp), peak)] if on_in else []),
+                *([(centi(end - ramp), peak)] if on_out else []), (end, 0 if on_out else peak)]
+    back = [(start, 0)]
+    if g["anim"] == "slide":
+        reach = slide_reach(g, width, height)
+        back = [(centi(start + after), reach * share) for after, share in GRAPHIC_SLIDE]
+    elif g["anim"] == "bounce":
+        nudge = GRAPHIC["bounce"] * g["size"] * width
+        back = []
+        beat = 0
+        while start + beat * GRAPHIC["beat"] <= end:
+            back += [(centi(start + (beat + share) * GRAPHIC["beat"]), nudge * much) for share, much in GRAPHIC_BEAT]
+            beat += 1
+    times = sorted(t for t in {start, end, *[k[0] for k in strength], *[k[0] for k in back]} if start <= t <= end)
+    return [(t, _along(strength, t), _along(back, t)) for t in times]
+
+
+def shine_sweeps(g: dict, a: float, b: float) -> list[tuple[float, float]]:
+    """shineSweeps: the light's passes over one round of a Reflect graphic (start, where it is cut short)."""
+    def centi(t):
+        return js_round(t * 100) / 100
+
+    out = []
+    if g["anim"] != "reflect":
+        return out
+    last = centi(b - SHINE["after"])
+    k = 0
+    while True:
+        start = centi(a + SHINE["after"] + k * SHINE["every"])
+        end = min(last, centi(start + SHINE["long"]))
+        if end - start < 0.1:
+            return out
+        out.append((start, end))
+        k += 1
+
+
+def shine_band(left: float, right: float, p: float, share: float) -> tuple[float, float]:
+    """shineBand: one band's left and right edge, p of the way across."""
+    span = right - left
+    widest = span * SHINE["bands"][0][0]
+    middle = left - widest / 2 + p * (span + widest)
+    return middle - (span * share) / 2, middle + (span * share) / 2
+
+
+def shine_colour(colour: str) -> str:
+    """shineColor: white, or a pale blue on a nearly white arrow."""
+    n = int(colour[1:], 16)
+    return "#8FD0FF" if 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 225 else "#FFFFFF"
+
+
+def graphic_outline(g: dict, width: int) -> dict:
+    """graphicOutline: its polygons turned and sized, px from its middle."""
+    scale = (g["size"] * width) / 1000
+    turn = (g["angle"] * math.pi) / 180
+    cos, sin = math.cos(turn), math.sin(turn)
+    shape = arrow_shape(g["style"], g["angle"])
+    return {name: [[(scale * (x * cos - y * sin), scale * (x * sin + y * cos)) for x, y in polygon] for polygon in shape[name]] for name in shape}
+
+
+def graphic_events(graphics: list | None, width: int, height: int) -> list[str]:
+    """The ASS events of the motion graphics: one drawing per stretch between two key moments, moving and fading in a
+    straight line across it, as graphicPose does in the preview. Fill and outline on one layer, a hand's finger lines
+    on the next; each graphic over the one before it."""
+    events = []
+    for index, raw in enumerate((graphics or [])[:MAX_GRAPHICS]):
+        g = read_graphic(raw)
+        if not g:
+            continue
+        outline = graphic_outline(g, width)
+        every = [p for polygons in outline.values() for polygon in polygons for p in polygon]
+        left, top = min(x for x, _ in every), min(y for _, y in every)
+        turn = (g["angle"] * math.pi) / 180
+        parts = []
+        for name, colour, edge in (("fill", g["color"], g["edge"]), ("marks", g["edgeColor"], 0)):
+            if not outline[name]:
+                continue
+            # \p4: coordinates in eighths of a px. All from the drawing's own top left, which \pos then places.
+            path = " ".join(
+                "m " + " l ".join(f"{round((x - left) * 8)} {round((y - top) * 8)}" for x, y in polygon)
+                for polygon in outline[name]
+            )
+            look = f"\\bord{edge:g}\\3c{ass_colour(g['edgeColor'])}" if edge > 0 else "\\bord0"
+            parts.append((name, path, f"\\an7\\shad0{look}\\1c{ass_colour(colour)}"))
+        for a, b in graphic_rounds(g["start"], g["end"], g["timing"]):
+            keys = graphic_keys(g, a, b, width, height)
+            for (t0, o0, d0), (t1, o1, d1) in zip(keys, keys[1:]):
+                if max(o0, o1) <= 0.004:
+                    continue
+                x0, y0 = g["x"] * width - math.cos(turn) * d0 + left, g["y"] * height - math.sin(turn) * d0 + top
+                x1, y1 = g["x"] * width - math.cos(turn) * d1 + left, g["y"] * height - math.sin(turn) * d1 + top
+                where = f"\\pos({x0:.2f},{y0:.2f})" if abs(x1 - x0) + abs(y1 - y0) < 0.01 else f"\\move({x0:.2f},{y0:.2f},{x1:.2f},{y1:.2f})"
+                ms = js_round((t1 - t0) * 1000)
+                a0, a1 = round((1 - o0) * 255), round((1 - o1) * 255)
+                alpha = "" if a0 == a1 == 0 else f"\\alpha&H{a0:02X}&" if a0 == a1 else f"\\fade({a0},{a1},{a1},0,{ms},{ms},{ms})"
+                for name, path, look in parts:
+                    events.append(f"Dialogue: {GRAPHIC_LAYER + 3 * index + (2 if name == 'marks' else 0)},{ass_time(t0)},{ass_time(t1)},Banner,,0,0,0,,{{{look}{where}{alpha}\\p4}}{path}{{\\p0}}")
+            # Reflect: the shape again in the light's colour, seen only through a band that crosses it (\\clip moving).
+            xs = [x for polygon in outline["fill"] for x, _ in polygon]
+            edge_left, edge_right = min(xs), max(xs)
+            cx, cy = g["x"] * width, g["y"] * height
+            clip_top, clip_bottom = math.floor(cy + top), math.ceil(cy + max(y for _, y in every))
+            for from_, end in shine_sweeps(g, js_round(a * 100) / 100, js_round(b * 100) / 100):
+                for share, solid in SHINE["bands"]:
+                    l0, r0 = shine_band(edge_left, edge_right, 0, share)
+                    l1, r1 = shine_band(edge_left, edge_right, (end - from_) / SHINE["long"], share)
+                    look = f"\\an7\\shad0\\bord0\\1c{ass_colour(shine_colour(g['color']))}\\alpha{alpha_of(solid)}"
+                    clip = (f"\\clip({js_round(cx + l0)},{clip_top},{js_round(cx + r0)},{clip_bottom})"
+                            f"\\t(\\clip({js_round(cx + l1)},{clip_top},{js_round(cx + r1)},{clip_bottom}))")
+                    events.append(f"Dialogue: {GRAPHIC_LAYER + 3 * index + 1},{ass_time(from_)},{ass_time(end)},Banner,,0,0,0,,{{{look}\\pos({cx + left:.2f},{cy + top:.2f}){clip}\\p4}}{parts[0][1]}{{\\p0}}")
     return events
 
 
@@ -820,6 +1258,9 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
         own = b.get("ownFont")
         if b.get("font") == "own" and own_font_path(style or {}, own) and own_font_family(style or {}, own):
             font = own_font_family(style or {}, own)
+        # Its rows moved to where the preview draws them in this font (middle_shift).
+        shown = {**(style or {}), "font": b.get("font") if b.get("font") in FONTS or b.get("font") == "own" else "kanit", "ownFont": own}
+        shift = middle_shift(font_face(shown), int(b["size"]), int(b["size"]))
         stroke = int(b.get("stroke") or 0)
         look = f"\\fn{font}\\fs{int(b['size'])}\\1c{ass_colour(b.get('color', '#FFFFFF'))}\\3c{ass_colour(b.get('strokeColor', '#000000'))}\\bord{stroke}\\shad2\\4c&H000000&"
         for f in range(math.ceil(float(b["start"]) * FPS), math.ceil(float(b["end"]) * FPS)):
@@ -828,7 +1269,7 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
                     continue
                 an = {"center": 5, "left": 4, "right": 6}[pose["align"]]
                 for r, row in enumerate(rows):
-                    y = pose["y"] + (r - (len(rows) - 1) / 2) * row_step * pose["sy"]
+                    y = pose["y"] + ((r - (len(rows) - 1) / 2) * row_step + shift) * pose["sy"]
                     # The soft shadow under the letters, as in the preview (roundOutline in PlayerFrame): 40% black.
                     tags = (
                         f"\\an{an}\\pos({pose['x']:.1f},{y:.1f})\\fscx{pose['sx'] * 100:.2f}\\fscy{pose['sy'] * 100:.2f}"
@@ -914,6 +1355,16 @@ def layout_file_zoom(l: dict, seconds: float, size: tuple[int, int]) -> str:
     return bg_motion_filter(l.get("fileMotion"), l.get("fileMotionZoom") if l.get("fileMotionZoom") is not None else INSERT_ZOOM, l.get("fileMotionSpeed") if l.get("fileMotionSpeed") is not None else 1.0, seconds, size, f"0x{colour}")
 
 
+def speaker_places(inserts: list[dict], texts: list[dict]) -> tuple[list[tuple[dict, list[dict]]], list[dict]]:
+    """Who places a smaller speaker, and when (speakerLayer in behind.ts). First: each picture that doesn't hide them
+    and each text that makes them smaller, with the layers that take them over while those show (a later picture; for a
+    text, any picture and a later such text). Second: every layer during which the full-size speaker is not drawn."""
+    placing = [t for t in texts if t.get("speakerScale") is not None]
+    smalls = [(ins, inserts[n + 1 :]) for n, ins in enumerate(inserts) if not ins.get("hidden")]
+    smalls += [(t, [*inserts, *placing[n + 1 :]]) for n, t in enumerate(placing)]
+    return smalls, [*inserts, *placing]
+
+
 def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: dict, inputs: dict) -> str:
     """Puts the cutout layers on the joined video `base`, in the preview's order (PlayerFrame): text behind
     the speaker, then each picture or clip fading in over the whole picture, then the speaker cut out
@@ -922,16 +1373,14 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
     W, H = size
     inserts = cutout.get("inserts") or []
     person = "matte" in inputs
-    smalls = [i for i in inserts if not i.get("hidden")] if person else []
-    # Two pictures at once: the speaker goes by the one on top, the later in the list (Bring forward, lib/layers.ts),
-    # as the preview does (PlayerFrame). So a smaller speaker is only drawn while no later picture shows, hidden or not.
-    later = {id(ins): "+".join(f"between(t,{float(k['start']):.3f},{float(k['end']):.3f})" for k in inserts[n + 1 :]) for n, ins in enumerate(inserts)}
+    smalls, taken = speaker_places(inserts, cutout.get("texts") or []) if person else ([], [])
     if person:
         parts.append(f"{base}split=2[cbg][cpic]")
         base = "[cbg]"
     # Darken / Blur background while a text shows (dim, blur in behind.ts): the picture under the speaker blurred (gblur's
     # sigma is CSS blur's px) with black laid over at dim, only for the text's time, fading in and out like backdropShown.
-    for j, t in enumerate(cutout.get("texts") or []):
+    # A see-through picture darkens and blurs the video under it the same way (added 29 Nov).
+    for j, t in enumerate([*(cutout.get("texts") or []), *[i for i in inserts if i.get("seeThrough")]]):
         dim, blur = float(t.get("dim") or 0), float(t.get("blur") or 0)
         if dim <= 0 and blur < 1:
             continue
@@ -962,7 +1411,7 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
         moved = not (grow == 1 and turn == 0 and dx == 0 and dy == 0)
         zoom = picture_zoom(ins, d, size, "black" if moved and not ins.get("seeThrough") else "black@0")
         if grow == 1 and turn == 0 and dx == 0 and dy == 0:
-            parts.append(f"[{inputs['inserts'][j]}:v]fps={FPS},{hold}trim=duration={d:.3f},scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,{zoom}{fades}")
+            parts.append(f"[{inputs['inserts'][j]}:v]{to_video_rate(ins, ins.get('kind') == 'video')},{hold}trim=duration={d:.3f},scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,{zoom}{fades}")
         else:
             # Moved, turned or resized: the whole picture on black. Same as picturePlace in behind.ts.
             # Only what can land on the screen is kept, around the picture's middle so its place doesn't change.
@@ -972,7 +1421,7 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
             angle = f"{turn}*PI/180"
             rotate = f",rotate={angle}:ow={2 * math.ceil(half_w)}:oh={2 * math.ceil(half_h)}:c=none" if turn else ""
             parts.append(
-                f"[{inputs['inserts'][j]}:v]fps={FPS},{hold}trim=duration={d:.3f},setpts=PTS-STARTPTS,scale={W}:{H}:force_original_aspect_ratio=increase,setsar=1,format=rgba,"
+                f"[{inputs['inserts'][j]}:v]{to_video_rate(ins, ins.get('kind') == 'video')},{hold}trim=duration={d:.3f},setpts=PTS-STARTPTS,scale={W}:{H}:force_original_aspect_ratio=increase,setsar=1,format=rgba,"
                 f"crop=w='min(iw,{reach})':h='min(ih,{reach})':exact=1,scale=iw*{grow}:ih*{grow}{rotate}[ipic{j}]"
             )
             # A picture with clear parts keeps them around it too, so the normal video shows there.
@@ -983,13 +1432,13 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
     if not person:
         return base
     parts.append(f"[cpic][cm]alphamerge,split={1 + len(smalls)}[cper]{''.join(f'[cps{j}]' for j in range(len(smalls)))}")
-    away = "+".join(f"between(t,{float(i['start']):.3f},{float(i['end']):.3f})" for i in inserts) or "0"
+    away = "+".join(f"between(t,{float(i['start']):.3f},{float(i['end']):.3f})" for i in taken) or "0"
     parts.append(f"{base}[cper]overlay=enable='not({away})'[cfull]")
     base = "[cfull]"
-    for j, ins in enumerate(smalls):
-        a, b, k = float(ins["start"]), float(ins["end"]), float(ins["speakerScale"])
+    for j, (ins, over) in enumerate(smalls):
+        a, b, k = float(ins["start"]), float(ins["end"]), float(ins.get("speakerScale", 1))
         w = max(2, round(W * k / 2) * 2)
-        x = float(ins["speakerX"]) * W - w / 2
+        x = float(ins.get("speakerX", 0.5)) * W - w / 2
         speaker = f"[cps{j}]"
         soft = float(ins.get("soft", INSERT_EDGE_FADE) or 0)
         if soft > 0:
@@ -1007,7 +1456,8 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
             f"{speaker}scale={w}:-2," + f"format=yuva420p,{alpha_fades(a, b, INSERT_FADE, fades_of(ins))}".rstrip(",") + f"[csm{j}]"
         )
         lift = float(ins.get("speakerLift", 0)) * H
-        on_top = f"*not({later[id(ins)]})" if later[id(ins)] else ""
+        blocked = "+".join(f"between(t,{float(k['start']):.3f},{float(k['end']):.3f})" for k in over)
+        on_top = f"*not({blocked})" if blocked else ""
         parts.append(f"{base}[csm{j}]overlay=x={x:.1f}:y=main_h-overlay_h-{lift:.1f}:enable='between(t,{a:.3f},{b:.3f}){on_top}'[cs{j}]")
         base = f"[cs{j}]"
     return base
@@ -1132,7 +1582,7 @@ def frame_filters(parts: list[str], base: str, size: tuple[int, int], frames: li
             around = "black" if grow == 1 and dx == 0 and dy == 0 and turn == 0 else f"0x{str(f.get('backColor') or '#000000').lstrip('#')}"
             motion = bg_motion_filter(f.get("backMotion"), f.get("backAmount") if f.get("backAmount") is not None else INSERT_ZOOM, f.get("backSpeed") if f.get("backSpeed") is not None else 1.0, d, size, around)
             done = f"{motion}format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[fbf{j}]"
-            read = f"[{src['file']}:v]fps={FPS},{hold}trim=duration={d:.3f},"
+            read = f"[{src['file']}:v]{to_video_rate(f, f.get('media') == 'video')},{hold}trim=duration={d:.3f},"
             if grow == 1 and dx == 0 and dy == 0 and turn == 0:
                 parts.append(f"{read}scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,{done}")
             else:
@@ -1332,7 +1782,7 @@ def layout_filters(parts: list[str], base: str, size: tuple[int, int], layouts: 
                     f"crop={side}:{side}:x='{x}':y='{y}':exact=1,rotate={turn}*PI/180:ow={ow}:oh={oh}:c=0x{colour}"
                 )
             parts.append(
-                f"[{inputs[j]}:v]fps={FPS},{hold}trim=duration={d:.3f},scale=w='ceil(iw*{grow}/2)*2':h='ceil(ih*{grow}/2)*2',"
+                f"[{inputs[j]}:v]{to_video_rate(l, l.get('media') == 'video')},{hold}trim=duration={d:.3f},scale=w='ceil(iw*{grow}/2)*2':h='ceil(ih*{grow}/2)*2',"
                 f"{cut},setsar=1,"
                 f"{layout_file_zoom(l, d, (ow, oh))}format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[lyf{j}]"
             )
@@ -1458,7 +1908,7 @@ def banner_file_filters(parts: list[str], base: str, size: tuple[int, int], bann
         moving = b.get("media") == "video" or str(b.get("file", "")).endswith(".gif")
         hold = f"tpad=stop_mode=clone:stop_duration={d:.3f}," if moving else ""
         parts.append(
-            f"[{inputs[j]}:v]fps={FPS},{hold}trim=duration={d:.3f},setpts=PTS-STARTPTS,format=rgba,scale={w}:-2,setsar=1,"
+            f"[{inputs[j]}:v]{to_video_rate(b, b.get('media') == 'video')},{hold}trim=duration={d:.3f},setpts=PTS-STARTPTS,format=rgba,scale={w}:-2,setsar=1,"
             f"colorchannelmixer=aa={opacity:.2f},{shown}pad=iw+4:ih+4:2:2:color=black@0,{turned}{motion}"
             f"format=yuva420p,{fades}"
             f"setpts=PTS-STARTPTS+{a:.3f}/TB[bf{j}]"
@@ -1482,6 +1932,44 @@ def clip_seek(c: dict) -> list[str]:
     except (TypeError, ValueError):
         start = 0.0
     return ["-ss", f"{min(start, 3600.0):.3f}"] if start > 0 else []
+
+
+# Frame rates that, brought to 30 by repeating or dropping frames, stop and start a moving picture several times a
+# second: 24 and 25 fps, and 50. Clips at those are blended from the neighbouring frames instead. All others are left as
+# they are: blending a 29.97 fps clip mixed 4 frames in 5 for nothing (test 29 Nov).
+BLEND_RATES = ((23.0, 26.0), (48.0, 52.0))
+
+
+def clip_stream(path) -> dict:
+    """A clip's frame rates and pixel format as ffprobe gives them ({} when it can't say)."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate,r_frame_rate,pix_fmt", "-of", "json", str(path)],
+        capture_output=True,
+        text=True,
+    )
+    return (json.loads(out.stdout or "{}").get("streams") or [{}])[0]
+
+
+def to_video_rate(c: dict, video: bool) -> str:
+    """ffmpeg: an added picture or clip brought to the video's frames a second (Cutout pictures, Frame Me, Layout and
+    Banners). A clip whose frame rate is one of BLEND_RATES is blended (coach 29 Nov: the clip behind a frame shook).
+    Not a picture or GIF, not a clip with an uneven rate (its two rates then differ) or a see-through one."""
+    plain = f"fps={FPS}"
+    if not video or not c.get("path"):
+        return plain
+    stream = clip_stream(c["path"])
+    pixels = str(stream.get("pix_fmt") or "")
+    if not pixels.startswith("yuv") or pixels.startswith("yuva"):
+        return plain
+    rates = []
+    for key in ("avg_frame_rate", "r_frame_rate"):
+        top, _, under = str(stream.get(key) or "").partition("/")
+        try:
+            rates.append(float(top) / float(under or 1))
+        except (ValueError, ZeroDivisionError):
+            return plain
+    blend = any(all(low <= rate <= high for rate in rates) for low, high in BLEND_RATES)
+    return f"framerate=fps={FPS}" if blend else plain
 
 
 def banner_file_input(b: dict) -> list[str]:
@@ -1536,6 +2024,7 @@ PART_GLIDE = 0.8  # seconds a zoom part's push in (or pull back) takes (PART_GLI
 PART_HOLD = 2
 PART_ZOOMS = ("in", "out", "smooth", "cuts")
 CUT_FADE = 0.004  # seconds of sound faded in and out at every cut
+SOUND_LATE_MOST = 5  # seconds: no file's sound starts later after its picture than this (cut_sound_parts)
 ZOOM_ORIGIN = (0.5, 0.4)  # zoomed around this point of the frame: a little above the middle, where faces are
 
 
@@ -1744,6 +2233,26 @@ def group_lines(placed: list[dict], thai: bool, per_line: int, max_frames: float
     return lines
 
 
+STALE_LINES = "The subtitles changed while the video was being sent. Please refresh the page and press Make video again."
+
+
+def planned_lines(placed: list[dict], plan: list[dict]) -> tuple[list[list[dict]], list[dict]]:
+    """The preview's lines (linePlan in src/lib/timeline.ts) over the same words: each line `n` words from frame `from`.
+    The preview measured them in the real font, so each row fits; they are never made differently here. Words that
+    don't match the plan stop the video: other lines than the ones on screen are never drawn instead."""
+    lines, at = [], 0
+    for shape in plan:
+        n = int(shape.get("n") or 0)
+        line = placed[at:at + n]
+        if n < 1 or len(line) != n or abs(line[0]["start"] - float(shape.get("from", -9))) > 2:
+            raise ValueError(STALE_LINES)
+        lines.append(line)
+        at += n
+    if at != len(placed):
+        raise ValueError(STALE_LINES)
+    return lines, list(plan)
+
+
 def join_thai(words: list[dict]) -> list[str]:
     """Thai doesn't put spaces between words, only between phrases. A Thai line gets one where Thai,
     numbers and English meet ("5 นาที"), after a polite ending or ๆ, and where the speaker pauses.
@@ -1814,7 +2323,7 @@ def scale_tags(keys: list[tuple[int, int]], offset: float) -> str:
     return tags
 
 
-def word_places(plain: list[str], row2: int | None, style: dict, size: float, spacing: int, video_w: int, bottom: float, row_step: float, row_height: float, cyrillic: bool = False) -> list[tuple[float, float]]:
+def word_places(plain: list[str], row2: int | None, style: dict, size: float, spacing: int, video_w: int, bottom: float, row_step: float, row_height: float, cyrillic: bool = False, wrap: bool = True) -> list[tuple[float, float]]:
     """Where the middle of each word of a bouncing line goes, so the line looks the same as when libass lays
     it out by itself: centred, rows going up from `bottom`. A line too wide for the video continues on a
     new row, as it does in the browser."""
@@ -1824,7 +2333,7 @@ def word_places(plain: list[str], row2: int | None, style: dict, size: float, sp
     rows, row, used = [], [], 0.0
     for k in range(len(plain)):
         add = widths[k] + (spaces[k] if row else 0)
-        if row and (k == row2 or used + add > room):
+        if row and (k == row2 or (wrap and used + add > room)):  # the preview's lines (wrap False) already fit
             rows.append(row)
             row, used, add = [], 0.0, widths[k]
         row.append(k)
@@ -1890,7 +2399,7 @@ def ass_time(t: float) -> str:
     return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
 
 
-def build_subtitles(words: list[dict], keeps: list[tuple[float, float]], style: dict, banners: list[dict] | None = None) -> str:
+def build_subtitles(words: list[dict], keeps: list[tuple[float, float]], style: dict, banners: list[dict] | None = None, plan: list[dict] | None = None, graphics: list[dict] | None = None) -> str:
     thai = any(is_thai(w["text"]) for w in words)
     # "own": the user's uploaded font, put in the fonts folder next to the subtitles (render()).
     font = (own_font_family(style, style.get("ownFont")) or FONTS["kanit"]) if style["font"] == "own" else FONTS.get(style["font"], FONTS["kanit"])
@@ -1923,14 +2432,20 @@ def build_subtitles(words: list[dict], keeps: list[tuple[float, float]], style: 
     # A Split inside a cut part breaks where the video picks up again, or the pieces on either side would join.
     breaks = [f for f in (break_frame(float(s), segments) for s in (style.get("splits") or [])) if f is not None]
     spots = style.get("spots") or []
-    lines = group_lines(placed, thai, per_line, max_seconds * FPS, max_letters, gap_frames, breaks)
-    if style.get("subtitles") is False:  # turned off: same as the preview (PlayerFrame shows no line)
+    shapes: list = []
+    if style.get("subtitles") is False:  # turned off: same as the preview (PlayerFrame shows no line), no plan to match
         lines = []
+    elif plan is None:
+        lines = group_lines(placed, thai, per_line, max_seconds * FPS, max_letters, gap_frames, breaks)
+        shapes = [None] * len(lines)
+    else:
+        lines, shapes = planned_lines(placed, plan)
 
     brand = style.get("color", "#FFE600")
     highlight = ass_colour(brand)
     own_font = style["font"] == "own"
     events = banner_events(banners or [], video_h, style.get("format", "9:16"), own_font, style)
+    events += graphic_events(graphics, video_w, video_h)
     # The channel name stays in its corner for the whole video.
     # (A logo picture, if there is one, is put on by FFmpeg instead: logo_filter.)
     logo = "" if style.get("logoUrl") else ass_text(str(style.get("logo") or "")).replace("\n", " ").strip()
@@ -1938,11 +2453,18 @@ def build_subtitles(words: list[dict], keeps: list[tuple[float, float]], style: 
         total = sum(frames for _, _, frames in segments) / FPS
         logo_font = font_tag(logo, own_font, LOGO["size"])
         # Comes and goes as the style says (logo_text_events); still and always on: one line, as before.
-        events.extend(logo_text_events(f"{logo_font}}}{logo}", total, style))
+        # Up or down to where the preview draws it (baseline_lift): from the top corner, or from the bottom one.
+        full = LOGO["size"] * (CYRILLIC_SCALE if logo_font else 1)
+        face = font_face(style, logo, bool(logo_font))
+        margin = 0
+        if font_heights(face[0]):
+            lift = baseline_lift(face, LOGO["size"], full)
+            margin = js_round(LOGO["top"] + (lift if str(style.get("logoAt", "")).startswith("bottom") else LOGO["size"] - full - lift))
+        events.extend(logo_text_events(f"{logo_font}}}{logo}", total, style, margin))
     logo_align = {"top-left": 7, "top-right": 9, "bottom-left": 1, "bottom-right": 3}.get(style.get("logoAt"), 7)
     # Round corners: libass's own box is always square, so the box is drawn under the letters instead.
     # Bounce too: each word is its own subtitle, but the line has one box.
-    draw_box = look == "box" and (float(style.get("boxRadius") or 0) > 0 or motion == "bounce")
+    draw_box = look == "box"  # libass's own box takes its size from the font; ours is the preview's (BOX_PAD_Y)
     box_fill = f"\\1c{ass_colour(style.get('boxColor', '#000000'))}\\1a{alpha_of(float(style.get('boxOpacity', 0.75)))}"
     text_layer = 1 if draw_box else 0
     all_motion = motion
@@ -1958,15 +2480,33 @@ def build_subtitles(words: list[dict], keeps: list[tuple[float, float]], style: 
         if i + 1 < len(lines) and lines[i + 1][0]["start"] - end < gap_frames:
             end = lines[i + 1][0]["start"]
         plain = [ass_text(p) for p in (join_thai(line) if thai else [(" " if k else "") + w["text"] for k, w in enumerate(line)])]
-        parts = [spaced_marks(p, spacing) for p in plain]
+        shape = shapes[i]
+        # One word wider than a whole row is drawn smaller (`shrink`), letter spacing and all, as the preview draws it;
+        # every other line is `size`.
+        small = min(1.0, max(0.1, float((shape or {}).get("shrink") or 1)))
+        line_size = round(size * small, 2) if small < 1 else size
+        line_spacing = round(spacing * small, 2) if small < 1 else spacing
+        parts = [spaced_marks(p, line_spacing) for p in plain]
         row2 = second_row(plain) if look == "two" else None
-        line_font = font_tag("".join(parts), own_font, size)
+        if shape is not None and look == "two":
+            row2 = shape.get("row2") if 0 < int(shape.get("row2") or 0) < len(plain) else None
+        line_font = font_tag("".join(parts), own_font, line_size)
         cyrillic_line = bool(line_font)
-        letters_height = size * CYRILLIC_SCALE if cyrillic_line else size  # libass makes a font's full height its size
+        letters_height = line_size * CYRILLIC_SCALE if cyrillic_line else line_size  # libass makes a font's full height its size
+        if small < 1 and not cyrillic_line:
+            line_font = f"\\fs{line_size:g}"
+        if small < 1 and spacing:
+            line_font += f"\\fsp{line_spacing:g}"
+        if shape is not None:  # a line of the preview's: libass never breaks it (NO_WRAP)
+            line_font = NO_WRAP + line_font
+        # The letters moved up to where the preview draws them; the box stays where the line is.
+        lift = baseline_lift(font_face(style, "".join(parts), cyrillic_line), line_size, letters_height)
+        text_margin = line_margin + js_round(lift)
+        second = parts[row2].lstrip() if row2 is not None else ""  # the second row without the space put above it
         if row2 is not None:
             # ASS has no line spacing: an empty row as tall as the gap goes between the two rows.
             gap = int(style.get("lineSpacing") or 0)
-            back = size * CYRILLIC_SCALE if line_font else size
+            back = line_size * CYRILLIC_SCALE if cyrillic_line else line_size
             spacer = f"\\N{{\\fs{gap}}}\\h\\N{{\\fs{back:g}}}" if gap > 0 else "\\N"
             parts[row2] = spacer + parts[row2].lstrip()
         if draw_box:
@@ -1975,35 +2515,39 @@ def build_subtitles(words: list[dict], keeps: list[tuple[float, float]], style: 
             gap = int(style.get("lineSpacing") or 0)
             bottom = video_h - line_margin
             for r, row in enumerate(rows):
-                row_bottom = bottom - (size + gap) * (len(rows) - 1 - r)
+                row_bottom = bottom - (line_size + gap) * (len(rows) - 1 - r)
                 # Two rows meet with no space, so a see-through box doesn't get darker where they overlap.
-                above = BOX_PADDING if r == 0 else gap
-                below = BOX_PADDING if r == len(rows) - 1 else 0
-                row_height = size + above + below
-                middle = row_bottom - size + (below - above + size) / 2
-                box_width = text_width(row, style, size, spacing, cyrillic_line) + 2 * BOX_PADDING
+                above = BOX_PAD_Y if r == 0 else gap
+                below = BOX_PAD_Y if r == len(rows) - 1 else 0
+                row_height = line_size + above + below
+                middle = row_bottom - line_size + (below - above + line_size) / 2
+                box_width = text_width(row, style, line_size, line_spacing, cyrillic_line) + 2 * BOX_PADDING
                 if motion == "bounce":  # the room kept between its words (word_places)
                     row_words = len(plain) if row2 is None else row2 if r == 0 else len(plain) - row2
-                    box_width += (row_words - 1) * size * BOUNCE_WORD_GAP
+                    box_width += (row_words - 1) * line_size * BOUNCE_WORD_GAP
                 box = rounded_box(box_width, row_height, float(style.get("boxRadius") or 0))
                 head = f"{{\\an5\\pos({video_w / 2:.0f},{middle:.0f})\\bord0\\shad0{box_fill}"
                 events.append(f"Dialogue: 0,{ass_time(start / FPS)},{ass_time(end / FPS)},Default,,0,0,0,,{head}\\p1}}{pop_tags(motion, 0)}{box}{{\\p0}}")
         if motion == "bounce":
-            row_step = size + int(style.get("lineSpacing") or 0)
-            places = word_places(plain, row2, style, size, spacing, video_w, video_h - line_margin, row_step, letters_height, cyrillic_line)
-            words = [spaced_marks(p.strip(), spacing) for p in plain]
+            row_step = line_size + int(style.get("lineSpacing") or 0)
+            places = word_places(plain, row2, style, line_size, line_spacing, video_w, video_h - line_margin - lift, row_step, letters_height, cyrillic_line, wrap=shape is None)
+            words = [spaced_marks(p.strip(), line_spacing) for p in plain]
             events += bounce_events(line, start, end, words, places, line_font, text_layer, highlight if look == "highlight" else None)
             continue
         line_font = f"{{{line_font}}}" if line_font else ""
-        if row2 is not None and int(style.get("lineSpacing") or 0) < 0:
+        # Also Russian two rows: libass stacks rows as tall as its smaller font, the preview a whole line apart.
+        if row2 is not None and (int(style.get("lineSpacing") or 0) < 0 or cyrillic_line):
             # Rows closer than usual: ASS can't pull rows together, so each row is its own event, row_step apart like Bounce.
-            step = size + int(style.get("lineSpacing") or 0)
-            rows = [("".join(parts[:row2]), step), (parts[row2].removeprefix("\\N") + "".join(parts[row2 + 1:]), 0)]
-            for row, lift in rows:
-                events.append(f"Dialogue: {text_layer},{ass_time(start / FPS)},{ass_time(end / FPS)},Default,,0,0,{line_margin + lift},,{line_font}{pop_tags(motion, 0)}{row}")
+            step = line_size + int(style.get("lineSpacing") or 0)
+            rows = [("".join(parts[:row2]), step), (second + "".join(parts[row2 + 1:]), 0)]
+            for row, up in rows:
+                # Placed with \pos (its bottom middle, where a margin would put it): left to a margin, libass moves two
+                # overlapping events apart and put the second row above the first (review, 28 Nov).
+                place = f"{{\\an2\\pos({video_w / 2:.0f},{video_h - line_margin - lift - up:.1f})}}"
+                events.append(f"Dialogue: {text_layer},{ass_time(start / FPS)},{ass_time(end / FPS)},Default,,0,0,0,,{place}{line_font}{pop_tags(motion, 0)}{row}")
             continue
         if look != "highlight":
-            events.append(f"Dialogue: {text_layer},{ass_time(start / FPS)},{ass_time(end / FPS)},Default,,0,0,{line_margin},,{line_font}{pop_tags(motion, 0)}{''.join(parts)}")
+            events.append(f"Dialogue: {text_layer},{ass_time(start / FPS)},{ass_time(end / FPS)},Default,,0,0,{text_margin},,{line_font}{pop_tags(motion, 0)}{''.join(parts)}")
             continue
         # Highlight: one event per word, that word in the brand colour until the next one starts.
         # As the preview picks it: the last word that has started is the lit one, inside the line's own time. A cut through
@@ -2021,7 +2565,7 @@ def build_subtitles(words: list[dict], keeps: list[tuple[float, float]], style: 
                 on = f"\\1c{highlight}" if coloured else ""
                 off = f"\\1c{ass_colour(style.get('textColor', '#FFFFFF'))}" if coloured else ""
                 text += f"{{{on}}}{p}{{{off}}}" if on else p
-            events.append(f"Dialogue: {text_layer},{ass_time(a / FPS)},{ass_time(b / FPS)},Default,,0,0,{line_margin},,{line_font}{pop_tags(motion, since)}{text}")
+            events.append(f"Dialogue: {text_layer},{ass_time(a / FPS)},{ass_time(b / FPS)},Default,,0,0,{text_margin},,{line_font}{pop_tags(motion, since)}{text}")
 
     # Box: the outline becomes a dark box behind each line (BorderStyle 3) with no shadow.
     boxed = look == "box"
@@ -2291,9 +2835,13 @@ def cut_sound_parts(pieces: list[tuple[int, int, int]]) -> list[str]:
     parts, labels = [], []
     for i, (_, trim, frames) in enumerate(pieces):
         a, b, length = trim / FPS, (trim + frames) / FPS, frames / FPS
+        # A phone's sound starts after its picture. A piece that begins before the sound does must get silence there, or its
+        # sound moved to the front and played early, and one ending before the sound began cut the rest of the sound off
+        # (tested 28 Nov). Only the opening pieces can reach back that far.
+        clock = f"{SOUND_ON_PICTURE_CLOCK}," if a < SOUND_LATE_MOST else ""
         # A few ms fade in and out at every cut, so the sound doesn't click (FADE_SAMPLES in the preview).
         parts.append(
-            f"[0:a]atrim=start={a:.6f}:end={b:.6f},asetpts=PTS-STARTPTS,apad=whole_dur={length:.6f},atrim=end={length:.6f},"
+            f"[0:a]{clock}atrim=start={a:.6f}:end={b:.6f},asetpts=PTS-STARTPTS,apad=whole_dur={length:.6f},atrim=end={length:.6f},"
             f"afade=t=in:d={CUT_FADE},afade=t=out:st={max(0.0, length - CUT_FADE):.6f}:d={CUT_FADE}[a{i}]"
         )
         labels.append(f"[a{i}]")
@@ -2803,14 +3351,41 @@ def cut_sound(sound: Path, start: float, end: float) -> Path:
     return out
 
 
-def join_parts(parts: list[Path], sound: Path | None, out: Path, frames: int) -> None:
-    """The parts one after the other, and the sound, into the final video. Copied: nothing is encoded again."""
-    listing = out.with_name("parts.txt")
-    listing.write_text("".join(f"file '{p.name}'\n" for p in parts), encoding="utf-8")
+# The colour labels in a video's header (H.264's own numbers) by ffprobe's names. One not listed here, or none, counts
+# as bt709, what players take a video this size to be.
+COLOUR_LABELS = {
+    "colour_primaries": ("color_primaries", {"bt709": 1, "bt470bg": 5, "smpte170m": 6, "bt2020": 9, "smpte432": 12}),
+    "transfer_characteristics": ("color_transfer", {"bt709": 1, "bt470bg": 5, "smpte170m": 6, "iec61966-2-1": 13, "bt2020-10": 14, "smpte2084": 16, "arib-std-b67": 18}),
+    "matrix_coefficients": ("color_space", {"bt709": 1, "bt470bg": 5, "smpte170m": 6, "bt2020nc": 9}),
+}
+
+
+def source_colours(path: Path) -> dict:
+    """The source video's colour labels as ffprobe names them ({} when it can't say)."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_space,color_primaries,color_transfer", "-of", "json", str(path)],
+        capture_output=True,
+        text=True,
+    )
+    return (json.loads(out.stdout or "{}").get("streams") or [{}])[0]
+
+
+def join_command(listing: Path, sound: Path | None, out: Path, colours: dict) -> list[str]:
+    """The parts one after the other, and the sound, into the final video. Copied: nothing is encoded again. Every
+    part's header gets the same colour labels (the source's): parts with a Cutout picture or Frame Me came out labelled
+    differently from the rest, and Facebook froze, then went black, where the label changed (coach, 29 Nov; docs/bugs.md)."""
+    label = "h264_metadata=" + ":".join(f"{name}={numbers.get(colours.get(key), 1)}" for name, (key, numbers) in COLOUR_LABELS.items())
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing)]
     if sound:
         cmd += ["-i", str(sound), "-map", "0:v:0", "-map", "1:a:0"]
-    cmd += ["-c", "copy", "-movflags", "+faststart", str(out)]
+    return cmd + ["-c", "copy", "-bsf:v", label, "-movflags", "+faststart", str(out)]
+
+
+def join_parts(parts: list[Path], sound: Path | None, out: Path, frames: int, source: Path) -> None:
+    """The final video from its parts (join_command)."""
+    listing = out.with_name("parts.txt")
+    listing.write_text("".join(f"file '{p.name}'\n" for p in parts), encoding="utf-8")
+    cmd = join_command(listing, sound, out, source_colours(source))
     result = subprocess.run(cmd, cwd=out.parent, capture_output=True, text=True)
     if result.returncode != 0:
         raise RuntimeError(f"ffmpeg failed joining the parts: {result.stderr[-600:]}")
@@ -2938,7 +3513,7 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
                 rename_font(str(path), unique_font_name(str(file)))  # one family per file (own_font_family)
                 style.setdefault("_ownFontPaths", {})[file] = str(path)
                 fonts_dir = "fonts"
-            subs.write_text(build_subtitles(edit.get("words", []), keeps, style, edit.get("banners")), encoding="utf-8")
+            subs.write_text(build_subtitles(edit.get("words", []), keeps, style, edit.get("banners"), edit.get("lines"), edit.get("graphics")), encoding="utf-8")
 
             # Cutout layers (behind.ts): sent by the app with links to the matte and each picture or clip.
             cutout = None
@@ -3067,10 +3642,10 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
             report(PROGRESS_PICTURE, force=True)
             if lo is not None:
                 track, sound = polishing.result()
-                join_parts(files, track and cut_sound(track, lo / FPS, hi / FPS), out, hi - lo)
+                join_parts(files, track and cut_sound(track, lo / FPS, hi / FPS), out, hi - lo, src)
             elif len(spans) > 1:
                 track, sound = polishing.result()
-                join_parts(files, track, out, frames)
+                join_parts(files, track, out, frames, src)
             else:
                 polished = polishing.result() if polishing else None
                 sound = add_sound(out, polished) if polished else False
@@ -3189,9 +3764,15 @@ def make_thumb(video: Path, thumb: Path) -> None:
 AUDIO_RATE = 16000  # Hz: what speech-to-text needs; mono, lossless (FLAC), so nothing is lost for Deepgram
 
 
+AUDIO_SHORT_MOST = 1.5  # seconds the sound may end before the video without a second read (audio_whole)
+
+
 def audio_command(src: str, out: Path) -> list[str]:
     """ffmpeg: only the sound of a video (src: a file, or a link ffmpeg reads piece by piece), mono at AUDIO_RATE, as FLAC."""
-    return ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", src, "-vn", "-ac", "1", "-ar", str(AUDIO_RATE), "-c:a", "flac", str(out)]
+    # On the picture's clock, the same sound track as the preview's proxy-audio.pcm: phone files start their sound after
+    # the picture, and speech-to-text given the video counted from the first sound, so every word and cut came early
+    # (366 ms on VID20261126143707, coach 28 Nov).
+    return ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", src, "-map", "0:a:0", "-af", SOUND_ON_PICTURE_CLOCK, "-ac", "1", "-ar", str(AUDIO_RATE), "-c:a", "flac", str(out)]
 
 
 def audio_whole(src: str, out: Path) -> bool:
@@ -3201,30 +3782,52 @@ def audio_whole(src: str, out: Path) -> bool:
         return False
     try:
         whole = duration_of(src)  # type: ignore[arg-type]  # a link works as well as a path
-        return whole > 0 and duration_of(out) >= whole * 0.98 - 1
+        # Seconds, not a share of the length: 2% of 20 minutes let 25 s go missing, and what has no sound is cut from
+        # the final video (the review, 28 Nov). A truly shorter sound is read once more from the whole file.
+        return whole > 0 and duration_of(out) >= whole - AUDIO_SHORT_MOST
     except Exception:
         return False
 
 
+def tell(url: str | None) -> None:
+    """Tell the website a job's file (or its error) is there, so it goes on with nobody's page open. Tried three times;
+    the page's own asks do the same if all are lost. Our own User-Agent: Cloudflare turns Python's away (403, 18 Nov)."""
+    if not url:
+        return
+    for wait in (0, 5, 20):
+        time.sleep(wait)
+        try:
+            request = urllib.request.Request(url, data=b"", method="POST", headers={"User-Agent": "KomorayRender/1.0"})
+            urllib.request.urlopen(request, timeout=60).close()
+            return
+        except Exception as err:
+            print("could not tell the website:", err)
+
+
 @app.function(image=image, cpu=2, memory=4096, timeout=60 * 60)
-def audio(video_url: str, output_url: str, error_url: str | None = None) -> dict:
-    """The sound of a video that is too big for Deepgram (over 2 GB, coach 22 Nov), so Deepgram gets the sound alone.
-    Reads the video straight from its link, never all of it at once; a file ffmpeg can't read that way is downloaded and tried again."""
+def audio(video_url: str, output_url: str, error_url: str | None = None, ready_url: str | None = None) -> dict:
+    """The sound of a video for speech-to-text (every video from 28 Nov, so its word times are the picture's; before
+    that only one too big for Deepgram, over 2 GB, coach 22 Nov). Reads the video straight from its link, never all of
+    it at once; a file ffmpeg can't read that way is downloaded and tried again."""
     try:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "audio.flac"
             result = subprocess.run(audio_command(video_url, out), capture_output=True, text=True)
             if result.returncode != 0 or not audio_whole(video_url, out):
                 src = Path(tmp) / "source"
-                urllib.request.urlretrieve(video_url, src)
+                urllib.request.urlretrieve(video_url, src)  # raises if the file did not all arrive
                 result = subprocess.run(audio_command(str(src), out), capture_output=True, text=True)
-                if result.returncode != 0 or not audio_whole(str(src), out):
-                    raise RuntimeError(f"ffmpeg failed or the sound is shorter than the video: {result.stderr[-600:]}")
+                # Read from the whole file, a sound shorter than the picture is how the video is (it failed the job for
+                # good before), so it only has to be there.
+                if result.returncode != 0 or not out.exists() or out.stat().st_size == 0:
+                    raise RuntimeError(f"ffmpeg failed: {result.stderr[-600:]}")
             put(output_url, out.read_bytes(), "audio/flac")
+            tell(ready_url)
             return {"ok": True, "bytes": out.stat().st_size}
     except Exception as err:
         if error_url:
             put(error_url, json.dumps({"error": str(err)}).encode(), "application/json")
+            tell(ready_url)
         raise
 
 
@@ -3339,7 +3942,7 @@ def start(body: dict) -> dict:
     if body.get("kind") == "proxy":
         call = proxy.spawn(body["videoUrl"], body["outputUrl"], body.get("errorUrl"), body.get("audioUrl"), body.get("facesUrl"), body.get("thumbUrl"), body.get("cleanAudioUrl"), body.get("progressUrl"))
     elif body.get("kind") == "audio":
-        call = audio.spawn(body["videoUrl"], body["outputUrl"], body.get("errorUrl"))
+        call = audio.spawn(body["videoUrl"], body["outputUrl"], body.get("errorUrl"), body.get("readyUrl"))
     elif body.get("kind") == "faces":
         call = faces.spawn(body["videoUrl"], body["facesUrl"], body.get("thumbUrl"))
     else:

@@ -26,6 +26,7 @@ import { duplicateOf, layerPlace, moveLayer } from "@/lib/layers";
 
 type Props = {
 	focus: string | null; // the layer just clicked on the timeline: open it here
+	fresh: number; // goes up when the box should show its main view again
 	layers: CutoutLayers;
 	onChange: (layers: CutoutLayers) => void;
 	cutout: ReturnType<typeof useCutout>;
@@ -61,7 +62,7 @@ const SPEEDS: [BehindSpeed, string][] = [
 // The editor's Cutout box: big text behind the speaker, and pictures or clips behind a smaller speaker.
 // The speaker is cut out on a GPU only for the parts these cover, once they are where they should be
 // (Cut out the speaker); moving one outside those parts asks for it again.
-export function CutoutControls({ layers, onChange, cutout, segments, now, total, videoUrl, thai, focus, onReveal, onPickImported, onUploading, ruler = FINAL_CLOCK, subtitles }: Props) {
+export function CutoutControls({ layers, onChange, cutout, segments, now, total, videoUrl, thai, focus, fresh, onReveal, onPickImported, onUploading, ruler = FINAL_CLOCK, subtitles }: Props) {
 	const [open, setOpen] = useState<string | null>(focus);
 	// A new layer clicked on the timeline opens here (set while drawing, not in an effect).
 	const [focused, setFocused] = useState(focus);
@@ -122,6 +123,11 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 	const setInserts = (inserts: Insert[]) => onChange({ ...layers, inserts });
 	const updateText = (id: string, patch: Partial<BehindText>) => setTexts(layers.texts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
 	const updateInsert = (id: string, patch: Partial<Insert>) => setInserts(layers.inserts.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+	// The first time you are made smaller over the video itself, it is blurred and darkened for you: at full strength you
+	// would be seen twice. The sliders beside it change that.
+	const SHRUNK_DIM = 0.35; // darker than Blur background's own: the full-size you behind has to step back
+	const softened = (layer: { dim?: number; blur?: number; speakerScale?: number }, scale: number) =>
+		scale !== 1 && (layer.speakerScale ?? 1) === 1 && layer.dim === undefined && layer.blur === undefined ? { blur: BACKDROP.blurry.blur, dim: SHRUNK_DIM } : {};
 	const startAt = () => round(Math.min(now(), Math.max(0, total - 1)));
 
 	// look: a template, Darken background or Blur background (coach, 12 Nov). It is a text like any other, with its backdrop set.
@@ -151,6 +157,15 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 	// and place stay; a clip starts from its first second again.
 	const [changingFile, setChangingFile] = useState<string | null>(null); // the picture or clip whose choices are open
 	const [swapping, setSwapping] = useState<number | null>(null); // percent sent of a file uploaded to take its place
+	// Back to the main view (ScriptView's startFresh), set while drawing, as for focus.
+	const [seenFresh, setSeenFresh] = useState(fresh);
+	if (fresh !== seenFresh) {
+		setSeenFresh(fresh);
+		setOpen(null);
+		setAdding(false);
+		setChangingFile(null);
+		setChanging(false);
+	}
 	function changeFile(list: Insert[], put: (inserts: Insert[]) => void, id: string, item: LibraryItem) {
 		const old = list.find((i) => i.id === id);
 		if (!old || old.file === item.file) return;
@@ -565,6 +580,14 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 							{row("Outline", range(t.stroke, 0, BEHIND.stroke.max, 1, `${t.stroke}px`, (stroke) => updateText(t.id, { stroke })))}
 							{t.stroke > 0 && row("Outline color", swatches(EDGE_COLORS, t.strokeColor, (strokeColor) => updateText(t.id, { strokeColor }), "Outline color"))}
 						</ToolGroup>
+						{/* Smaller over the video itself while this text shows (coach 29 Nov). */}
+						<ToolGroup tone={2} title="You">
+							{row("Your size", range(t.speakerScale ?? 1, INSERT.scale.min, INSERT.scale.max, 0.05, `${Math.round((t.speakerScale ?? 1) * 100)}%`, (speakerScale) => updateText(t.id, { speakerScale, ...softened(t, speakerScale) })), () => updateText(t.id, { speakerScale: undefined, speakerX: undefined, speakerLift: undefined, soft: undefined }))}
+							{row("You stand", range(t.speakerX ?? 0.5, INSERT.stand.min, INSERT.stand.max, 0.01, (t.speakerX ?? 0.5) < 0.4 ? "Left" : (t.speakerX ?? 0.5) > 0.6 ? "Right" : "Middle", (speakerX) => updateText(t.id, { speakerX, speakerScale: t.speakerScale ?? 1 })), () => updateText(t.id, { speakerX: 0.5 }))}
+							{row("You rise", range(t.speakerLift ?? 0, INSERT.lift.min, INSERT.lift.max, 0.01, `${Math.round((t.speakerLift ?? 0) * 100)}%`, (speakerLift) => updateText(t.id, { speakerLift, speakerScale: t.speakerScale ?? 1 })), () => updateText(t.id, { speakerLift: 0 }))}
+							{t.speakerScale !== undefined && row("Soft edges", range(t.soft ?? INSERT.edgeFade, 0, INSERT.soft.max, 0.01, `${Math.round((t.soft ?? INSERT.edgeFade) * 100)}%`, (soft) => updateText(t.id, { soft })))}
+							<span className="text-xs text-foreground/60">Smaller, you stand in front of the video itself: darken or blur it below.</span>
+						</ToolGroup>
 						{/* Everything but you, while this text shows (BehindText dim / blur). */}
 						<ToolGroup tone={3} title="Background">
 							{row("Darken", range(t.dim ?? 0, 0, BACKDROP.dim.max, 0.05, `${Math.round((t.dim ?? 0) * 100)}%`, (dim) => updateText(t.id, { dim: dim || undefined })))}
@@ -647,11 +670,18 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 										<input type="checkbox" checked={i.hidden} onChange={(e) => updateInsert(i.id, { hidden: e.target.checked })} />
 										{i.seeThrough ? "Put it in front of me" : "Hide me"}
 									</label>
-									{!i.hidden && !i.seeThrough && row("Your size", range(i.speakerScale, INSERT.scale.min, INSERT.scale.max, 0.05, `${Math.round(i.speakerScale * 100)}%`, (speakerScale) => updateInsert(i.id, { speakerScale })))}
-									{!i.hidden && !i.seeThrough && row("You stand", range(i.speakerX, INSERT.stand.min, INSERT.stand.max, 0.01, i.speakerX < 0.4 ? "Left" : i.speakerX > 0.6 ? "Right" : "Middle", (speakerX) => updateInsert(i.id, { speakerX })), () => updateInsert(i.id, { speakerX: 0.5 }))}
-									{!i.hidden && !i.seeThrough && row("You rise", range(i.speakerLift ?? 0, INSERT.lift.min, INSERT.lift.max, 0.01, `${Math.round((i.speakerLift ?? 0) * 100)}%`, (speakerLift) => updateInsert(i.id, { speakerLift })), () => updateInsert(i.id, { speakerLift: 0 }))}
-									{!i.hidden && !i.seeThrough && row("Soft edges", range(i.soft ?? INSERT.edgeFade, 0, INSERT.soft.max, 0.01, `${Math.round((i.soft ?? INSERT.edgeFade) * 100)}%`, (soft) => updateInsert(i.id, { soft })))}
-									{!i.hidden && !i.seeThrough && <span className="text-xs text-foreground/60">Or pause the video and drag yourself on it.</span>}
+									{!i.hidden && row("Your size", range(i.speakerScale, INSERT.scale.min, INSERT.scale.max, 0.05, `${Math.round(i.speakerScale * 100)}%`, (speakerScale) => updateInsert(i.id, { speakerScale, ...(i.seeThrough && softened(i, speakerScale)) })))}
+									{!i.hidden && row("You stand", range(i.speakerX, INSERT.stand.min, INSERT.stand.max, 0.01, i.speakerX < 0.4 ? "Left" : i.speakerX > 0.6 ? "Right" : "Middle", (speakerX) => updateInsert(i.id, { speakerX })), () => updateInsert(i.id, { speakerX: 0.5 }))}
+									{!i.hidden && row("You rise", range(i.speakerLift ?? 0, INSERT.lift.min, INSERT.lift.max, 0.01, `${Math.round((i.speakerLift ?? 0) * 100)}%`, (speakerLift) => updateInsert(i.id, { speakerLift })), () => updateInsert(i.id, { speakerLift: 0 }))}
+									{!i.hidden && row("Soft edges", range(i.soft ?? INSERT.edgeFade, 0, INSERT.soft.max, 0.01, `${Math.round((i.soft ?? INSERT.edgeFade) * 100)}%`, (soft) => updateInsert(i.id, { soft })))}
+									{!i.hidden && <span className="text-xs text-foreground/60">Or pause the video and drag yourself on it.</span>}
+									{i.seeThrough && (
+										<>
+											<span className="text-xs font-medium text-foreground/70">The video behind the picture</span>
+											{row("Darken", range(i.dim ?? 0, 0, BACKDROP.dim.max, 0.05, `${Math.round((i.dim ?? 0) * 100)}%`, (dim) => updateInsert(i.id, { dim: dim || undefined })))}
+											{row("Blur", range(i.blur ?? 0, 0, BACKDROP.blur.max, 1, `${i.blur ?? 0}px`, (blur) => updateInsert(i.id, { blur: blur || undefined })))}
+										</>
+									)}
 							</>
 						)}
 						{insertTab === "picture" && (

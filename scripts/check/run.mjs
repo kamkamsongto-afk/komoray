@@ -2,6 +2,7 @@
 // Both sides' real functions get the same made-up cases, and their answers are compared. No video is made, nothing is
 // sent anywhere, nothing costs money. Needs Python (render_side.py). Exit code 1 when anything differs.
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { lib, repo } from "./lib.mjs";
 
@@ -16,6 +17,9 @@ const style = lib("src/lib/subtitle-style");
 const framing = lib("src/lib/framing");
 const logo = lib("src/lib/logo-motion");
 const motion = lib("src/lib/motion");
+const graphics = lib("src/lib/graphics");
+const graphicShapes = lib("src/lib/graphic-shapes");
+const graphicTiming = lib("src/lib/graphic-timing");
 const { FPS } = timeline;
 
 // The same made-up cases every run.
@@ -53,6 +57,22 @@ function wordsFor(thai) {
 	return { words, duration: ms(at + 1) };
 }
 
+const planFit = (c) => ({ measure: (text) => [...text].length * c.size * 0.5, room: c.room, wordGap: c.motion === "bounce" ? c.size * 0.14 : 0 });
+// The browser's cuts: the silences and the hand cuts as dragged (allCuts, lib/edit.ts).
+const browserCuts = (c) => (c.hand ? lib("src/lib/edit").allCuts({ duration: c.duration, words: c.words, cuts: c.cuts, manual: c.hand }) : c.cuts);
+// Hand cuts whose edges fall a hair from the middle of a frame, where rounding to the saved milliseconds moves a frame.
+function dragged(words, duration) {
+	const near = (t) => (Math.floor(t * 30) + 0.5) / 30 + (random() - 0.5) * 0.0008;
+	return many(Math.floor(between(1, 5)), () => {
+		const w = words[Math.floor(between(1, words.length - 1))];
+		const end = near((w.start + w.end) / 2);
+		return { start: Math.max(0, end - between(0.3, 1.5)), end: Math.min(duration, end) };
+	});
+}
+function planLines(c) {
+	const timeline = lib("src/lib/timeline");
+	return timeline.subtitleLines(c.words, timeline.keepSegments(c.duration, browserCuts(c)), c.look, c.size, c.spacing, c.splits, [], planFit(c));
+}
 const cases = {
 	constants: null,
 	segments: many(200, () => {
@@ -125,6 +145,46 @@ const cases = {
 		times: many(30, () => ms(between(0, 80))),
 	})),
 	words: many(300, () => ms(between(-20, 600))),
+	// The preview's lines with a stand-in for its measuring: half the size a letter, in rows of several widths.
+	plan: many(200, (k) => {
+		const { words, duration } = wordsFor(k % 2 === 0);
+		const look = ["clean", "big", "two"][Math.floor(k / 2) % 3];
+		const c = { words, duration, cuts: random() < 0.5 ? cutsFor(duration) : [], look, motion: pick(["none", "none", "pop", "bounce"]), size: pick([70, 100, 130, 220, 300]), spacing: pick([0, 0, 4]), splits: random() < 0.2 ? [ms(between(1, duration - 1))] : [], room: pick([250, 500, 920]) };
+		if (k % 2) {
+			c.hand = dragged(words, duration);
+			// As api/edit saves them and api/render hands them on.
+			const edit = lib("src/lib/edit");
+			c.serverCuts = edit.allCuts({ duration, words, cuts: c.cuts, manual: edit.readSpans(c.hand, duration) });
+		}
+		c.plan = lib("src/lib/timeline").linePlan(planLines(c));
+		return c;
+	}),
+	heights: [
+		...[100, 150, 220].flatMap((size) => ["hello there", "Мы тут"].flatMap((text) => [{ kind: "line", text, size }, { kind: "line", text, size, look: "box" }, { kind: "line", text, size, look: "two" }, { kind: "line", text, size, motion: "bounce" }])),
+		...["hello there", "Мы тут"].flatMap((text) => [{ kind: "banner", text, size: 100 }, ...["top-left", "bottom-right"].map((logoAt) => ({ kind: "logo", text: "a", size: 100, logo: text, logoAt }))]),
+		{ kind: "behind", text: "hello", size: 200 },
+	],
+	two_rows: [-2, -20, -40].flatMap((spacing) => ["none", "pop"].map((motion) => ({ spacing, motion }))),
+	// An added clip's frame rates as ffprobe gives them, and how it must be brought to 30: blended, or only counted.
+	rates: [
+		["25/1", "25/1", true], ["24/1", "24/1", true], ["24000/1001", "24000/1001", true], ["50/1", "50/1", true],
+		["30/1", "30/1", false], ["30000/1001", "30000/1001", false], ["60/1", "60/1", false], ["60000/1001", "60000/1001", false], ["12/1", "12/1", false],
+		["2997/125", "90/1", false], ["0/0", "25/1", false], // an uneven rate, and one that can't be read
+	]
+		.map(([avg, r, blend]) => ({ file: "a.mp4", media: "video", stream: { avg_frame_rate: avg, r_frame_rate: r, pix_fmt: "yuv420p" }, blend }))
+		.concat([
+			{ file: "a.mov", media: "video", stream: { avg_frame_rate: "25/1", r_frame_rate: "25/1", pix_fmt: "yuva444p10le" }, blend: false },
+			{ file: "a.jpg", media: "image", stream: { avg_frame_rate: "25/1", r_frame_rate: "25/1", pix_fmt: "yuvj420p" }, blend: false },
+		]),
+	// The source's colour labels (as ffprobe names them) and the numbers every part's header must carry.
+	joined: [
+		{ colours: { color_primaries: "bt709", color_transfer: "bt709" }, numbers: [1, 1, 1] }, // the clip that froze: no matrix named
+		{ colours: {}, numbers: [1, 1, 1] },
+		{ colours: { color_primaries: "smpte170m", color_transfer: "smpte170m", color_space: "smpte170m" }, numbers: [6, 6, 6] },
+		{ colours: { color_primaries: "bt2020", color_transfer: "arib-std-b67", color_space: "bt2020nc" }, numbers: [9, 18, 9] },
+		{ colours: { color_primaries: "unknown", color_transfer: "something-new", color_space: "gbr" }, numbers: [1, 1, 1] },
+	],
+	wraps: [...["fade", "pop", "bounce", "pulse", "slideUp", "rollUp"].map((anim) => ({ anim })), ...["still", "fade", "flash", "zoom"].map((logo) => ({ logo }))],
 	layout_file: many(150, (k) => ({
 		size: pick(SIZES),
 		picture: [Math.round(between(300, 4000)), Math.round(between(300, 4000))],
@@ -146,6 +206,27 @@ const cases = {
 		});
 		const edges = [start, end, ...starts];
 		return { start, end, starts, frames: many(end - start + 24, (k) => start - 8 + k + 0.5).filter((f) => edges.every((e) => Math.abs(f - e) >= 0.5)) };
+	}),
+	// Motion graphics: every arrow at every sort of angle, with each way of moving and odd timings.
+	graphics: many(240, (k) => {
+		const styles = Object.keys(graphicShapes.ARROW_STYLES);
+		const [width, height] = pick(SIZES);
+		const start = ms(between(0, 30));
+		const timing = { mode: pick(["times", "to-end"]), times: Math.floor(between(1, 5)), show: pick([0.5, 0.7, 1.5, 3, 30]), gap: pick([0, 0.5, 3, 10]) };
+		const graphic = { id: "g", kind: "arrow", start, end: ms(start + between(0.1, 20)), style: styles[k % styles.length], angle: k % 12 < 6 ? [0, 90, 180, 270, 45, 91][k % 6] : ms(between(0, 359.9)), x: ms(between(0, 1)), y: ms(between(0, 1)), size: ms(between(0.05, 1.5)), color: pick(["#FFFFFF", "#FFE600", "#111111", "#F2F2F2", "#E0E0E0"]), edge: pick([0, 8, 40]), edgeColor: "#000000", anim: pick(["slide", "bounce", "reflect"]), timing, ...(random() < 0.35 && { fadeIn: false }), ...(random() < 0.35 && { fadeOut: false }) };
+		const saved = k % 5 ? timing : { mode: pick(["x", "times"]), times: pick([999, -1, 2.5, "3"]), show: pick([0, 500, 1.55]), gap: pick([-3, 61, 0.25]) };
+		return { graphic, width, height, saved };
+	}),
+	// Cut me out: who places the speaker, moment by moment, with several texts and pictures over each other.
+	speaker: many(150, () => {
+		const layer = (k, more) => {
+			const start = Math.round(between(0, 8) * 10) / 10;
+			return { id: k, start, end: Math.round((start + between(0.6, 5)) * 10) / 10, ...more };
+		};
+		const texts = many(Math.floor(between(0, 4)), (n) => layer(`t${n}`, random() < 0.6 ? { speakerScale: 0.5, speakerX: 0.3, speakerLift: 0 } : {}));
+		const inserts = many(Math.floor(between(0, 4)), (n) => layer(`i${n}`, { speakerScale: 0.6, speakerX: 0.7, hidden: random() < 0.3 }));
+		// Never on an edge: the two sides count a layer's very first and last instant differently.
+		return { texts, inserts, times: many(30, (n) => Math.round((n * 0.4 + 0.05) * 100) / 100) };
 	}),
 };
 
@@ -246,12 +327,81 @@ const web = {
 		return { sum: seen, ffmpeg: seen };
 	},
 	words: (t) => [motion.scaleAt(motion.POP, t), motion.scaleAt(motion.BOUNCE, t)],
+	// PlayerFrame draws a banner row `pre` and the channel name `nowrap`: neither ever breaks by itself. Read from its
+	// source, so taking either out fails here too.
+	plan: (c) => {
+		const preview = readFileSync(join(repo, "src/components/PlayerFrame.tsx"), "utf8");
+		if (!/left: 0,\s*right: 0,\s*whiteSpace: "nowrap",/.test(preview)) throw new Error("the preview's subtitles may wrap again");
+		const fit = planFit(c);
+		const lines = planLines(c);
+		// api/render looks at the plan before it counts anything: it must accept the preview's own.
+		const timeline = lib("src/lib/timeline");
+		if (timeline.planFits && !timeline.planFits(c.words, timeline.keepSegments(c.duration, c.serverCuts ?? c.cuts), c.plan)) throw new Error("the website would refuse the preview's own lines");
+		for (const l of lines) {
+			const rows = l.row2 === undefined ? [l.parts] : [l.parts.slice(0, l.row2), l.parts.slice(l.row2)];
+			const widest = Math.max(...rows.map((row) => fit.measure(row.map((p) => p.text).join("").trim()) + fit.wordGap * (row.length - 1)));
+			if (widest * (l.shrink ?? 1) > c.room + 1) throw new Error(`a line wider than its row (${Math.round(widest)} in ${c.room}): ${l.text}`);
+			if (l.shrink !== undefined && l.parts.length > 1) throw new Error(`more than one word made smaller: ${l.text}`);
+		}
+		return { lines: c.motion === "none" ? lines.map((l) => ({ from: l.from / FPS, to: l.to / FPS, text: l.parts.map((p) => p.text).join("") })) : null, mayWrap: [] };
+	},
+	// Where the browser puts letters: the font's content (its "typographic" height) centred in a line of the size; the
+	// video's engine uses the font's full (Windows) height. The final video moves its letters by the difference.
+	heights: (c) => {
+		const style = lib("src/lib/subtitle-style");
+		const em = style.FONTS.kanit.height;
+		const russian = /[Ѐ-ԯ]/.test(c.kind === "logo" ? c.logo : c.text);
+		const [a, d, wa, wd] = russian ? [0.935, 0.265, 0.935, 0.265] : [1.1, 0.395, 1.18, 0.4];
+		const preview = readFileSync(join(repo, "src/components/PlayerFrame.tsx"), "utf8");
+		if (!preview.includes("padding: `${BOX_PAD_Y}px ${BOX_PADDING}px`") || !preview.includes("(boxed ? BOX_PAD_Y : rowGap / 2)")) throw new Error("the preview's box is not placed by BOX_PAD_Y");
+		const S = c.kind === "logo" ? 52 : c.kind === "banner" ? 72 * 2 : c.size;
+		const p = S / em;
+		const full = russian && c.kind !== "behind" ? S * (style.CYRILLIC_FONT.height === em ? 1.2 / 1.58 : 1) : S;
+		const lift = (S - (a + d) * p) / 2 + d * p - (full * wd) / (wa + wd);
+		let moved;
+		if (c.kind === "banner" || c.kind === "behind") moved = ((a - d) * p) / 2 - (full * (wa - wd)) / (2 * (wa + wd));
+		else if (c.kind === "logo") moved = c.logoAt.startsWith("bottom") ? lift : S - full - lift;
+		else if (c.look === "two" && russian) moved = -lift; // each row placed by its bottom: up the screen is less
+		else if (c.motion === "bounce") moved = -lift;
+		else moved = lift;
+		return { moved, box: c.look === "box" ? S + 2 * style.BOX_PAD_Y : null };
+	},
+	two_rows: () => ({ drawn: true, leftToLibass: [] }),
+	rates: ({ blend }) => {
+		const read = [blend ? "framerate=fps=30" : "fps=30"];
+		return { cutout: read, frame: read, layout: read, banner: read };
+	},
+	joined: ({ numbers: [p, t, m] }) => ({ video: "copy", label: `h264_metadata=colour_primaries=${p}:transfer_characteristics=${t}:matrix_coefficients=${m}` }),
+	wraps: (c) => {
+		const preview = readFileSync(join(repo, "src/components/PlayerFrame.tsx"), "utf8");
+		const kept = c.logo ? /whiteSpace: "pre",(?:(?!whiteSpace)[\s\S]){0,400}?\{subtitle\.logo\}\s*<\/div>/ : /key=\{r\}(?:(?!<\/span>)[\s\S]){0,200}?whiteSpace: "pre",/;
+		return { drawn: true, mayWrap: kept.test(preview) ? [] : ["the preview no longer forbids wrapping here"] };
+	},
 	// As PlayerFrame shows a line: only inside its time, every word once, the last one that has started coloured.
 	bounce: (c) =>
 		c.frames.map((frame) => {
 			const on = frame >= c.start && frame < c.end;
 			const now = c.starts.findLastIndex((from) => from <= frame);
 			return { drawn: c.starts.map(() => (on ? 1 : 0)), lit: on && now >= 0 ? [now] : [] };
+		}),
+	graphics: (c) => {
+		const outline = graphics.graphicOutline(c.graphic, c.width);
+		const rounds = graphicTiming.graphicRounds(c.graphic.start, c.graphic.end, c.graphic.timing);
+		return {
+			read: graphicTiming.readTiming(c.saved, graphicTiming.ARROW_TIMING),
+			fill: outline.fill,
+			marks: outline.marks,
+			rounds: rounds.map((r) => [r.from, r.to]),
+			keys: rounds.slice(0, 4).map((r) => graphics.graphicKeys(c.graphic, r, c.width, c.height).map((key) => [key.t, key.opacity, key.back])),
+			shine: rounds.slice(0, 3).map((r) => graphics.shineSweeps(c.graphic, { from: Math.round(r.from * 100) / 100, to: Math.round(r.to * 100) / 100 }).slice(0, 5).map((s) => [s.from, s.end])),
+			band: graphics.SHINE.bands.map(([share]) => graphics.shineBand(-120, 260, 0.37, share)),
+			light: graphics.shineColor(c.graphic.color),
+		};
+	},
+	speaker: (c) =>
+		c.times.map((t) => {
+			const p = behind.speakerLayer({ texts: c.texts, inserts: c.inserts }, t);
+			return { full: !p, small: p && !p.hidden ? [(p.insert ?? p.text).id] : [] };
 		}),
 	// The preview places the picture from its width / height; the final video scales it to even px, so up to 2 px apart.
 	layout_file: (c) => {
@@ -272,7 +422,7 @@ const web = {
 const cs = (t) => Math.round(t * 100) / 100;
 const plain = (lines, look) => lines.map((l) => ({ from: cs(l.from), to: cs(l.to), text: (look === "two" ? l.text.replace(/\s+/g, "") : l.text.replace(/\s+/g, " ").trim()).toLowerCase() })).filter((l) => l.to - l.from > 0.015);
 
-const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0 };
+const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, speaker: 0, joined: 0, rates: 0 };
 let failed = 0;
 for (const name of Object.keys(cases)) {
 	const answer = python[name];
@@ -289,6 +439,7 @@ for (const name of Object.keys(cases)) {
 			let theirs = name === "constants" ? answer.ok : answer.ok[k];
 			if (name === "constants") theirs = { ...theirs, frameRatio: sorted(theirs.frameRatio) };
 			if (name === "subtitles") [ours, theirs] = [plain(ours, list[k].look), plain(theirs, list[k].look)];
+			if (name === "plan" && ours.lines) [ours, theirs] = [{ ...ours, lines: plain(ours.lines, list[k].look) }, { ...theirs, lines: plain(theirs.lines, list[k].look) }];
 			const found = differ(ours, theirs, TOLERANCE[name]);
 			if (found) problems.push(`case ${k}: ${found}`);
 			if (found && process.env.SHOW) console.log(JSON.stringify({ k, in: list[k], web: ours, video: theirs }));

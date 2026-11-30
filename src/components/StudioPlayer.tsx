@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { type CutoutLayers, type Insert, insertShown } from "@/lib/behind";
+import { type BehindText, type CutoutLayers, type Insert, insertShown } from "@/lib/behind";
 import { createDebugLog, type DebugLog } from "@/lib/debug-log";
 import { StudioEngine, type StudioMedia } from "@/lib/player/engine";
 import { focusFor, framePiece } from "@/lib/framing";
@@ -18,7 +18,7 @@ type Props = Omit<PreviewProps, "src"> & {
 	onFail: (error: Error) => void; // can't play here: the page switches to the <video> player
 	// Cutout layers (lib/behind.ts) and links to their pictures and clips. The speaker is only cut out
 	// when media is the stacked preview copy (proxy-cutout.mp4).
-	cutout?: { layers: CutoutLayers; files: Record<string, string>; onInsert?: (id: string, patch: Partial<Insert>) => void };
+	cutout?: { layers: CutoutLayers; files: Record<string, string>; onInsert?: (id: string, patch: Partial<Insert>) => void; onText?: (id: string, patch: Partial<BehindText>) => void };
 	// Kept by the page, not here: the player is made again after the Original, and the speed went back to 1x (coach 15 Nov).
 	speed: number;
 	onSpeedChange: (speed: number) => void;
@@ -29,7 +29,7 @@ const SAMPLE_MS = 250; // debug mode: how often the engine's state is written do
 // The final video, played by our own engine (lib/player/engine.ts) on a canvas: smooth cuts on
 // every browser, including Safari on iPhone, iPad and Mac. Same controls and subtitles as PreviewPlayer.
 export const StudioPlayer = forwardRef<PreviewHandle, Props>(function StudioPlayer(
-	{ media, segments, lines, subtitle, onSubtitleChange, onTime, onPlayingChange, onFail, banners, onBannersChange, frames, onFrameChange, layouts, onLayoutChange, onLayoutDrop, faces, noZoom, zoomParts, cutout, speed, onSpeedChange },
+	{ media, segments, lines, subtitle, onSubtitleChange, onTime, onPlayingChange, onFail, banners, onBannersChange, graphics, onGraphicsChange, frames, onFrameChange, layouts, onLayoutChange, onLayoutDrop, faces, noZoom, zoomParts, cutout, speed, onSpeedChange },
 	ref,
 ) {
 	const pieces = useMemo(() => toPieces(segments), [segments]);
@@ -181,6 +181,8 @@ export const StudioPlayer = forwardRef<PreviewHandle, Props>(function StudioPlay
 			line={line ?? null}
 			banners={banners}
 			onBannersChange={onBannersChange}
+			graphics={graphics}
+			onGraphicsChange={onGraphicsChange}
 			frames={frames}
 			onFrameChange={onFrameChange}
 			layouts={layouts}
