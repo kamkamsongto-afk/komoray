@@ -785,8 +785,8 @@ def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16"
     return events
 
 
-# ---- Motion graphics (src/lib/graphics.ts, graphic-shapes.ts, graphic-timing.ts): so far the arrows. Every function
-# here has a twin there under the web name; npm run check compares what they give.
+# ---- Motion graphics (src/lib/graphics.ts, graphic-shapes.ts, line-shapes.ts, graphic-timing.ts): the arrows and the
+# Highlight lines. Every function here has a twin there under the web name; npm run check compares what they give.
 GRAPHIC = {"fade": 0.25, "bounce": 0.12, "beat": 0.6, "size": (0.05, 1.5), "edge": (0, 40)}
 GRAPHIC_SLIDE = [(0, 1), (0.12, 0.45), (0.24, 0.15), (0.4, 0)]  # SLIDE in graphics.ts
 GRAPHIC_BEAT = [(0, 0), (0.25, 0.7), (0.5, 1), (0.75, 0.7)]  # BEAT in graphics.ts
@@ -797,19 +797,24 @@ GRAPHIC_LIMITS = {"times": (1, 50), "show": (0.5, 120), "gap": (0, 60)}  # GRAPH
 ARROW_STYLES = ("classic", "hand", "brush", "curved", "sharp", "dashed")
 GRAPHIC_LAYER = 50  # over every banner (3..43), under the channel name or logo (LOGO_LAYER)
 MAX_GRAPHICS = 20
+LINE = {"thick": (2, 120), "opacity": (0.2, 1)}  # LINE in graphics.ts
+LINE_STYLES = ("marker", "nib", "dash-square", "dash-round")
+LINE_DRAW = {"ltr": 0.5, "rtl": 0.5, "fade": 0.8, "scribble": 0.9, "zigzag": 0.7, "wave": 0.7}  # LINE_DRAW in line-shapes.ts
+LINE_TIMING = {"mode": "to-end", "times": 1, "show": 3, "gap": 3}  # LINE_TIMING in graphic-timing.ts
+LINE_NIB_THIN, LINE_PIECES, LINE_DASH_SMALLEST = 0.25, 24, 16  # line-shapes.ts
 
 
-def read_timing(value) -> dict:
+def read_timing(value, other: dict = GRAPHIC_TIMING) -> dict:
     """readTiming in graphic-timing.ts."""
     raw = value if isinstance(value, dict) else {}
 
     def within(name: str) -> float:
         n, (low, high) = raw.get(name), GRAPHIC_LIMITS[name]
         if isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n):
-            return GRAPHIC_TIMING[name]
+            return other[name]
         return js_round(min(high, max(low, n)) * 10) / 10
 
-    mode = raw.get("mode") if raw.get("mode") in ("times", "to-end") else GRAPHIC_TIMING["mode"]
+    mode = raw.get("mode") if raw.get("mode") in ("times", "to-end") else other["mode"]
     return {"mode": mode, "times": js_round(within("times")), "show": within("show"), "gap": within("gap")}
 
 
@@ -986,8 +991,8 @@ def arrow_shape(style: str, angle: float = 0) -> dict:
 
 
 def read_graphic(g) -> dict | None:
-    """One saved arrow with every value inside its limits, or None."""
-    if not isinstance(g, dict) or g.get("kind") != "arrow":
+    """One saved arrow or line with every value inside its limits, or None."""
+    if not isinstance(g, dict) or g.get("kind") not in ("arrow", "line"):
         return None
 
     def number(name, other, low, high):
@@ -1002,8 +1007,21 @@ def read_graphic(g) -> dict | None:
     start, end = number("start", 0, 0, 1e6), number("end", 0, 0, 1e6)
     if end <= start:
         return None
+    if g.get("kind") == "line":
+        return {
+            "kind": "line", "start": start, "end": end,
+            "style": g.get("style") if g.get("style") in LINE_STYLES else "marker",
+            "angle": number("angle", 0, -360000, 360000) % 360,
+            "x": number("x", 0.5, 0, 1), "y": number("y", 0.6, 0, 1),
+            "size": number("size", 0.5, *GRAPHIC["size"]),
+            "thick": number("thick", 24, *LINE["thick"]),
+            "color": colour("color", "#FFE600"), "opacity": number("opacity", 1, *LINE["opacity"]),
+            "anim": g.get("anim") if g.get("anim") in LINE_DRAW else "ltr",
+            "fadeIn": g.get("fadeIn") is not False, "fadeOut": g.get("fadeOut") is not False,
+            "timing": read_timing(g.get("timing"), LINE_TIMING),
+        }
     return {
-        "start": start, "end": end,
+        "kind": "arrow", "start": start, "end": end,
         "style": g.get("style") if g.get("style") in ARROW_STYLES else "classic",
         "angle": number("angle", 0, -360000, 360000) % 360,
         "x": number("x", 0.5, 0, 1), "y": number("y", 0.5, 0, 1),
@@ -1109,6 +1127,164 @@ def graphic_outline(g: dict, width: int) -> dict:
     return {name: [[(scale * (x * cos - y * sin), scale * (x * sin + y * cos)) for x, y in polygon] for polygon in shape[name]] for name in shape}
 
 
+def line_path(motion: str, long: float, thick: float) -> list:
+    """linePath: the way the pen goes, px from the middle."""
+    half = long / 2
+    if motion == "zigzag":
+        high = long * 0.03 + thick * 0.5
+        return [(-half + (long * i) / 8, -high if i % 2 else high) for i in range(9)]
+    if motion == "wave":
+        high = long * 0.03 + thick * 0.4
+        return [(-half + (long * i) / 36, -high * math.sin((i * math.pi) / 6)) for i in range(37)]
+    if motion == "scribble":
+        turns = [(0, 0.7), (0.98, -0.5), (0.05, -0.15), (1, 0.35), (0.02, 0.75), (0.95, -0.75)]
+        return [(-half + long * share, down * thick) for share, down in turns]
+    return [(-half, 0), (half, 0)]
+
+
+def _walk(path: list, fine: bool) -> tuple[list, float]:
+    total = 0.0
+    for a, b in zip(path, path[1:]):
+        total += math.hypot(b[0] - a[0], b[1] - a[1])
+    step = total / LINE_PIECES
+    out = [(0.0, path[0])]
+    gone = 0.0
+    for a, b in zip(path, path[1:]):
+        long = math.hypot(b[0] - a[0], b[1] - a[1])
+        pieces = max(1, math.ceil(long / step - 1e-9)) if fine else 1
+        for k in range(1, pieces + 1):
+            out.append((gone + (long * k) / pieces, (a[0] + ((b[0] - a[0]) * k) / pieces, a[1] + ((b[1] - a[1]) * k) / pieces)))
+        gone += long
+    return out, gone
+
+
+def _point_at(points: list, at: float) -> tuple:
+    for (a_at, a), (b_at, b) in zip(points, points[1:]):
+        if at <= b_at:
+            share = min(1.0, max(0.0, (at - a_at) / (b_at - a_at))) if b_at > a_at else 0.0
+            return (a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share)
+    return points[-1][1]
+
+
+def line_polygons(style: str, motion: str, long: float, thick: float, drawn: float) -> list:
+    """linePolygons: the stroke's polygons with `drawn` (0..1) of it there."""
+    if drawn <= 0:
+        return []
+    points, total = _walk(line_path(motion, long, thick), style == "nib")
+    if total <= 0:
+        return []
+    shown = min(1.0, drawn) * total
+    start, stop = (total - shown, total) if motion == "rtl" else (0.0, shown)
+    rounded = style != "dash-square"
+
+    def width(at: float) -> float:
+        if style == "nib":
+            return (thick / 2) * (LINE_NIB_THIN + (1 - LINE_NIB_THIN) * math.sqrt(max(0.0, math.sin((math.pi * at) / total))))
+        return thick / 2
+
+    def disc(p, r):
+        n = 6 if r <= 4 else 8 if r <= 12 else 12  # corners in line-shapes.ts
+        return [(p[0] + r * math.cos((i * 2 * math.pi) / n), p[1] + r * math.sin((i * 2 * math.pi) / n)) for i in range(n)]
+
+    unit = max(thick, LINE_DASH_SMALLEST)
+    dash, space = (unit * 2.2, unit * 1.2) if style == "dash-square" else (unit, unit * 2) if style == "dash-round" else (total, 0)
+    out = []
+    k = 0
+    while k * (dash + space) < total - 1e-6:
+        a = max(start, k * (dash + space))
+        b = min(stop, total, k * (dash + space) + dash)
+        k += 1
+        if b - a <= 1e-6:
+            continue
+        inside = [q for q in points if a + 1e-6 < q[0] < b - 1e-6]
+        run = [(a, _point_at(points, a)), *inside, (b, _point_at(points, b))]
+        for (u_at, u), (v_at, v) in zip(run, run[1:]):
+            reach = math.hypot(v[0] - u[0], v[1] - u[1])
+            if reach <= 1e-6:
+                continue
+            nx, ny = -(v[1] - u[1]) / reach, (v[0] - u[0]) / reach
+            w0, w1 = width(u_at), width(v_at)
+            out.append(_clockwise([(u[0] + nx * w0, u[1] + ny * w0), (v[0] + nx * w1, v[1] + ny * w1), (v[0] - nx * w1, v[1] - ny * w1), (u[0] - nx * w0, u[1] - ny * w0)]))
+        for i, (at, p) in enumerate(run):
+            end = i == 0 or i == len(run) - 1
+            if end and not rounded:
+                continue
+            if not end:
+                u, v = run[i - 1][1], run[i + 1][1]
+                if abs((p[0] - u[0]) * (v[1] - p[1]) - (p[1] - u[1]) * (v[0] - p[0])) < 1e-6 and (p[0] - u[0]) * (v[0] - p[0]) + (p[1] - u[1]) * (v[1] - p[1]) > 0:
+                    continue
+            out.append(_clockwise(disc(p, width(at))))
+    return out
+
+
+def line_state(g: dict, t: float) -> tuple[float, float] | None:
+    """lineState: how much of a line is drawn and how solid it is on the video's frame at second t, or None."""
+    at = math.floor(t * FPS + 1e-6) / FPS
+    for a, b in graphic_rounds(g["start"], g["end"], g["timing"]):
+        if at >= a - 1e-9 and at < b - 1e-9:
+            since = max(0.0, at - a)
+            on_in, on_out = fades_of(g)
+            drawn = 1.0 if g["anim"] == "fade" else _smooth(since / LINE_DRAW[g["anim"]])
+            opacity = g["opacity"] * (_smooth(since / LINE_DRAW["fade"]) if g["anim"] == "fade" else 1) \
+                * (min(1.0, since / GRAPHIC["fade"]) if on_in else 1) * (min(1.0, (b - at) / GRAPHIC["fade"]) if on_out else 1)
+            return drawn, opacity
+    return None
+
+
+def line_outline(g: dict, width: int, drawn: float) -> list:
+    """lineOutline: its polygons with that much drawn, turned, px from its middle."""
+    turn = (g["angle"] * math.pi) / 180
+    cos, sin = math.cos(turn), math.sin(turn)
+    long = min(GRAPHIC["size"][1], max(GRAPHIC["size"][0], g["size"])) * width
+    return [[(x * cos - y * sin, x * sin + y * cos) for x, y in polygon] for polygon in line_polygons(g["style"], g["anim"], long, g["thick"], drawn)]
+
+
+def line_events(g: dict, layer: int, width: int, height: int) -> list[str]:
+    """A Highlight line: one drawing for each stretch of frames on which it looks the same (line_state), so it draws
+    itself frame by frame and then stays as one event, as the preview shows it."""
+    events = []
+    shapes: dict = {}
+
+    def drawing(drawn: float):
+        if drawn not in shapes:
+            outline = line_outline(g, width, drawn)
+            if not outline:
+                shapes[drawn] = None
+            else:
+                left = min(x for polygon in outline for x, _ in polygon)
+                top = min(y for polygon in outline for _, y in polygon)
+                path = " ".join("m " + " l ".join(f"{round((x - left) * 8)} {round((y - top) * 8)}" for x, y in polygon) for polygon in outline)
+                shapes[drawn] = (g["x"] * width + left, g["y"] * height + top, path)
+        return shapes[drawn]
+
+    for a, b in graphic_rounds(g["start"], g["end"], g["timing"]):
+        first, last = math.ceil(a * FPS - 1e-6), math.ceil(b * FPS - 1e-6)  # frames [first, last) lie in the round
+        run = None  # (first frame of the stretch, drawn, alpha)
+        for f in range(first, last + 1):
+            now = None
+            if f < last:
+                state = line_state(g, f / FPS)
+                if state and state[1] > 0.004:
+                    now = (state[0], round((1 - state[1]) * 255))
+            if run and (now is None or now != run[1:]):
+                shape = drawing(run[1])
+                if shape:
+                    x, y, path = shape
+                    alpha = "" if run[2] == 0 else f"\\alpha&H{run[2]:02X}&"
+                    events.append(f"Dialogue: {layer},{frame_edge(run[0])},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0\\bord0\\1c{ass_colour(g['color'])}\\pos({x:.2f},{y:.2f}){alpha}\\p4}}{path}{{\\p0}}")
+                run = None
+            if now and not run:
+                run = (f, *now)
+    return events
+
+
+def frame_edge(f: int) -> str:
+    """The ASS time at which what belongs to frame f takes over: its own time rounded DOWN to 1/100 s. Rounded to the
+    nearest, frame 11 (0.3667 s) began at 0.37 s, after the frame itself, which then showed the frame before it: the
+    video drew a line one frame behind the preview (30 Nov)."""
+    return ass_time(math.floor(f * 100 / FPS + 1e-6) / 100)
+
+
 def graphic_events(graphics: list | None, width: int, height: int) -> list[str]:
     """The ASS events of the motion graphics: one drawing per stretch between two key moments, moving and fading in a
     straight line across it, as graphicPose does in the preview. Fill and outline on one layer, a hand's finger lines
@@ -1117,6 +1293,9 @@ def graphic_events(graphics: list | None, width: int, height: int) -> list[str]:
     for index, raw in enumerate((graphics or [])[:MAX_GRAPHICS]):
         g = read_graphic(raw)
         if not g:
+            continue
+        if g["kind"] == "line":
+            events += line_events(g, GRAPHIC_LAYER + 3 * index, width, height)
             continue
         outline = graphic_outline(g, width)
         every = [p for polygons in outline.values() for polygon in polygons for p in polygon]

@@ -242,6 +242,19 @@ cases.front = many(120, (k) => {
 	return { text, shape, width, height, frames: many(8, (n) => Math.floor((start + ((end - start) * n) / 7) * FPS)) };
 });
 
+// Highlight lines (30 Nov): every style and way of appearing, thin and thick, any angle, frame by frame. Made after the
+// others, so their cases stay as they were.
+cases.lines = many(144, (k) => {
+	const styles = ["marker", "nib", "dash-square", "dash-round"];
+	const motions = ["ltr", "rtl", "fade", "scribble", "zigzag", "wave"];
+	const [width, height] = pick(SIZES);
+	const start = ms(between(0, 6));
+	const timing = { mode: pick(["times", "to-end"]), times: Math.floor(between(1, 4)), show: pick([0.5, 1.5, 3]), gap: pick([0, 0.5, 3]) };
+	const line = { id: "l", kind: "line", start, end: ms(start + between(0.4, 9)), style: styles[k % 4], anim: motions[Math.floor(k / 4) % 6], angle: pick([0, 90, 180, 345, 12.5]), x: ms(between(0, 1)), y: ms(between(0, 1)), size: pick([0.05, 0.3, 0.8, 1.5]), thick: pick([2, 8, 24, 120]), color: "#FFE600", opacity: pick([0.2, 0.55, 1]), timing, ...(random() < 0.4 && { fadeIn: false }), ...(random() < 0.4 && { fadeOut: false }) };
+	const frames = many(10, (n) => Math.floor((line.start + ((line.end - line.start) * n) / 9) * FPS));
+	return { line, width, height, frames: [...frames, Math.ceil(line.start * FPS), Math.ceil(line.start * FPS) + 4, Math.ceil(line.start * FPS) + 11] };
+});
+
 // ---- the final video's side ----
 let python = null;
 for (const command of ["python", "python3", "py"]) {
@@ -429,6 +442,18 @@ const web = {
 			light: graphics.shineColor(c.graphic.color),
 		};
 	},
+	// What is on each frame: how solid, where the drawing's top left corner lands, and every corner of the shape.
+	lines: (c) => ({
+		frames: c.frames.map((f) => {
+			const state = graphics.lineState(c.line, f / FPS);
+			if (!state || state.opacity <= 0.004) return null;
+			const outline = graphics.lineOutline(c.line, c.width, state.drawn);
+			if (!outline.length) return null;
+			const corners = outline.flat();
+			return { alpha: Math.round((1 - state.opacity) * 255), left: c.line.x * c.width + Math.min(...corners.map((p) => p[0])), top: c.line.y * c.height + Math.min(...corners.map((p) => p[1])), corners: corners.length };
+		}),
+		shape: [0.01, 0.37, 0.8, 1].map((drawn) => graphics.lineOutline(c.line, c.width, drawn)),
+	}),
 	speaker: (c) =>
 		c.times.map((t) => {
 			const p = behind.speakerLayer({ texts: c.texts, inserts: c.inserts }, t);
@@ -453,7 +478,7 @@ const web = {
 const cs = (t) => Math.round(t * 100) / 100;
 const plain = (lines, look) => lines.map((l) => ({ from: cs(l.from), to: cs(l.to), text: (look === "two" ? l.text.replace(/\s+/g, "") : l.text.replace(/\s+/g, " ").trim()).toLowerCase() })).filter((l) => l.to - l.from > 0.015);
 
-const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, front: 0.051, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, speaker: 0, joined: 0, rates: 0 };
+const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, front: 0.051, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, lines: 0.051, speaker: 0, joined: 0, rates: 0 };
 let failed = 0;
 for (const name of Object.keys(cases)) {
 	const answer = python[name];

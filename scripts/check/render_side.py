@@ -406,6 +406,34 @@ def graphics(cases):
     return out
 
 
+def lines(cases):
+    """What line_events draws on each asked frame, and the shapes themselves."""
+    out = []
+    for c in cases:
+        events = [e.split(",", 9) for e in r.graphic_events([c["line"]], c["width"], c["height"])]
+        frames = []
+        for f in c["frames"]:
+            at = math.floor(f * 1000 / r.FPS + 1e-6) / 1000  # the frame's time as FFmpeg hands it to libass, whole ms
+            on = [e for e in events if _seconds(e[1]) <= at + 1e-6 and at + 1e-6 < _seconds(e[2])]
+            assert len(on) <= 1, f"two drawings of one line at {at}"
+            if not on:
+                frames.append(None)
+                continue
+            tags = on[0][9]
+            alpha = re.search(r"\\alpha&H([0-9A-F]{2})&", tags)
+            place = re.search(r"\\pos\(([-0-9.]+),([-0-9.]+)\)", tags)
+            path = re.search(r"\\p4\}(.*)\{\\p0\}", tags)[1]
+            frames.append({"alpha": int(alpha[1], 16) if alpha else 0, "left": float(place[1]), "top": float(place[2]), "corners": len(re.findall(r"-?[0-9]+ -?[0-9]+", path))})
+        g = r.read_graphic(c["line"])
+        out.append({"frames": frames, "shape": [r.line_outline(g, c["width"], drawn) for drawn in (0.01, 0.37, 0.8, 1)]})
+    return out
+
+
+def _seconds(ass: str) -> float:
+    h, m, s = ass.split(":")
+    return int(h) * 3600 + int(m) * 60 + float(s)
+
+
 def speaker(cases):
     out = []
     for c in cases:
@@ -471,7 +499,7 @@ def rates(cases):
     return out
 
 
-SECTIONS = {f.__name__: f for f in (rates, joined, graphics, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, front, framing, logo, words, layout_file, frame_back, wraps)}
+SECTIONS = {f.__name__: f for f in (rates, joined, graphics, lines, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, front, framing, logo, words, layout_file, frame_back, wraps)}
 
 if __name__ == "__main__":
     asked = json.loads(sys.stdin.buffer.read().decode("utf-8"))

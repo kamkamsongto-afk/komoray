@@ -1,7 +1,7 @@
 "use client";
 
 import { type PointerEvent as ReactPointerEvent, useEffect, useId, useMemo, useRef } from "react";
-import { type Graphic, graphicOutline, graphicPose, graphicShine, shineColor } from "@/lib/graphics";
+import { type ArrowGraphic, type Graphic, graphicOutline, graphicPose, graphicShine, type LineGraphic, lineOutline, lineState, shineColor } from "@/lib/graphics";
 import { svgPath } from "@/lib/graphic-shapes";
 
 type Props = {
@@ -44,7 +44,8 @@ export function GraphicLayer({ graphics, time, width, height, onChange }: Props)
 	return (
 		<svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none", overflow: "hidden" }}>
 			{graphics.map((g) => {
-				const pose = graphicPose(g, time, width, height);
+				const line = g.kind === "line" ? lineState(g, time) : null;
+				const pose = g.kind === "line" ? line && { opacity: line.opacity, x: g.x * width, y: g.y * height } : graphicPose(g, time, width, height);
 				if (!pose || pose.opacity <= 0.004) return null;
 				return (
 					<g
@@ -55,7 +56,7 @@ export function GraphicLayer({ graphics, time, width, height, onChange }: Props)
 						onClick={(e) => onChange && e.stopPropagation()}
 						style={onChange ? { pointerEvents: "visiblePainted", cursor: "move", touchAction: "none" } : undefined}
 					>
-						<Arrow graphic={g} width={width} shine={graphicShine(g, time, width)} />
+						{g.kind === "line" ? <Line graphic={g} width={width} drawn={line?.drawn ?? 1} grab={Boolean(onChange)} /> : <Arrow graphic={g} width={width} shine={graphicShine(g, time, width)} />}
 					</g>
 				);
 			})}
@@ -63,8 +64,24 @@ export function GraphicLayer({ graphics, time, width, height, onChange }: Props)
 	);
 }
 
+// A Highlight line round its middle, as much of it as is drawn (lineOutline). grab: also an unseen band along the whole
+// line, wide enough to take hold of a thin one, with a finger too.
+function Line({ graphic, width, drawn, grab }: { graphic: LineGraphic; width: number; drawn: number; grab: boolean }) {
+	const { style, anim, angle, size, thick } = graphic;
+	// To a tenth of a px: the full decimals made paths long enough to stutter with many dashed lines drawing at once.
+	const path = useMemo(() => svgPath(lineOutline({ style, anim, angle, size, thick }, width, drawn).map((polygon) => polygon.map(([x, y]): [number, number] => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]))), [style, anim, angle, size, thick, width, drawn]);
+	const long = size * width;
+	const high = Math.max(60, thick * 3);
+	return (
+		<>
+			<path d={path} fill={graphic.color} />
+			{grab && <rect x={-long / 2} y={-high / 2} width={long} height={high} transform={`rotate(${angle})`} fill="transparent" style={{ pointerEvents: "all" }} />}
+		</>
+	);
+}
+
 // An arrow's shapes round its middle: fill over its outline, the passing light (Reflect), the finger lines on top.
-export function Arrow({ graphic, width, shine }: { graphic: Graphic; width: number; shine: number[][] | null }) {
+export function Arrow({ graphic, width, shine }: { graphic: ArrowGraphic; width: number; shine: number[][] | null }) {
 	const clip = useId();
 	const { style, angle, size } = graphic;
 	const paths = useMemo(() => {

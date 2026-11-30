@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, Play, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { type Graphic, GRAPHIC, GRAPHIC_ANIMS, type GraphicAnim, GRAPHIC_SECONDS, graphicPose, graphicShine, MAX_GRAPHICS, momentToSee, newArrow } from "@/lib/graphics";
+import { type ArrowGraphic, type Graphic, GRAPHIC, GRAPHIC_ANIMS, type GraphicAnim, GRAPHIC_SECONDS, graphicPose, graphicShine, isArrow, MAX_GRAPHICS, momentToSee, newArrow } from "@/lib/graphics";
 import { ARROW_STYLES, type ArrowStyle } from "@/lib/graphic-shapes";
 import { GRAPHIC_GAP, GRAPHIC_SHOW, GRAPHIC_TIMES, type GraphicTiming } from "@/lib/graphic-timing";
 import { duplicateOf, layerPlace, moveLayer } from "@/lib/layers";
@@ -14,7 +14,7 @@ import { Arrow } from "./GraphicLayer";
 import { PICKED, ToolGroup } from "./ToolGroup";
 
 type Props = {
-	graphics: Graphic[];
+	graphics: Graphic[]; // arrows and lines together (their order is their layers); this box shows the arrows
 	onChange: (graphics: Graphic[]) => void;
 	now: () => number; // where the preview is, in seconds of the final video
 	total: number; // length of the final video, seconds
@@ -47,10 +47,10 @@ function Sample({ style, anim, run }: { style: ArrowStyle; anim: GraphicAnim; ru
 		frame = requestAnimationFrame(tick);
 		return () => cancelAnimationFrame(frame);
 	}, [run, rest]);
-	const g: Graphic = { ...newArrow(0, 1.5), style, anim, color: "#3FA7E1", x: 0.5, y: 0.5, size: 0.72, timing: { mode: "times", times: 1, show: 1.5, gap: 0 } };
+	const g: ArrowGraphic = { ...newArrow(0, 1.5), style, anim, color: "#3FA7E1", x: 0.5, y: 0.5, size: 0.72, timing: { mode: "times", times: 1, show: 1.5, gap: 0 } };
 	const pose = graphicPose(g, at, 100, 100);
 	// In the theme's ink, so it shows on both themes; the light passing over it in a blue that shows on either.
-	const looks: Graphic = style === "hand" ? { ...g, color: "#FFFFFF", edge: 3, edgeColor: "#000000" } : { ...g, color: "currentColor", edge: 0 };
+	const looks: ArrowGraphic = style === "hand" ? { ...g, color: "#FFFFFF", edge: 3, edgeColor: "#000000" } : { ...g, color: "currentColor", edge: 0 };
 	return (
 		<svg viewBox="0 0 100 100" className="aspect-square w-full max-w-[29px]" aria-hidden>
 			{pose && (
@@ -64,11 +64,12 @@ function Sample({ style, anim, run }: { style: ArrowStyle; anim: GraphicAnim; ru
 
 // The Pointer box (coach 29 Nov): arrows that point at things, each with its style, direction, look and when it shows.
 export function GraphicControls({ graphics, onChange, now, total, focus, fresh, onReveal, onShow }: Props) {
+	const arrows = graphics.filter(isArrow);
 	const [open, setOpen] = useState<string | null>(focus);
 	const [styles, setStyles] = useState(false); // the style shelf, folded
 	const [appearing, setAppearing] = useState(false); // the Appearance card's choices, folded
 	const [run, setRun] = useState<Partial<Record<string, number>>>({});
-	const [removing, setRemoving] = useState<Graphic | null>(null);
+	const [removing, setRemoving] = useState<ArrowGraphic | null>(null);
 	const [seenFresh, setSeenFresh] = useState(fresh);
 	if (fresh !== seenFresh) {
 		setSeenFresh(fresh);
@@ -84,9 +85,9 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 		const at = momentToSee(g, now());
 		if (at !== null) onShow?.(at);
 	};
-	const update = (id: string, patch: Partial<Graphic>) => {
-		onChange(graphics.map((g) => (g.id === id ? { ...g, ...patch } : g)));
-		const changed = graphics.find((g) => g.id === id);
+	const update = (id: string, patch: Partial<ArrowGraphic>) => {
+		onChange(graphics.map((g) => (g.id === id && g.kind === "arrow" ? { ...g, ...patch } : g)));
+		const changed = arrows.find((g) => g.id === id);
 		if (changed) see({ ...changed, ...patch });
 	};
 	const full = graphics.length >= MAX_GRAPHICS;
@@ -120,7 +121,7 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 		</div>
 	);
 
-	const cards = (g: Graphic) => {
+	const cards = (g: ArrowGraphic) => {
 		const timing = g.timing;
 		const setTiming = (patch: Partial<GraphicTiming>) => update(g.id, { timing: { ...timing, ...patch } });
 		const pickStyle = (style: ArrowStyle) => {
@@ -240,7 +241,7 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 		);
 	};
 
-	const header = (g: Graphic) => {
+	const header = (g: ArrowGraphic) => {
 		const place = layerPlace(graphics, g.id);
 		const isOpen = open === g.id;
 		const icon = "rounded p-1 text-foreground/50 hover:bg-foreground/10 hover:text-foreground disabled:opacity-30";
@@ -255,7 +256,7 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 					{isOpen ? <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />}
 					<span className="truncate">{ARROW_STYLES[g.style].name} arrow</span>
 				</button>
-				<span className="shrink-0 text-[11px] text-foreground/60" title="Its layer among the arrows showing with it">
+				<span className="shrink-0 text-[11px] text-foreground/60" title="Its layer among the arrows and lines showing with it">
 					{place ? `${place.at}/${place.of}` : "1/1"}
 				</span>
 				<button onClick={() => onChange(moveLayer(graphics, g.id, true))} disabled={!place || place.at === place.of} title="Bring forward" aria-label="Bring forward" className={icon}>
@@ -279,8 +280,9 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 			<button onClick={addArrow} disabled={full} className="inline-flex items-center justify-center gap-1 rounded-md border border-dashed border-foreground/30 px-2 py-1 text-sm hover:bg-foreground/5 disabled:opacity-40">
 				<Plus className="h-3.5 w-3.5" aria-hidden /> Add an arrow
 			</button>
-			{!graphics.length && <p className="text-xs text-foreground/60">Point at what matters. An arrow is added where the video is now and shows on the timeline.</p>}
-			{[...graphics]
+			{!arrows.length && <p className="text-xs text-foreground/60">Point at what matters. An arrow is added where the video is now and shows on the timeline.</p>}
+			{full && <p className="text-xs text-foreground/60">That&apos;s the most for one video: {MAX_GRAPHICS} pointers and lines together.</p>}
+			{[...arrows]
 				.sort((a, b) => a.start - b.start)
 				.map((g) => (
 					<div key={g.id} className={`flex flex-col gap-2 rounded-md bg-foreground/5 p-1.5 ${open === g.id ? "ring-1 ring-blue-400" : ""}`}>

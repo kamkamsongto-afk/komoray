@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Columns2, Crop, Film, FolderInput, GripHorizontal, Layers, type LucideIcon, MoveUpRight, Palette, Pencil, Scissors, Search, Shapes, Sparkles, Tag, Trash2, Type, Undo2, X, ZoomIn } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, Crop, Film, Focus, FolderInput, GripHorizontal, Highlighter, Layers, type LucideIcon, MoveUpRight, Palette, Pencil, Scissors, Search, Shapes, Sparkles, Tag, Trash2, Type, Undo2, X, ZoomIn } from "lucide-react";
 import { type CSSProperties, Fragment, memo, type PointerEvent as ReactPointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { KIND_NOTE, learnFromFix } from "@/lib/word-rules";
 import { fixesNeedThaiCut, loadThaiCut, useThaiCut } from "@/lib/thai-cut";
@@ -23,6 +23,7 @@ import { type StudioMedia, StudioPlayer } from "./StudioPlayer";
 import { type ControlSection, SubtitleControls } from "./SubtitleControls";
 import { BannerControls } from "./BannerControls";
 import { GraphicControls } from "./GraphicControls";
+import { LineControls } from "./LineControls";
 import { CutoutControls } from "./CutoutControls";
 import { FrameControls } from "./FrameControls";
 import type { FrameMe } from "@/lib/frame-me";
@@ -253,13 +254,16 @@ type Props = {
 
 // What can be opened under the video. Nothing is open at first: the editor stays calm, and every
 // setting is a click away (here, or by clicking its part of the timeline).
-type Panel = ControlSection | "banners" | "graphic" | "cutout" | "frame" | "layout" | "import";
+type Panel = ControlSection | "banners" | "graphic" | "highlight" | "cutout" | "frame" | "layout" | "import";
 const SCRIPT_HEIGHT = "komoray.scriptHeight"; // the script box's dragged height, px
-const PANELS: { id: Panel; icon: LucideIcon; name: string }[] = [
+// group "focus": tools that draw the eye to something, folded under one button so the bar stays short (coach 30 Nov;
+// Circle joins them when it is built). They must stay next to each other here.
+const PANELS: { id: Panel; icon: LucideIcon; name: string; group?: "focus" }[] = [
 	{ id: "text", icon: Type, name: "Subtitles" },
 	{ id: "zoom", icon: ZoomIn, name: "Zoom" },
 	{ id: "banners", icon: Tag, name: "Banners" },
-	{ id: "graphic", icon: MoveUpRight, name: "Pointer" }, // arrows that point at things (coach 29 Nov)
+	{ id: "graphic", icon: MoveUpRight, name: "Pointer", group: "focus" }, // arrows that point at things (coach 29 Nov)
+	{ id: "highlight", icon: Highlighter, name: "Highlight", group: "focus" }, // lines under what matters (coach 30 Nov)
 	{ id: "cutout", icon: Layers, name: "Cutout" }, // only for people with Cutout on (/admin)
 	{ id: "frame", icon: Shapes, name: "Frame Me" }, // the speaker in a shape, nothing cut out (coach, 12 Nov)
 	{ id: "layout", icon: Columns2, name: "Layout" }, // the screen split: you and a picture or clip (coach, 14 Nov)
@@ -347,6 +351,8 @@ export function ScriptView({
 	const [panel, setPanel] = useState<Panel | null>(null);
 	const [focusBanner, setFocusBanner] = useState<string | null>(null);
 	const [focusGraphic, setFocusGraphic] = useState<string | null>(null);
+	const [focusOpen, setFocusOpen] = useState(false); // the Focus button's tools, folded out
+	const inFocus = PANELS.some((p) => p.id === panel && p.group === "focus");
 	const [focusCutout, setFocusCutout] = useState<string | null>(null);
 	const [focusFrame, setFocusFrame] = useState<string | null>(null);
 	const [focusLayout, setFocusLayout] = useState<string | null>(null);
@@ -359,6 +365,7 @@ export function ScriptView({
 		// (review 28 Nov).
 		(document.activeElement as HTMLElement | null)?.blur();
 		setFresh((n) => n + 1);
+		setFocusGraphic(null);
 		setFocusBanner(null);
 		setFocusCutout(null);
 		setFocusFrame(null);
@@ -1388,36 +1395,60 @@ if (!panel) return;
 					{/* Beside the video on big screens, so the tools never take height from it. */}
 					<div ref={tabsRef} className="flex shrink-0 flex-wrap justify-center gap-1 lg:flex-col" role="tablist" aria-label="Settings">
 						{mode === "preview" &&
-							PANELS.filter((p) => p.id !== "cutout" || cutout.on).map((p) => (
-								<button
-									key={p.id}
-									role="tab"
-									aria-selected={panel === p.id}
-									title={p.name}
-									onClick={() => {
-										if (p.id === "cutout") markCutoutSeen();
-										if (p.id === "import") setImportNews(false);
-										startFresh();
-										if (p.id === "zoom") {
-											setZoomTab("part");
-											setZoomDraft(null);
-										}
-										setPanel(panel === p.id ? null : p.id);
-									}}
-									className={`flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 ${
-										panel === p.id ? "bg-foreground text-background" : "text-foreground/70 hover:bg-foreground/5 hover:text-foreground"
-									}`}
-								>
-									<span className="relative">
-										<p.icon className="h-[18px] w-[18px]" aria-hidden />
-										{p.id === "cutout" && cutoutBusy && <span title="Cutting you out" className="absolute -top-1 -right-1 h-2 w-2 animate-pulse rounded-full bg-blue-500" />}
-										{p.id === "cutout" && cutoutNews && <span title="Your cutout is ready" className="absolute -top-1.5 -right-1.5 h-3 w-3 animate-pulse rounded-full bg-green-500 ring-2 ring-background" />}
-										{p.id === "import" && importBusy > 0 && <span title="Uploading" className="absolute -top-1 -right-1 h-2 w-2 animate-pulse rounded-full bg-blue-500" />}
-										{p.id === "import" && importBusy === 0 && importNews && <span title="Your files are in" className="absolute -top-1.5 -right-1.5 h-3 w-3 animate-pulse rounded-full bg-green-500 ring-2 ring-background" />}
-									</span>
-									{p.id === "cutout" && cutout.timeLeft !== null && cutout.timeLeft > 0 ? <span className="tabular-nums">{clock(cutout.timeLeft)}</span> : p.name}
-								</button>
-							))}
+							PANELS.filter((p) => p.id !== "cutout" || cutout.on).map((p) => {
+								const toolButton = (p: (typeof PANELS)[number]) => (
+									<button
+										key={p.id}
+										role="tab"
+										aria-selected={panel === p.id}
+										title={p.name}
+										onClick={() => {
+											if (p.id === "cutout") markCutoutSeen();
+											if (p.id === "import") setImportNews(false);
+											startFresh();
+											if (p.id === "zoom") {
+												setZoomTab("part");
+												setZoomDraft(null);
+											}
+											setPanel(panel === p.id ? null : p.id);
+										}}
+										className={`flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 ${
+											panel === p.id ? "bg-foreground text-background" : "text-foreground/70 hover:bg-foreground/5 hover:text-foreground"
+										}`}
+									>
+										<span className="relative">
+											<p.icon className="h-[18px] w-[18px]" aria-hidden />
+											{p.id === "cutout" && cutoutBusy && <span title="Cutting you out" className="absolute -top-1 -right-1 h-2 w-2 animate-pulse rounded-full bg-blue-500" />}
+											{p.id === "cutout" && cutoutNews && <span title="Your cutout is ready" className="absolute -top-1.5 -right-1.5 h-3 w-3 animate-pulse rounded-full bg-green-500 ring-2 ring-background" />}
+											{p.id === "import" && importBusy > 0 && <span title="Uploading" className="absolute -top-1 -right-1 h-2 w-2 animate-pulse rounded-full bg-blue-500" />}
+											{p.id === "import" && importBusy === 0 && importNews && <span title="Your files are in" className="absolute -top-1.5 -right-1.5 h-3 w-3 animate-pulse rounded-full bg-green-500 ring-2 ring-background" />}
+										</span>
+										{p.id === "cutout" && cutout.timeLeft !== null && cutout.timeLeft > 0 ? <span className="tabular-nums">{clock(cutout.timeLeft)}</span> : p.name}
+									</button>
+								);
+								if (!p.group) return toolButton(p);
+								const tools = PANELS.filter((x) => x.group === p.group);
+								if (tools[0] !== p) return null; // drawn once, where the first of them stands
+								const out = focusOpen || inFocus;
+								return (
+									<div key={p.group} className={`flex gap-1 rounded-lg lg:flex-col ${out ? "bg-foreground/5 ring-1 ring-foreground/15" : ""}`}>
+										<button
+											aria-expanded={out}
+											title={out ? "Fold these tools away" : "Pointer and Highlight: draw the eye to something"}
+											onClick={() => {
+												// Folding away also closes the box of the tool that was open in it.
+												if (inFocus) setPanel(null);
+												setFocusOpen(!out);
+											}}
+											className={`flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 hover:bg-foreground/5 hover:text-foreground ${out ? "font-semibold text-foreground" : "text-foreground/70"}`}
+										>
+											<Focus className="h-[18px] w-[18px]" aria-hidden />
+											Focus
+										</button>
+										{out && tools.map(toolButton)}
+									</div>
+								);
+							})}
 						<button
 							onClick={() => setMode(mode === "preview" ? "original" : "preview")}
 							aria-pressed={mode === "original"}
@@ -1459,7 +1490,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 									<X className="h-4 w-4" aria-hidden />
 								</button>
 							</div>
-					{panel !== "banners" && panel !== "graphic" && panel !== "cutout" && panel !== "frame" && panel !== "layout" && panel !== "import" && (
+					{panel !== "banners" && panel !== "graphic" && panel !== "highlight" && panel !== "cutout" && panel !== "frame" && panel !== "layout" && panel !== "import" && (
 						<SubtitleControls
 							style={panel === "zoom" && zoomDraft ? zoomDraft : subtitle}
 							onChange={panel === "zoom" ? setZoomDraft : onSubtitleChange}
@@ -1698,6 +1729,20 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 					)}
 					{panel === "graphic" && (
 						<GraphicControls
+							graphics={graphics}
+							onChange={onGraphicsChange}
+							now={() => toOutSeconds(timeRef.current, segments)}
+							total={totalFrames(segments) / FPS}
+							focus={focusGraphic}
+							fresh={fresh}
+							onReveal={reveal}
+							onShow={(at) => {
+								if (!playing) jump(toSourceSeconds(Math.min(at, totalFrames(segments) / FPS), segments));
+							}}
+						/>
+					)}
+					{panel === "highlight" && (
+						<LineControls
 							graphics={graphics}
 							onChange={onGraphicsChange}
 							now={() => toOutSeconds(timeRef.current, segments)}
@@ -2011,7 +2056,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 					onGraphicsChange={onGraphicsChange}
 					onOpenGraphics={(id) => {
 						setFocusGraphic(id);
-						openPanel("graphic");
+						openPanel(graphics.find((g) => g.id === id)?.kind === "line" ? "highlight" : "graphic");
 					}}
 					banners={banners}
 					onBannersChange={onBannersChange}

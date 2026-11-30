@@ -3,8 +3,7 @@
 import { AudioWaveform, Clapperboard, Copy, Pause, Play, Repeat2, RotateCcw, Scissors, SkipBack, SkipForward, Undo2, X, ZoomIn } from "lucide-react";
 import { type PointerEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BANNER, type Banner } from "@/lib/banners";
-import { type Graphic, MAX_GRAPHICS } from "@/lib/graphics";
-import { ARROW_STYLES } from "@/lib/graphic-shapes";
+import { type Graphic, graphicName, MAX_GRAPHICS } from "@/lib/graphics";
 import { BEHIND, type CutoutLayers, insertName } from "@/lib/behind";
 import { CLIP_LAST, useClipLengths } from "@/lib/clip-length";
 import { FRAME, type FrameMe, frameName } from "@/lib/frame-me";
@@ -95,7 +94,7 @@ const LANE_LOOK: Record<LookKind, { edge: string; body: string; picked: string; 
 	// Cyan, not teal (coach 19 Nov: teal looked too close to the greens); lighter than Layout's dark blue.
 	bannerClip: { edge: "bg-cyan-600", body: "bg-cyan-600/55 hover:bg-cyan-600/70", picked: "bg-cyan-600/80", ring: "ring-cyan-700", name: "banner" },
 	// Pink: no other strip is.
-	graphic: { edge: "bg-pink-500", body: "bg-pink-500/50 hover:bg-pink-500/65", picked: "bg-pink-500/75", ring: "ring-pink-600", name: "arrow" },
+	graphic: { edge: "bg-pink-500", body: "bg-pink-500/50 hover:bg-pink-500/65", picked: "bg-pink-500/75", ring: "ring-pink-600", name: "graphic" },
 	text: {
 		edge: "bg-neutral-500",
 		body: "bg-neutral-800 hover:bg-neutral-700",
@@ -314,7 +313,7 @@ export function Timeline({
 		});
 		const lists: [LaneGroup, LaneItem[]][] = [
 			["banner", banners.map((b) => ({ ...item("banner", b.id, (b.name || b.text).replace(/\n/g, " "), b.start, b.end, b.kind === "file" && b.media === "video" && b), ...(b.kind === "file" && b.media && { media: b.media }) }))],
-			["graphic", graphics.map((g) => item("graphic", g.id, `${ARROW_STYLES[g.style].name} arrow`, g.start, g.end))],
+			["graphic", graphics.map((g) => item("graphic", g.id, graphicName(g), g.start, g.end))],
 			["cutout", [...cutoutLayers.texts.map((t) => item("text", t.id, t.text, t.start, t.end)), ...cutoutLayers.inserts.map((i) => item("insert", i.id, insertName(i), i.start, i.end, i.kind === "video" && i))]],
 			["frame", frames.map((f) => item("frame", f.id, frameName(f), f.start, f.end, f.back === "file" && f.media === "video" && f))],
 			["layout", layouts.map((l) => item("layout", l.id, layoutName(l), l.start, l.end, l.media === "video" && l))],

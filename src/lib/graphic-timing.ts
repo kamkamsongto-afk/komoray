@@ -1,6 +1,6 @@
 // When a motion graphic is on screen (docs/motion-graphics.md, coach 29 Nov). Its strip on the Timeline is its span; inside
 // it the graphic shows for `show` seconds, is away for `gap` seconds, and comes again: `times` rounds, or all the way to
-// the strip's end. Seconds of the final video. The final video's twin is not written yet (modal_app/render.py).
+// the strip's end. Seconds of the final video. The final video's twin: graphic_rounds in modal_app/render.py.
 
 export type GraphicTiming = { mode: "times" | "to-end"; times: number; show: number; gap: number };
 
@@ -8,6 +8,7 @@ export const GRAPHIC_TIMES = { min: 1, max: 50 };
 export const GRAPHIC_SHOW = { min: 0.5, max: 120, step: 0.1 };
 export const GRAPHIC_GAP = { min: 0, max: 60, step: 0.5 }; // 0: back to back, so its way in plays again every `show` seconds
 export const ARROW_TIMING: GraphicTiming = { mode: "to-end", times: 1, show: 1.5, gap: 3 };
+export const LINE_TIMING: GraphicTiming = { mode: "to-end", times: 1, show: 3, gap: 3 };
 export const LOWER_THIRD_TIMING: GraphicTiming = { mode: "to-end", times: 1, show: 30, gap: 10 };
 const SHORTEST_ROUND = 0.2; // a last round cut shorter than this by the strip's end is left out: it would only flash
 const MOST_ROUNDS = 1000;
