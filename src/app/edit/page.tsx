@@ -1045,7 +1045,7 @@ export default function EditPage() {
 							checkingTakes={readTakes && badTakes.status === "checking"}
 							onUse={applyTemplate}
 						/>
-						<div className="flex flex-col items-center gap-0.5">
+						<div className="flex flex-col items-center gap-1.5">
 							<button
 								onClick={() => (!readTakes ? setFindTakes(true) : toggleBadTakes(!badTakesCut))}
 								disabled={badTakes.status === "failed" || (readTakes && (badTakes.status === "checking" || !badTakes.takes.length))}
@@ -1266,36 +1266,15 @@ export default function EditPage() {
 					)}
 				</p>
 			)}
-			{render.status === "done" && render.videoUrl && (
-				<div className="flex flex-wrap items-center gap-3 rounded-xl border border-green-600/30 bg-green-600/5 p-3 text-sm">
-					<span>{render.part ? `Your part (${clock(render.part.start)}–${clock(render.part.end)}) is ready!` : render.sound ? "Your MP3 is ready!" : "Your video is ready!"}</span>
-					<button onClick={() => setShowReady(true)} className="rounded-lg bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700">
-						{render.sound ? "Listen" : "Watch"}
+			{/* No card for what was made (coach 2 Dec): its window opens when it is ready, and History keeps every one. Only a
+			    press that changed nothing says so here, with the way to make it anyway. */}
+			{render.status === "done" && unchanged && (
+				<p className="flex flex-wrap items-center gap-2 text-xs text-foreground/60">
+					Nothing changed since the last one, so it wasn&apos;t made again. It is in History.
+					<button onClick={() => void makeVideo(render.part, true, Boolean(render.sound))} className="underline hover:text-foreground">
+						Make it again anyway
 					</button>
-					<a href={render.downloadUrl} className="rounded-lg border border-foreground/20 px-3 py-1.5 font-medium hover:bg-foreground/5">
-						Download {render.part ? "part" : render.sound ? "MP3" : "video"}
-					</a>
-					<span className="text-xs text-foreground/50">{render.part ? "Only this part. Make video makes the whole video." : render.sound ? "The sound only. Changed something after this? Make it again." : "Changed something after this? Press Make video again."}</span>
-					{unchanged && (
-						<span className="flex items-center gap-2 text-xs text-foreground/60">
-							Nothing changed since this one, so it wasn&apos;t made again.
-							<button onClick={() => void makeVideo(render.part, true, Boolean(render.sound))} className="underline hover:text-foreground">
-								Make it again anyway
-							</button>
-						</span>
-					)}
-					{(render.part || render.sound) && render.wholeUrl && (
-						<span className="flex items-center gap-2 text-xs">
-							Your whole video from before:
-							<a href={render.wholeUrl} target="_blank" rel="noreferrer" className="underline">
-								Watch
-							</a>
-							<a href={render.wholeDownloadUrl} className="underline">
-								Download
-							</a>
-						</span>
-					)}
-				</div>
+				</p>
 			)}
 
 			{showReady && render.status === "done" && render.videoUrl && <VideoReady videoUrl={render.videoUrl} downloadUrl={render.downloadUrl} videoKey={key} onClose={closeReady} part={render.part && `${clock(render.part.start)}–${clock(render.part.end)}`} sound={render.sound} />}

@@ -37,7 +37,7 @@ export function MakeButtons({ kind, onKind, label, busy, onMake, onHistory, chil
 		};
 	}, [open]);
 	return (
-		<div ref={ref} className="relative flex flex-col items-center gap-0.5">
+		<div ref={ref} className="relative flex flex-col items-center gap-1.5">
 			<div className="g-make flex items-stretch overflow-hidden rounded-full bg-blue-600 text-white">
 				<button
 					onClick={() => {
@@ -63,7 +63,7 @@ export function MakeButtons({ kind, onKind, label, busy, onMake, onHistory, chil
 				History
 			</button>
 			{open && (
-				<div className="g-pop absolute top-12 right-0 z-40 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-lg border border-foreground/15 bg-background p-3 text-left text-sm shadow-xl">
+				<div className="g-pop absolute top-14 right-0 z-40 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-lg border border-foreground/15 bg-background p-3 text-left text-sm shadow-xl">
 					<fieldset className="flex flex-col gap-2">
 						<legend className="mb-1 text-xs font-semibold text-foreground/70">What to make</legend>
 						{CHOICES.map((c) => (

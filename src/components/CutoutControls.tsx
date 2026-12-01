@@ -1,6 +1,6 @@
 "use client";
 
-import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Copy, Droplets, ImagePlus, Moon, Plus, Trash2, Type, User } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Copy, Droplets, ImagePlus, Moon, Trash2, Type, User } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BACKDROP, BEHIND, BEHIND_FX, type BehindFront, type BehindFx, type BehindSpeed, type BehindText, canBeInsert, cleanBehindText, cleanInsertName, covered, type CutoutLayers, FRONT, INSERT, type Insert, insertName, keptWindows } from "@/lib/behind";
 import { clock, CUTOUT_ON, type CutoutTier, newSeconds, slowSeconds, type Window } from "@/lib/cutout";
@@ -465,27 +465,43 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 				)}
 			</div>
 
-			<div role="tablist" aria-label="Cutout layers" className="grid grid-cols-2 gap-1 rounded-lg bg-foreground/5 p-0.5">
-				{(
-					[
-						["text", Type, "Text behind", layers.texts.length],
-						["inserts", ImagePlus, "Pic & Clip", layers.inserts.length],
-					] as const
-				).map(([id, Icon, name, count]) => (
-					// A light blue frame says which one is open, in both themes (coach, 10 Nov).
-					<button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-sm whitespace-nowrap ${tab === id ? "bg-blue-400/15 font-medium text-foreground ring-1 ring-inset ring-blue-400" : "text-foreground/70 hover:text-foreground"}`}>
-						<Icon className="h-3.5 w-3.5 shrink-0" aria-hidden /> {name}
-						{count > 0 && <span className="text-xs text-foreground/50 tabular-nums">{count}</span>}
-					</button>
-				))}
-			</div>
-			{notice && <p className="text-xs text-red-500">{notice}</p>}
-
-			{tab === "text" && (
-				<>
-					<button onClick={() => addText()} disabled={layers.texts.length >= BEHIND.maxItems} className="inline-flex items-center justify-center gap-1 rounded-md border border-dashed border-foreground/30 px-2 py-1 text-sm hover:bg-foreground/5 disabled:opacity-40">
-						<Plus className="h-3.5 w-3.5" aria-hidden /> Add text
-					</button>
+			{/* As the Banners box (coach 2 Dec): a tab shows what there is, the + on it adds one. */}
+			<TabGroup
+				tone={3}
+				value={tab}
+				onChange={setTab}
+				tabs={[
+					{
+						id: "text",
+						label: `Text behind${layers.texts.length ? ` ${layers.texts.length}` : ""}`,
+						icon: <Type className="h-4 w-4" aria-hidden />,
+						add: {
+							label: "New text behind you, where the video is now",
+							disabled: layers.texts.length >= BEHIND.maxItems,
+							onClick: () => {
+								setTab("text");
+								addText();
+							},
+						},
+					},
+					{
+						id: "inserts",
+						label: `Pic & Clip${layers.inserts.length ? ` ${layers.inserts.length}` : ""}`,
+						icon: <ImagePlus className="h-4 w-4" aria-hidden />,
+						add: {
+							label: uploading !== null ? `Uploading ${uploading}%` : "New picture or clip behind you",
+							disabled: uploading !== null || (!adding && layers.inserts.length >= BEHIND.maxItems),
+							busy: uploading !== null,
+							onClick: () => {
+								setTab("inserts");
+								toggleAdd();
+							},
+						},
+					},
+				]}
+			>
+				{notice && <p className="text-xs text-red-500">{notice}</p>}
+				{tab === "text" && (
 					<span className="grid grid-cols-2 gap-1">
 						{(
 							[
@@ -493,43 +509,38 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 								["Blur background", Droplets, BACKDROP.blurry],
 							] as const
 						).map(([name, Icon, look]) => (
-							<button key={name} onClick={() => addText(look)} disabled={layers.texts.length >= BEHIND.maxItems} className="inline-flex items-center justify-center gap-1 rounded-md border border-foreground/20 px-2 py-1 text-xs hover:bg-foreground/5 disabled:opacity-40">
+							<button key={name} onClick={() => addText(look)} disabled={layers.texts.length >= BEHIND.maxItems} title="A new text, with the video behind you darkened or blurred" className="inline-flex items-center justify-center gap-1 rounded-md border border-foreground/20 px-2 py-1 text-xs hover:bg-foreground/5 disabled:opacity-40">
 								<Icon className="h-3.5 w-3.5 shrink-0" aria-hidden /> {name}
 							</button>
 						))}
 					</span>
-				</>
-			)}
-			{tab === "inserts" && (
-				<>
-					<button
-						onClick={toggleAdd}
-						aria-expanded={adding}
-						disabled={!adding && layers.inserts.length >= BEHIND.maxItems}
-						className={`inline-flex items-center justify-center gap-1 rounded-md border px-2 py-1 text-sm disabled:opacity-40 ${adding ? "border-blue-600 bg-blue-600/10" : "border-dashed border-foreground/30 hover:bg-foreground/5"}`}
-					>
-						<Plus className="h-3.5 w-3.5" aria-hidden /> {uploading !== null ? `Uploading ${uploading}%` : "Add picture or clip"}
-					</button>
-					{adding && (
-						<FilePicker
-							items={choices}
-							disabled={layers.inserts.length >= BEHIND.maxItems}
-							onPick={(item) => {
-								setAdding(false);
-								setTab("inserts");
-								onPickImported?.(item);
-							}}
-							upload={{ accept: INSERT_ACCEPT, busy: uploading ?? false, onFile: (file) => void addInsert(file) }}
-							footer={
-								<span className="text-[11px] text-foreground/55">
-									JPG, PNG, WebP, GIF up to {INSERT.maxBytes.image / 1_000_000} MB · MP4, MOV up to {INSERT.maxBytes.video / 1_000_000} MB
-								</span>
-							}
-						/>
-					)}
-					{!adding && layers.inserts.length > 0 && <ViewSwitch view={view} onChange={setView} />}
-				</>
-			)}
+				)}
+				{tab === "text" && !layers.texts.length && <p className="text-xs text-foreground/60">Words behind you. Press + on the tab: it is added where the video is now.</p>}
+				{tab === "inserts" && (
+					<>
+						{uploading !== null && <p className="text-xs text-foreground/60">Uploading {uploading}%</p>}
+						{adding && (
+							<FilePicker
+								items={choices}
+								disabled={layers.inserts.length >= BEHIND.maxItems}
+								onPick={(item) => {
+									setAdding(false);
+									setTab("inserts");
+									onPickImported?.(item);
+								}}
+								upload={{ accept: INSERT_ACCEPT, busy: uploading ?? false, onFile: (file) => void addInsert(file) }}
+								footer={
+									<span className="text-[11px] text-foreground/55">
+										JPG, PNG, WebP, GIF up to {INSERT.maxBytes.image / 1_000_000} MB · MP4, MOV up to {INSERT.maxBytes.video / 1_000_000} MB
+									</span>
+								}
+							/>
+						)}
+						{!adding && !layers.inserts.length && <p className="text-xs text-foreground/60">A picture or clip behind you. Press + on the tab to pick or upload one.</p>}
+						{!adding && layers.inserts.length > 0 && <ViewSwitch view={view} onChange={setView} />}
+					</>
+				)}
+			</TabGroup>
 			</>}
 
 			{listing && tab === "text" && byTime(layers.texts).map((t) => (

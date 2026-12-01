@@ -1,117 +1,116 @@
-/* The AI studio's look (coach 30 Nov, design "A3, clear glass", with flat fills: little white light on them).
-   Everything hangs on .glass-ui (the AI studio's <main>), so no other page changes, and nothing here reaches what is
-   drawn on the video: the preview must keep looking like the final video.
-   Depth comes from edges and shadows only. No backdrop blur: it would be worked out again for every frame of a video
-   playing behind a dragged box, and the preview must stay smooth (docs/menu-design.md). */
+/* The AI studio's look (coach 30 Nov, design "A3, clear glass"; 2 Dec: closer to the coach's reference, flat colours with
+   no gradients, light = a soft smoke white, dark = deep but not black, its ground darker than what sits on it).
+   Everything hangs on .glass-ui, so a page without it doesn't change, and nothing here reaches what is drawn on the
+   video: the preview must keep looking like the final video.
+   Depth comes from edges and shadows only: a bright rim on top, a fine outline, a soft shadow under. No backdrop blur:
+   it would be worked out again for every frame of a video playing behind a dragged box (docs/menu-design.md). */
 
 .glass-ui {
-	--background: #f6f9fd;
-	--foreground: #14294a;
-	--g-sh: 28, 52, 92;
-	--g-panel: #f4f8fd; /* solid: the script showed through a see-through box */
-	--g-card: rgba(255, 255, 255, 0.55);
-	--g-btn: rgba(255, 255, 255, 0.78);
-	--g-field: rgba(255, 255, 255, 0.85);
-	--g-rest: #d3dcea;
-	--g-fill: #6fb0e8;
-	--g-sel: #b7dafa;
-	--g-sel-ink: #0a3266;
-	--g-main: #7cb9ee;
-	--g-main-ink: #08264e;
-	--g-group: rgba(150, 205, 250, 0.3);
+	--background: #fbfbfa; /* the timeline: the whitest part */
+	--foreground: #1d2430;
+	--g-sh: 38, 44, 56;
+	--g-ground: #ebebe8; /* the page: smoke white */
+	--g-panel: #f6f6f4; /* solid: the script showed through a see-through box */
+	--g-card: rgba(255, 255, 255, 0.62);
+	--g-btn: rgba(255, 255, 255, 0.7);
+	--g-field: rgba(255, 255, 255, 0.9);
+	--g-rest: #cdd0d6;
+	--g-fill: #7aa3de;
+	--g-sel: #b5cbee;
+	--g-sel-ink: #10284f;
+	--g-main: #94b5e6;
+	--g-main-ink: #0c2347;
+	--g-group: rgba(140, 175, 230, 0.22);
 	--g-knob: #ffffff;
 	--g-edge: rgba(var(--g-sh), 0.17);
-	--g-light: rgba(255, 255, 255, 0.85);
-	/* the script (coach 2 Dec): brighter than the page, not as white as the timeline, sunk a little into it */
-	--g-script: #edf3fb;
-	--g-script-sh: inset 0 3px 8px -2px rgba(var(--g-sh), 0.22), inset 0 0 0 1px rgba(var(--g-sh), 0.16), 0 1px 0 #fff;
-	--g-btn-sh: inset 0 1px 0 var(--g-light), inset 0 -4px 6px -4px rgba(var(--g-sh), 0.28), 0 0 0 1px var(--g-edge), 0 2px 3px rgba(var(--g-sh), 0.13), 0 6px 9px -5px rgba(var(--g-sh), 0.42);
-	--g-press-sh: inset 0 2px 5px rgba(var(--g-sh), 0.28), 0 0 0 1px var(--g-edge);
-	--g-sel-sh: inset 0 1px 0 var(--g-light), inset 0 -5px 7px -4px rgba(30, 100, 180, 0.38), 0 0 0 1px rgba(43, 131, 209, 0.5), 0 2px 4px rgba(43, 131, 209, 0.22), 0 7px 10px -5px rgba(43, 131, 209, 0.55);
-	--g-main-sh: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -6px 8px -4px rgba(15, 75, 145, 0.42), 0 0 0 1px rgba(30, 100, 180, 0.45), 0 3px 5px rgba(43, 131, 209, 0.25), 0 10px 14px -7px rgba(43, 131, 209, 0.65);
-	--g-card-sh: inset 0 1px 0 var(--g-light), 0 0 0 1px rgba(var(--g-sh), 0.1), 0 10px 15px -13px rgba(var(--g-sh), 0.55);
-	--g-panel-sh: inset 0 1.5px 0 #fff, 0 0 0 1px rgba(var(--g-sh), 0.15), 0 3px 6px rgba(var(--g-sh), 0.1), 0 26px 40px -20px rgba(var(--g-sh), 0.5);
-	--g-groove: inset 0 2px 4px rgba(var(--g-sh), 0.26), 0 0 0 1px rgba(var(--g-sh), 0.12);
-	--g-knob-sh: inset 0 -4px 5px -3px rgba(var(--g-sh), 0.3), 0 0 0 1px rgba(var(--g-sh), 0.2), 0 4px 6px -1px rgba(var(--g-sh), 0.42);
+	--g-light: #ffffff;
+	/* the script (coach 2 Dec): brighter than the page, not as white as the timeline, sunk into it */
+	--g-script: #f3f3f1;
+	--g-script-sh: inset 0 5px 11px -4px rgba(var(--g-sh), 0.3), inset 0 1px 2px rgba(var(--g-sh), 0.2), inset 0 0 0 1px rgba(var(--g-sh), 0.17), 0 1px 0 #fff;
+	--g-btn-sh: inset 0 1px 0 var(--g-light), inset 0 0 0 1px rgba(255, 255, 255, 0.55), inset 0 -2px 4px rgba(var(--g-sh), 0.07), 0 0 0 1px var(--g-edge), 0 1px 2px rgba(var(--g-sh), 0.1), 0 5px 12px -5px rgba(var(--g-sh), 0.28);
+	--g-press-sh: inset 0 2px 4px rgba(var(--g-sh), 0.22), 0 0 0 1px var(--g-edge);
+	--g-sel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.35), inset 0 -3px 5px rgba(40, 80, 150, 0.16), 0 0 0 1px rgba(70, 110, 180, 0.36), 0 5px 12px -5px rgba(60, 100, 170, 0.45);
+	--g-main-sh: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 1px rgba(255, 255, 255, 0.3), inset 0 -3px 6px rgba(30, 70, 140, 0.2), 0 0 0 1px rgba(60, 100, 170, 0.42), 0 6px 14px -6px rgba(50, 90, 160, 0.55);
+	--g-card-sh: inset 0 1px 0 #fff, 0 0 0 1px rgba(var(--g-sh), 0.1), 0 8px 14px -12px rgba(var(--g-sh), 0.45);
+	--g-panel-sh: inset 0 1px 0 #fff, 0 0 0 1px rgba(var(--g-sh), 0.14), 0 2px 4px rgba(var(--g-sh), 0.08), 0 24px 40px -20px rgba(var(--g-sh), 0.45);
+	--g-groove: inset 0 1px 3px rgba(var(--g-sh), 0.28), 0 0 0 1px rgba(var(--g-sh), 0.12);
+	--g-knob-sh: inset 0 -2px 3px rgba(var(--g-sh), 0.12), 0 0 0 1px rgba(var(--g-sh), 0.18), 0 3px 6px rgba(var(--g-sh), 0.32);
 	color: var(--foreground);
 }
 
-/* The page's ground, behind everything: one still layer (a body:has() rule would be weighed again at every change
-   of the page, many times a second while the video plays). */
+/* The page's ground, behind everything, one flat colour: one still layer (a body:has() rule would be weighed again at
+   every change of the page, many times a second while the video plays). */
 .glass-ui::before {
 	content: "";
 	position: fixed;
 	inset: 0;
 	z-index: -1;
 	pointer-events: none;
-	background-color: #e0e6ef;
-	background-image:
-		radial-gradient(50rem 34rem at 6% 8%, rgba(150, 200, 245, 0.5), transparent 70%),
-		radial-gradient(48rem 40rem at 96% 70%, rgba(150, 180, 235, 0.42), transparent 70%),
-		linear-gradient(165deg, #eef1f6, #dae0ea);
-	background-repeat: no-repeat;
+	background: var(--g-ground);
 }
 
-/* Dark: the same depth on a navy ground, following the computer until someone picks (as globals.css does). */
+/* Dark, following the computer until someone picks (as globals.css does). */
 @media (prefers-color-scheme: dark) {
 	:root:not([data-theme="light"]) .glass-ui {
-		--background: #090f1c;
-		--foreground: #eaf2ff;
-		--g-sh: 0, 3, 12;
-		--g-panel: #0f192b;
-		--g-script: #152033;
-		--g-script-sh: inset 0 3px 10px -2px #000, inset 0 0 0 1px rgba(185, 218, 255, 0.14), 0 1px 0 rgba(215, 235, 255, 0.07);
-		--g-card: rgba(165, 205, 250, 0.07);
-		--g-btn: rgba(175, 212, 255, 0.13);
-		--g-field: rgba(0, 8, 24, 0.4);
-		--g-rest: #040811;
-		--g-sel: #9fcdf5;
-		--g-sel-ink: #08254a;
-		--g-main: #74b4ea;
-		--g-main-ink: #061f40;
-		--g-group: rgba(110, 175, 235, 0.22);
-		--g-knob: #e4eefc;
-		--g-edge: rgba(185, 218, 255, 0.2);
-		--g-light: rgba(225, 242, 255, 0.22);
-		--g-panel-sh: inset 0 1.5px 0 rgba(215, 235, 255, 0.22), 0 0 0 1px rgba(185, 218, 255, 0.18), 0 26px 40px -18px #000;
-		--g-card-sh: inset 0 1px 0 rgba(215, 235, 255, 0.14), 0 0 0 1px rgba(185, 218, 255, 0.11), 0 10px 15px -12px #000;
-	}
-	:root:not([data-theme="light"]) .glass-ui::before {
-		background-color: #03060c;
-		background-image:
-			radial-gradient(50rem 34rem at 6% 8%, rgba(46, 112, 180, 0.26), transparent 70%),
-			radial-gradient(48rem 40rem at 96% 70%, rgba(60, 86, 170, 0.2), transparent 70%),
-			linear-gradient(165deg, #070c16, #020409);
+		--background: #1b2029;
+		--foreground: #e9edf3;
+		--g-sh: 0, 0, 0;
+		--g-ground: #0f1216; /* darker than everything on it (coach 2 Dec), not black */
+		--g-panel: #1a1f28;
+		--g-card: rgba(255, 255, 255, 0.045);
+		--g-btn: rgba(255, 255, 255, 0.075);
+		--g-field: rgba(0, 0, 0, 0.28);
+		--g-rest: #3b424e;
+		--g-fill: #7fa6de;
+		--g-sel: #a9c2ea;
+		--g-sel-ink: #0d2246;
+		--g-main: #93b4e6;
+		--g-main-ink: #0b1e3d;
+		--g-group: rgba(130, 165, 225, 0.16);
+		--g-knob: #eef1f6;
+		--g-edge: rgba(255, 255, 255, 0.13);
+		--g-light: rgba(255, 255, 255, 0.17);
+		--g-script: #20262f;
+		--g-script-sh: inset 0 5px 12px -4px #000, inset 0 1px 2px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 1px 0 rgba(255, 255, 255, 0.06);
+		--g-btn-sh: inset 0 1px 0 var(--g-light), inset 0 -2px 4px rgba(0, 0, 0, 0.25), 0 0 0 1px var(--g-edge), 0 1px 1px rgba(0, 0, 0, 0.5), 0 5px 12px -5px rgba(0, 0, 0, 0.8);
+		--g-press-sh: inset 0 2px 5px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--g-edge);
+		--g-sel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -3px 5px rgba(20, 50, 110, 0.3), 0 0 0 1px rgba(170, 200, 245, 0.55), 0 5px 12px -5px rgba(0, 0, 0, 0.8);
+		--g-main-sh: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -3px 6px rgba(20, 50, 110, 0.32), 0 0 0 1px rgba(170, 200, 245, 0.6), 0 6px 14px -6px rgba(0, 0, 0, 0.85);
+		--g-card-sh: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.07), 0 8px 14px -12px #000;
+		--g-panel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.09), 0 2px 4px rgba(0, 0, 0, 0.4), 0 24px 40px -20px #000;
+		--g-groove: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+		--g-knob-sh: inset 0 -2px 3px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.35), 0 3px 6px rgba(0, 0, 0, 0.6);
 	}
 }
 :root[data-theme="dark"] .glass-ui {
-	--background: #090f1c;
-	--foreground: #eaf2ff;
-	--g-sh: 0, 3, 12;
-	--g-panel: #0f192b;
-		--g-script: #152033;
-		--g-script-sh: inset 0 3px 10px -2px #000, inset 0 0 0 1px rgba(185, 218, 255, 0.14), 0 1px 0 rgba(215, 235, 255, 0.07);
-	--g-card: rgba(165, 205, 250, 0.07);
-	--g-btn: rgba(175, 212, 255, 0.13);
-	--g-field: rgba(0, 8, 24, 0.4);
-	--g-rest: #040811;
-	--g-sel: #9fcdf5;
-	--g-sel-ink: #08254a;
-	--g-main: #74b4ea;
-	--g-main-ink: #061f40;
-	--g-group: rgba(110, 175, 235, 0.22);
-	--g-knob: #e4eefc;
-	--g-edge: rgba(185, 218, 255, 0.2);
-	--g-light: rgba(225, 242, 255, 0.22);
-	--g-panel-sh: inset 0 1.5px 0 rgba(215, 235, 255, 0.22), 0 0 0 1px rgba(185, 218, 255, 0.18), 0 26px 40px -18px #000;
-	--g-card-sh: inset 0 1px 0 rgba(215, 235, 255, 0.14), 0 0 0 1px rgba(185, 218, 255, 0.11), 0 10px 15px -12px #000;
-}
-:root[data-theme="dark"] .glass-ui::before {
-	background-color: #03060c;
-	background-image:
-		radial-gradient(50rem 34rem at 6% 8%, rgba(46, 112, 180, 0.26), transparent 70%),
-		radial-gradient(48rem 40rem at 96% 70%, rgba(60, 86, 170, 0.2), transparent 70%),
-		linear-gradient(165deg, #070c16, #020409);
+	--background: #1b2029;
+	--foreground: #e9edf3;
+	--g-sh: 0, 0, 0;
+	--g-ground: #0f1216; /* darker than everything on it (coach 2 Dec), not black */
+	--g-panel: #1a1f28;
+	--g-card: rgba(255, 255, 255, 0.045);
+	--g-btn: rgba(255, 255, 255, 0.075);
+	--g-field: rgba(0, 0, 0, 0.28);
+	--g-rest: #3b424e;
+	--g-fill: #7fa6de;
+	--g-sel: #a9c2ea;
+	--g-sel-ink: #0d2246;
+	--g-main: #93b4e6;
+	--g-main-ink: #0b1e3d;
+	--g-group: rgba(130, 165, 225, 0.16);
+	--g-knob: #eef1f6;
+	--g-edge: rgba(255, 255, 255, 0.13);
+	--g-light: rgba(255, 255, 255, 0.17);
+	--g-script: #20262f;
+	--g-script-sh: inset 0 5px 12px -4px #000, inset 0 1px 2px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 1px 0 rgba(255, 255, 255, 0.06);
+	--g-btn-sh: inset 0 1px 0 var(--g-light), inset 0 -2px 4px rgba(0, 0, 0, 0.25), 0 0 0 1px var(--g-edge), 0 1px 1px rgba(0, 0, 0, 0.5), 0 5px 12px -5px rgba(0, 0, 0, 0.8);
+	--g-press-sh: inset 0 2px 5px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--g-edge);
+	--g-sel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -3px 5px rgba(20, 50, 110, 0.3), 0 0 0 1px rgba(170, 200, 245, 0.55), 0 5px 12px -5px rgba(0, 0, 0, 0.8);
+	--g-main-sh: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -3px 6px rgba(20, 50, 110, 0.32), 0 0 0 1px rgba(170, 200, 245, 0.6), 0 6px 14px -6px rgba(0, 0, 0, 0.85);
+	--g-card-sh: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.07), 0 8px 14px -12px #000;
+	--g-panel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.09), 0 2px 4px rgba(0, 0, 0, 0.4), 0 24px 40px -20px #000;
+	--g-groove: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+	--g-knob-sh: inset 0 -2px 3px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.35), 0 3px 6px rgba(0, 0, 0, 0.6);
 }
 
 /* ---------- buttons ---------- */
@@ -189,20 +188,12 @@
 
 /* ---------- the tool box and its cards ---------- */
 .glass-ui .g-panel {
-	--background: #f3f7fd;
+	--background: var(--g-panel);
 	background: var(--g-panel);
 	border-color: transparent;
 	border-radius: 22px;
 	box-shadow: var(--g-panel-sh);
 	color: var(--foreground);
-}
-@media (prefers-color-scheme: dark) {
-	:root:not([data-theme="light"]) .glass-ui .g-panel {
-		--background: #101a2d;
-	}
-}
-:root[data-theme="dark"] .glass-ui .g-panel {
-	--background: #101a2d;
 }
 .glass-ui .g-card,
 .glass-ui .g-tabpanel {
@@ -248,7 +239,7 @@
 }
 .glass-ui input[type="checkbox"],
 .glass-ui input[type="radio"] {
-	accent-color: #3f96dd;
+	accent-color: #6f98d8;
 }
 
 /* switches */
@@ -347,7 +338,7 @@
 	padding: 4px;
 	border-radius: 20px;
 	background: var(--g-group);
-	box-shadow: inset 0 1px 0 var(--g-light), 0 0 0 1px rgba(43, 131, 209, 0.35);
+	box-shadow: inset 0 1px 0 var(--g-light), 0 0 0 1px rgba(80, 120, 190, 0.35);
 }
 
 /* ---------- the sound bar and the timeline ---------- */
@@ -378,9 +369,22 @@
 	box-shadow: var(--g-panel-sh);
 }
 
-/* the + on a folder tab */
+/* the + on a folder tab: quiet, it is not the main thing on the tab (coach 2 Dec) */
 .glass-ui .g-panel .g-tab-add {
-	color: var(--g-sel-ink);
-	background: var(--g-btn);
-	box-shadow: var(--g-btn-sh);
+	color: inherit;
+	opacity: 0.6;
+	background: transparent;
+	box-shadow: none;
+}
+.glass-ui .g-panel .g-tab-add:hover:not(:disabled) {
+	opacity: 1;
+	background: rgba(var(--g-sh), 0.08);
+}
+
+/* Cut Vibe: its line shows plainly from end to end (coach 2 Dec: it looked like three dots) */
+.glass-ui .g-vibe input[type="range"]::-webkit-slider-runnable-track {
+	height: 8px;
+}
+.glass-ui .g-vibe input[type="range"]::-webkit-slider-thumb {
+	margin-top: -5.5px;
 }
