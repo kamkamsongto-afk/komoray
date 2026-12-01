@@ -159,24 +159,6 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 					)}
 				</ToolGroup>
 
-				<ToolGroup tone={2} title="Direction">
-					<AngleDial angle={g.angle} onChange={(angle) => update(g.id, { angle })} />
-				</ToolGroup>
-
-				<ToolGroup tone={3} title="Pointer">
-					{range("Size", g.size, GRAPHIC.size.min, GRAPHIC.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }))}
-					{swatches("Color", TEXT_COLORS, g.color, (color) => update(g.id, { color }))}
-					{range("Outline", g.edge, GRAPHIC.edge.min, GRAPHIC.edge.max, 1, g.edge ? `${g.edge}px` : "Off", (edge) => update(g.id, { edge }))}
-					{(g.edge > 0 || g.style === "hand") && swatches("Line color", EDGE_COLORS, g.edgeColor, (edgeColor) => update(g.id, { edgeColor }))}
-				</ToolGroup>
-
-				<ToolGroup tone={1} title="Position">
-					{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
-					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
-					<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>
-				</ToolGroup>
-
-				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
 				<AppearanceCard
 					choices={(Object.keys(GRAPHIC_ANIMS) as GraphicAnim[]).map((anim) => ({ id: anim, name: GRAPHIC_ANIMS[anim].name, note: ANIM_NOTES[anim], sample: (run: number) => <Sample style={g.style} anim={anim} run={run} /> }))}
 					value={g.anim}
@@ -206,6 +188,25 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 					{!(timing.mode === "times" && timing.times === 1) && range("Gap", timing.gap, GRAPHIC_GAP.min, 30, GRAPHIC_GAP.step, `${timing.gap}s`, (gap) => setTiming({ gap }))}
 					<span className="text-[11px] text-foreground/55">Drag its strip on the timeline to set when it starts and ends.</span>
 				</AppearanceCard>
+
+				<ToolGroup tone={2} title="Direction">
+					<AngleDial angle={g.angle} onChange={(angle) => update(g.id, { angle })} />
+				</ToolGroup>
+
+				<ToolGroup tone={3} title="Pointer">
+					{range("Size", g.size, GRAPHIC.size.min, GRAPHIC.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }))}
+					{swatches("Color", TEXT_COLORS, g.color, (color) => update(g.id, { color }))}
+					{range("Outline", g.edge, GRAPHIC.edge.min, GRAPHIC.edge.max, 1, g.edge ? `${g.edge}px` : "Off", (edge) => update(g.id, { edge }))}
+					{(g.edge > 0 || g.style === "hand") && swatches("Line color", EDGE_COLORS, g.edgeColor, (edgeColor) => update(g.id, { edgeColor }))}
+				</ToolGroup>
+
+				<ToolGroup tone={1} title="Position">
+					{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
+					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
+					<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>
+				</ToolGroup>
+
+				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
 			</div>
 		);
 	};

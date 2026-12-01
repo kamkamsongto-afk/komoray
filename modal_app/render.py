@@ -800,10 +800,29 @@ LOOP_HALF, LOOP_SHAFT_SHARE, TRACE_SHARE, TRACE_HALF = 26, 0.72, 0.75, 11  # gra
 GRAPHIC_LAYER = 50  # over every banner (3..43), under the channel name or logo (LOGO_LAYER)
 MAX_GRAPHICS = 20
 LINE = {"thick": (2, 120), "opacity": (0.2, 1)}  # LINE in graphics.ts
-LINE_STYLES = ("marker", "nib", "dash-square", "dash-round")
+LINE_STYLES = ("marker", "marker-chisel", "marker-highlight", "marker-double", "pencil-2b", "pencil-ee", "pencil-sketch", "pencil-crayon", "solid", "nib", "dash-square", "dash-round")
 LINE_DRAW = {"ltr": 0.5, "rtl": 0.5, "fade": 0.8, "scribble": 0.9, "zigzag": 0.7, "wave": 0.7}  # LINE_DRAW in line-shapes.ts
 LINE_TIMING = {"mode": "to-end", "times": 1, "show": 3, "gap": 3}  # LINE_TIMING in graphic-timing.ts
 LINE_NIB_THIN, LINE_PIECES, LINE_DASH_SMALLEST = 0.25, 24, 16  # line-shapes.ts
+LINE_GRAIN_SEED = 20261202  # GRAIN_SEED in line-shapes.ts
+LINE_GRAIN_SMALLEST = 28  # GRAIN_SMALLEST
+
+
+def _spread(count: int, across: float, wide: float, grain: dict) -> list:
+    return [{"at": (i / (count - 1) - 0.5) * across, "wide": wide, "taper": True, "grain": grain} for i in range(count)]
+
+
+# STRANDS in line-shapes.ts: the newer line styles, as strands side by side (shares of the line's thickness).
+LINE_STRANDS = {
+    "marker-chisel": [{"at": 0, "wide": 1.2, "slant": 0.55}],
+    "marker-highlight": [{"at": 0, "wide": 2.4, "slant": 0.25}],
+    "marker-double": [{"at": -0.42, "wide": 0.36, "round": True}, {"at": 0.42, "wide": 0.36, "round": True}],
+    "pencil-2b": _spread(6, 0.66, 0.17, {"dash": (5, 16), "gap": (0.05, 0.5), "shake": 0.05, "lean": 0.14}),
+    "pencil-ee": _spread(9, 1.15, 0.2, {"dash": (3, 11), "gap": (0.05, 0.45), "shake": 0.07, "lean": 0.2}),
+    "pencil-sketch": [{"at": -0.32, "wide": 0.17, "tilt": 0.55, "taper": True}, {"at": 0.04, "wide": 0.24, "tilt": -0.18, "taper": True}, {"at": 0.34, "wide": 0.14, "tilt": -0.6, "taper": True}],
+    "pencil-crayon": _spread(7, 1.15, 0.27, {"dash": (1, 3.4), "gap": (0.05, 0.55), "shake": 0.1, "lean": 0.24}),
+    "solid": [{"at": 0, "wide": 1}],
+}
 
 
 def read_timing(value, other: dict = GRAPHIC_TIMING) -> dict:
@@ -1271,10 +1290,79 @@ def _point_at(points: list, at: float) -> tuple:
     return points[-1][1]
 
 
+def _disc(p, r):
+    n = 6 if r <= 4 else 8 if r <= 12 else 12  # corners in line-shapes.ts
+    return [(p[0] + r * math.cos((i * 2 * math.pi) / n), p[1] + r * math.sin((i * 2 * math.pi) / n)) for i in range(n)]
+
+
+def strand_polygons(strands: list, motion: str, long: float, thick: float, drawn: float) -> list:
+    """strandPolygons: a line of several strands, with `drawn` (0..1) of it there."""
+    points, total = _walk(line_path(motion, long, thick), False)
+    if total <= 0:
+        return []
+    shown = min(1.0, drawn) * total
+    start, stop = (total - shown, total) if motion == "rtl" else (0.0, shown)
+    unit = max(thick, LINE_GRAIN_SMALLEST)
+    out = []
+    for n, strand in enumerate(strands):
+        roll = _dice(LINE_GRAIN_SEED + n * 977)
+        grain = strand.get("grain")
+        begins = 0.0
+        while begins < total - 1e-6:
+            first = begins
+            ends, shake, lean, following = total, 0.0, 0.0, total
+            if grain:
+                dash, gap = grain["dash"], grain["gap"]
+                ends = first + unit * (dash[0] + (dash[1] - dash[0]) * roll())
+                following = ends + unit * (gap[0] + (gap[1] - gap[0]) * roll())
+                shake = grain["shake"] * (2 * roll() - 1)
+                lean = grain["lean"] * (2 * roll() - 1)
+            begins = following
+            last = min(total, ends)
+            a, b = max(start, first), min(stop, last)
+            if b - a <= 1e-6:
+                continue
+            half = (strand["wide"] * thick) / 2
+            slant = strand.get("slant", 0) * half
+            point = min((last - first) * 0.3, unit * 1.6) if strand.get("taper") else 0
+
+            def width(at: float) -> float:
+                return half * (0.2 + 0.8 * max(0.0, min(1.0, (at - first) / point, (last - at) / point))) if point > 0 else half
+
+            def across(at: float) -> float:
+                return (strand["at"] + shake + lean * ((at - first) / (last - first) - 0.5) + strand.get("tilt", 0) * (at / total - 0.5)) * thick
+
+            marks = sorted(at for at in [a, b, *(q[0] for q in points), *([first + point, last - point] if point > 0 else [])] if a <= at <= b)
+            stops = [at for i, at in enumerate(marks) if i == 0 or at - marks[i - 1] > 1e-6]
+            run = [(at, _point_at(points, at)) for at in stops]
+            for i in range(1, len(run)):
+                (u_at, u), (v_at, v) = run[i - 1], run[i]
+                reach = math.hypot(v[0] - u[0], v[1] - u[1])
+                if reach <= 1e-6:
+                    continue
+                dx, dy = (v[0] - u[0]) / reach, (v[1] - u[1]) / reach
+                nx, ny = -dy, dx
+                o0, o1 = across(u_at), across(v_at)
+                w0, w1 = width(u_at), width(v_at)
+                s0, s1 = (slant if i == 1 else 0), (slant if i == len(run) - 1 else 0)
+                p0 = (u[0] + nx * o0, u[1] + ny * o0)
+                p1 = (v[0] + nx * o1, v[1] + ny * o1)
+                out.append(_clockwise([(p0[0] + nx * w0 + dx * s0, p0[1] + ny * w0 + dy * s0), (p1[0] + nx * w1 + dx * s1, p1[1] + ny * w1 + dy * s1), (p1[0] - nx * w1 - dx * s1, p1[1] - ny * w1 - dy * s1), (p0[0] - nx * w0 - dx * s0, p0[1] - ny * w0 - dy * s0)]))
+                if strand.get("round"):
+                    if i == 1:
+                        out.append(_clockwise(_disc(p0, half)))
+                    out.append(_clockwise(_disc(p1, half)))
+                elif not grain and i < len(run) - 1:
+                    out.append(_clockwise(_disc(p1, w1)))
+    return out
+
+
 def line_polygons(style: str, motion: str, long: float, thick: float, drawn: float) -> list:
     """linePolygons: the stroke's polygons with `drawn` (0..1) of it there."""
     if drawn <= 0:
         return []
+    if style in LINE_STRANDS:
+        return strand_polygons(LINE_STRANDS[style], motion, long, thick, drawn)
     points, total = _walk(line_path(motion, long, thick), style == "nib")
     if total <= 0:
         return []

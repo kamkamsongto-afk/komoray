@@ -245,12 +245,12 @@ cases.front = many(120, (k) => {
 // Highlight lines (30 Nov): every style and way of appearing, thin and thick, any angle, frame by frame. Made after the
 // others, so their cases stay as they were.
 cases.lines = many(144, (k) => {
-	const styles = ["marker", "nib", "dash-square", "dash-round"];
+	const styles = ["marker", "nib", "dash-square", "dash-round", "marker-chisel", "marker-highlight", "marker-double", "pencil-2b", "pencil-ee", "pencil-sketch", "pencil-crayon", "solid"];
 	const motions = ["ltr", "rtl", "fade", "scribble", "zigzag", "wave"];
 	const [width, height] = pick(SIZES);
 	const start = ms(between(0, 6));
 	const timing = { mode: pick(["times", "to-end"]), times: Math.floor(between(1, 4)), show: pick([0.5, 1.5, 3]), gap: pick([0, 0.5, 3]) };
-	const line = { id: "l", kind: "line", start, end: ms(start + between(0.4, 9)), style: styles[k % 4], anim: motions[Math.floor(k / 4) % 6], angle: pick([0, 90, 180, 345, 12.5]), x: ms(between(0, 1)), y: ms(between(0, 1)), size: pick([0.05, 0.3, 0.8, 1.5]), thick: pick([2, 8, 24, 120]), color: "#FFE600", opacity: pick([0.2, 0.55, 1]), timing, ...(random() < 0.4 && { fadeIn: false }), ...(random() < 0.4 && { fadeOut: false }) };
+	const line = { id: "l", kind: "line", start, end: ms(start + between(0.4, 9)), style: styles[k % 12], anim: motions[Math.floor(k / 12) % 6], angle: pick([0, 90, 180, 345, 12.5]), x: ms(between(0, 1)), y: ms(between(0, 1)), size: pick([0.05, 0.3, 0.8, 1.5]), thick: pick([2, 8, 24, 120]), color: "#FFE600", opacity: pick([0.2, 0.55, 1]), timing, ...(random() < 0.4 && { fadeIn: false }), ...(random() < 0.4 && { fadeOut: false }) };
 	const frames = many(10, (n) => Math.floor((line.start + ((line.end - line.start) * n) / 9) * FPS));
 	return { line, width, height, frames: [...frames, Math.ceil(line.start * FPS), Math.ceil(line.start * FPS) + 4, Math.ceil(line.start * FPS) + 11] };
 });

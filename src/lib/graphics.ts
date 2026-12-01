@@ -56,7 +56,7 @@ export type LineGraphic = {
 export type Graphic = ArrowGraphic | LineGraphic;
 export const isArrow = (g: Graphic): g is ArrowGraphic => g.kind === "arrow";
 export const isLine = (g: Graphic): g is LineGraphic => g.kind === "line";
-export const graphicName = (g: Graphic) => (g.kind === "line" ? `${LINE_STYLES[g.style].name} line` : `${ARROW_STYLES[g.style].name} arrow`);
+export const graphicName = (g: Graphic) => (g.kind === "line" ? LINE_STYLES[g.style].name : `${ARROW_STYLES[g.style].name} arrow`);
 
 // Same as LINE in render.py.
 export const LINE = { thick: { min: 2, max: 120 }, opacity: { min: 0.2, max: 1 } };

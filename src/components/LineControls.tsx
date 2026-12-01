@@ -6,7 +6,7 @@ import { type Graphic, GRAPHIC, GRAPHIC_SECONDS, isLine, LINE, type LineGraphic,
 import { GRAPHIC_GAP, GRAPHIC_SHOW, GRAPHIC_TIMES, type GraphicTiming } from "@/lib/graphic-timing";
 import { svgPath } from "@/lib/graphic-shapes";
 import { duplicateOf, layerPlace, moveLayer } from "@/lib/layers";
-import { LINE_MOTIONS, LINE_STYLES, type LineMotion, type LineStyle } from "@/lib/line-shapes";
+import { familyOf, LINE_FAMILIES, LINE_MOTIONS, LINE_STYLES, type LineFamily, type LineMotion, type LineStyle } from "@/lib/line-shapes";
 import { TEXT_COLORS } from "@/lib/subtitle-style";
 import { AngleDial } from "./AngleDial";
 import { ConfirmDelete } from "./ConfirmDelete";
@@ -52,7 +52,6 @@ function Sample({ style, anim, run }: { style: LineStyle; anim: LineMotion; run:
 export function LineControls({ graphics, onChange, now, total, focus, fresh, onReveal, onShow }: Props) {
 	const lines = graphics.filter(isLine);
 	const [open, setOpen] = useState<string | null>(focus);
-	const [styles, setStyles] = useState(false); // the style shelf, folded
 	const [run, setRun] = useState<Partial<Record<string, number>>>({});
 	const [removing, setRemoving] = useState<LineGraphic | null>(null);
 	const [seenFresh, setSeenFresh] = useState(fresh);
@@ -101,69 +100,41 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 		return (
 			<div className="flex flex-col gap-2">
 				<ToolGroup tone={1} title="Style">
-					<button onClick={() => setStyles(!styles)} aria-expanded={styles} className="flex items-center gap-2 rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm">
-						{styles ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
-						<span className="w-8">
-							<Sample style={g.style} anim={g.anim} run={0} />
-						</span>
-						{LINE_STYLES[g.style].name}
-					</button>
-					{styles && (
-						<div role="radiogroup" aria-label="Line style" className="grid grid-cols-4 gap-1">
-							{(Object.keys(LINE_STYLES) as LineStyle[]).map((style) => (
-								<div key={style} className="relative min-w-0">
-									<button
-										role="radio"
-										aria-checked={g.style === style}
-										onClick={() => update(g.id, { style })}
-										className={`flex h-full w-full flex-col items-center rounded-lg border bg-background px-0.5 pt-1.5 pb-0.5 text-[10px] leading-tight ${g.style === style ? PICKED : "border-foreground/20"}`}
-									>
-										<Sample style={style} anim={g.anim} run={run[style] ?? 0} />
-										{LINE_STYLES[style].name}
-									</button>
-									<button
-										onClick={() => {
-											update(g.id, { style });
-											play(style);
-										}}
-										title="Pick it and play a sample"
-										aria-label={`Play a sample of ${LINE_STYLES[style].name}`}
-										className="absolute top-0 right-0 rounded p-0.5 text-foreground/60 hover:bg-foreground/10"
-									>
-										<Play className="h-2.5 w-2.5" aria-hidden />
-									</button>
-								</div>
-							))}
-						</div>
-					)}
-				</ToolGroup>
-
-				<ToolGroup tone={2} title="Direction">
-					<AngleDial angle={g.angle} onChange={(angle) => update(g.id, { angle })} />
-				</ToolGroup>
-
-				<ToolGroup tone={3} title="Line">
-					{range("Length", g.size, GRAPHIC.size.min, GRAPHIC.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }))}
-					{range("Thickness", g.thick, LINE.thick.min, LINE.thick.max, 1, `${g.thick}px`, (thick) => update(g.id, { thick }))}
-					<div className="flex items-center gap-2 text-xs text-foreground/70">
-						<span className="w-16 shrink-0">Color</span>
-						<div className="flex flex-wrap items-center gap-1">
-							{TEXT_COLORS.map((c) => (
-								<button key={c} onClick={() => update(g.id, { color: c })} aria-label={`Color ${c}`} className={`h-5 w-5 rounded-full border-2 ${g.color === c ? "border-blue-600" : "border-foreground/20"}`} style={{ background: c }} />
-							))}
-							<input type="color" value={g.color} onChange={(e) => update(g.id, { color: e.target.value.toUpperCase() })} aria-label="Any color" className="h-5 w-7 cursor-pointer rounded border border-foreground/20 bg-transparent" />
-						</div>
+					{/* What it is drawn with, then that one's four looks (coach 2 Dec). */}
+					<select
+						value={familyOf(g.style)}
+						onChange={(e) => update(g.id, { style: LINE_FAMILIES[e.target.value as LineFamily].styles[0] })}
+						aria-label="Line style"
+						className="rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm"
+					>
+						{(Object.keys(LINE_FAMILIES) as LineFamily[]).map((family) => (
+							<option key={family} value={family}>
+								{LINE_FAMILIES[family].name}
+							</option>
+						))}
+					</select>
+					<div role="radiogroup" aria-label={`${LINE_FAMILIES[familyOf(g.style)].name} looks`} className="grid grid-cols-4 gap-1">
+						{LINE_FAMILIES[familyOf(g.style)].styles.map((style) => (
+							<div key={style} className="relative min-w-0">
+								<button
+									role="radio"
+									aria-checked={g.style === style}
+									onClick={() => {
+										update(g.id, { style });
+										play(style);
+									}}
+									title={`${LINE_STYLES[style].name}: pick it and play a sample`}
+									className={`flex h-full w-full flex-col items-center rounded-lg border bg-background px-0.5 pt-1.5 pb-0.5 text-[10px] leading-tight ${g.style === style ? PICKED : "border-foreground/20"}`}
+								>
+									<Sample style={style} anim={g.anim} run={run[style] ?? 0} />
+									{LINE_STYLES[style].short}
+								</button>
+								<Play className="pointer-events-none absolute top-0.5 right-0.5 h-2.5 w-2.5 text-foreground/60" aria-hidden />
+							</div>
+						))}
 					</div>
-					{range("Strength", g.opacity, LINE.opacity.min, LINE.opacity.max, 0.05, `${Math.round(g.opacity * 100)}%`, (opacity) => update(g.id, { opacity }))}
 				</ToolGroup>
 
-				<ToolGroup tone={1} title="Position">
-					{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
-					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
-					<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>
-				</ToolGroup>
-
-				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
 				<AppearanceCard
 					choices={(Object.keys(LINE_MOTIONS) as LineMotion[]).map((anim) => ({ id: anim, name: LINE_MOTIONS[anim].name, note: MOTION_NOTES[anim], sample: (run: number) => <Sample style={g.style} anim={anim} run={run} /> }))}
 					value={g.anim}
@@ -193,6 +164,33 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 					{!(timing.mode === "times" && timing.times === 1) && range("Gap", timing.gap, GRAPHIC_GAP.min, 30, GRAPHIC_GAP.step, `${timing.gap}s`, (gap) => setTiming({ gap }))}
 					<span className="text-[11px] text-foreground/55">Drag its strip on the timeline to set when it starts and ends.</span>
 				</AppearanceCard>
+
+				<ToolGroup tone={2} title="Direction">
+					<AngleDial angle={g.angle} onChange={(angle) => update(g.id, { angle })} />
+				</ToolGroup>
+
+				<ToolGroup tone={3} title="Line">
+					{range("Length", g.size, GRAPHIC.size.min, GRAPHIC.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }))}
+					{range("Thickness", g.thick, LINE.thick.min, LINE.thick.max, 1, `${g.thick}px`, (thick) => update(g.id, { thick }))}
+					<div className="flex items-center gap-2 text-xs text-foreground/70">
+						<span className="w-16 shrink-0">Color</span>
+						<div className="flex flex-wrap items-center gap-1">
+							{TEXT_COLORS.map((c) => (
+								<button key={c} onClick={() => update(g.id, { color: c })} aria-label={`Color ${c}`} className={`h-5 w-5 rounded-full border-2 ${g.color === c ? "border-blue-600" : "border-foreground/20"}`} style={{ background: c }} />
+							))}
+							<input type="color" value={g.color} onChange={(e) => update(g.id, { color: e.target.value.toUpperCase() })} aria-label="Any color" className="h-5 w-7 cursor-pointer rounded border border-foreground/20 bg-transparent" />
+						</div>
+					</div>
+					{range("Strength", g.opacity, LINE.opacity.min, LINE.opacity.max, 0.05, `${Math.round(g.opacity * 100)}%`, (opacity) => update(g.id, { opacity }))}
+				</ToolGroup>
+
+				<ToolGroup tone={1} title="Position">
+					{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
+					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
+					<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>
+				</ToolGroup>
+
+				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
 			</div>
 		);
 	};
@@ -212,7 +210,7 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 					className="flex min-w-0 flex-1 items-center gap-1 rounded p-1 text-left text-sm font-medium hover:bg-foreground/5"
 				>
 					{isOpen ? <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />}
-					<span className="truncate">{LINE_STYLES[g.style].name} line</span>
+					<span className="truncate">{LINE_STYLES[g.style].name}</span>
 				</button>
 				<span className="shrink-0 text-[11px] text-foreground/60" title="Its layer among the lines and arrows showing with it">
 					{place ? `${place.at}/${place.of}` : "1/1"}
@@ -250,7 +248,7 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 				))}
 			{removing && (
 				<ConfirmDelete
-					name={`this ${LINE_STYLES[removing.style].name} line`}
+					name={`this line (${LINE_STYLES[removing.style].name})`}
 					onCancel={() => setRemoving(null)}
 					onConfirm={() => {
 						onChange(graphics.filter((g) => g.id !== removing.id));
