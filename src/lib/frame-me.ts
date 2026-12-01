@@ -3,6 +3,7 @@
 // "frames". Drawn by PlayerFrame in the preview and by frame_filters in modal_app/render.py for the final video,
 // with the same shapes (framePoints = frame_points) and the same placing (frameRect, framePicture = frame_place).
 
+import { readSubAt, type SubtitlePlace } from "./subtitle-style";
 import { readClipSound } from "./clip-sound";
 import { type Fades, fadeLevel, readFades } from "./fades";
 import { MY_REF } from "./my-files";
@@ -59,7 +60,7 @@ export type FrameMe = {
 	backY?: number;
 	backRotate?: number; // degrees, clockwise (coach 24 Nov). Left out: 0
 	name?: string;
-} & Fades; // Fade in / Fade out switches (lib/fades.ts). Added 20 Nov
+} & SubtitlePlace & Fades; // Fade in / Fade out switches (lib/fades.ts). Added 20 Nov
 
 export const FRAME = {
 	size: { min: 0.15, max: 1.2, start: 0.75 },
@@ -259,6 +260,7 @@ export function readFrames(value: unknown): FrameMe[] | null {
 			...(file && f.backY !== undefined && { backY: round(num(f.backY, -FRAME.back.move, FRAME.back.move, 0)) }),
 			...(file && Math.round(Number(f.backRotate)) && { backRotate: Math.round(num(f.backRotate, -FRAME.back.rotate, FRAME.back.rotate, 0)) }),
 			...readFades(f),
+			...readSubAt(f),
 			...(typeof f.name === "string" && f.name.trim() && { name: f.name.replace(/[\n\r\t]/g, " ").trim().slice(0, 40) }),
 		});
 	}

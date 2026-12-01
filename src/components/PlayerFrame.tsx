@@ -522,7 +522,7 @@ function LogoPicture({ src, place, opacity, look }: { src: string; place: CSSPro
 			<div
 				style={{ ...place, aspectRatio: "3 / 1", borderRadius: 16, background: "rgba(220,38,38,0.9)", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", color: "white", fontSize: 26, lineHeight: 1.2, fontFamily: "sans-serif", padding: 8 }}
 			>
-				Logo missing: upload it again in Brand
+				Logo missing: upload it again in Brand kit
 			</div>
 		);
 	}
@@ -633,7 +633,7 @@ mode === "move"
 	}, [banners]);
 	const [boxWidth, setBoxWidth] = useState(324);
 	const [ratios, setRatios] = useState<Record<string, number>>({}); // each inserted picture or clip's width / height
-	const dragRef = useRef<{ y: number; position: number; piece?: [number, number] } | null>(null);
+	const dragRef = useRef<{ y: number; position: number; piece?: [number, number]; onMove?: (position: number) => void } | null>(null);
 	const pictureRef = useRef<HTMLDivElement>(null); // the picture, for Frame Me's Blur background
 	const speakerDrag = useRef<{ corner: boolean; x: number; y: number; ax: number; ay: number; from: number; scale: number; speakerX: number; lift: number } | null>(null);
 	const speakerMoved = useRef(false); // a drag that ends on the speaker must not also press play
@@ -1129,7 +1129,7 @@ mode === "move"
 							onPointerDown={(e) => {
 								e.stopPropagation();
 								e.currentTarget.setPointerCapture(e.pointerId);
-								dragRef.current = { y: e.clientY, position: line?.position ?? subtitle.position, piece: line?.piece };
+								dragRef.current = { y: e.clientY, position: line?.position ?? subtitle.position, piece: line?.piece, onMove: line?.onMove };
 							}}
 							onPointerMove={(e) => {
 								const drag = dragRef.current;
@@ -1138,7 +1138,9 @@ mode === "move"
 								const { min, max } = LIMITS.position;
 								const moved = drag.position - (e.clientY - drag.y) / box.clientHeight;
 								const position = Math.round(Math.min(max, Math.max(min, moved)) * 1000) / 1000;
-								// Once the video is Split, a drag moves only the piece this line is in (coach, 10 Nov).
+								// While something with its own subtitle height shows, that height moves (coach 2 Dec). Else, once the video
+								// is Split, a drag moves only the piece this line is in (coach, 10 Nov).
+								if (drag.onMove) return drag.onMove(position);
 								onSubtitleChange(drag.piece ? { ...subtitle, spots: setSpot(subtitle.spots, drag.piece[0], drag.piece[1], position) } : { ...subtitle, position });
 							}}
 							onPointerUp={() => (dragRef.current = null)}

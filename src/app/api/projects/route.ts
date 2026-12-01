@@ -7,7 +7,8 @@ import { uploadLimitReached } from "@/lib/upload-limit";
 
 // Files a copy leaves behind: the finished video and a part of it (Make video makes them again), jobs, locks, progress
 // and errors from the original's own runs, the phone hand-off, and owner.json (written fresh below).
-const NOT_COPIED = /^(final\.mp4|render(-[a-z]+)?\.json|part(-[a-z]+)?\.(json|mp4)|phone\.json|.*-lock-.*|.*-(error|progress)\.json|.*\.started|owner\.json)$/;
+// made-…: finished videos kept for History (lib/render-history.ts): the original's, not the copy's.
+const NOT_COPIED = /^(final\.(mp4|mp3)|made-[0-9a-z-]+\.(mp4|mp3)|render(-[a-z]+)?\.json|part(-[a-z]+)?\.(json|mp4)|sound(-[a-z]+)?\.json|phone\.json|.*-lock-.*|.*-(error|progress)\.json|.*\.started|owner\.json)$/;
 const DUPLICATES_PER_DAY = 20; // copies keep the original's date (below), so the upload limit alone doesn't count them
 
 // Files that hold the original's charges: written fresh for the copy, never copied as they are (agent review, 18 Nov).

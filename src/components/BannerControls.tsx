@@ -162,7 +162,7 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 	function saveAsTemplate(b: Banner) {
 		const seconds = round(Math.max(0.5, b.end - b.start));
 		const id = crypto.randomUUID();
-		saveTemplates([...templates, { ...b, id, templateId: undefined, start: 0, end: seconds }].slice(-BANNER.maxBanners));
+		saveTemplates([...templates, { ...b, id, templateId: undefined, subAt: undefined, start: 0, end: seconds }].slice(-BANNER.maxBanners));
 		update(b.id, { templateId: id }); // so Update My banner knows which one it is
 	}
 	// The banner's looks that My banners keeps; if they differ from the saved one, Update My banner shows (coach 23 Nov).
@@ -177,7 +177,7 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 	function updateMaster(b: Banner) {
 		const m = master(b);
 		if (!m) return;
-		saveTemplates(templates.map((t) => (t.id === m.id ? { ...b, id: m.id, templateId: undefined, start: 0, end: round(Math.max(0.5, b.end - b.start)) } : t)));
+		saveTemplates(templates.map((t) => (t.id === m.id ? { ...b, id: m.id, templateId: undefined, subAt: undefined, start: 0, end: round(Math.max(0.5, b.end - b.start)) } : t)));
 	}
 	// A copy of a banner, with every setting, right after it ends (or where the video is now if there's no
 	// room after it), to change only its words (coach, 11 Nov).
@@ -459,17 +459,44 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 			<TabGroup
 				tone={3}
 				value={tab}
-				onChange={setTab}
+				onChange={(next) => {
+					setTab(next);
+					setPicking(null);
+				}}
+				// A tab shows the banners of its kind; the + on it makes a new one where the video is now (coach 2 Dec).
 				tabs={[
-					{ id: "text", label: "Text", icon: <Type className="h-5 w-5" aria-hidden /> },
-					{ id: "file", label: "Pic & Clip", icon: <ImagePlus className="h-5 w-5" aria-hidden /> },
+					{
+						id: "text",
+						label: "Text",
+						icon: <Type className="h-5 w-5" aria-hidden />,
+						add: {
+							label: "New text banner, where the video is now",
+							disabled: banners.length >= BANNER.maxBanners,
+							onClick: () => {
+								setTab("text");
+								setPicking(null);
+								add("cta");
+							},
+						},
+					},
+					{
+						id: "file",
+						label: "Pic & Clip",
+						icon: <ImagePlus className="h-5 w-5" aria-hidden />,
+						add: {
+							label: uploading ? "Uploading…" : "New picture or clip banner",
+							disabled: uploading || banners.length >= BANNER.maxBanners,
+							busy: uploading,
+							onClick: () => {
+								setTab("file");
+								setPicking(picking === "new" ? null : "new");
+							},
+						},
+					},
 				]}
 			>
 				{tab === "text" ? (
 					<>
-						<button onClick={() => add("cta")} disabled={banners.length >= BANNER.maxBanners} className="inline-flex items-center justify-center gap-1 rounded-md border border-dashed border-foreground/30 px-2 py-1 text-sm hover:bg-foreground/5 disabled:opacity-40">
-							<Plus className="h-3.5 w-3.5" aria-hidden /> Add a text
-						</button>
 						{templates.length > 0 && (
 							<div className="flex flex-col gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2">
 								<p className="flex items-center gap-1 text-xs font-medium">
@@ -505,18 +532,16 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 								</div>
 							</div>
 						)}
-						{shown.length === 0 && <p className="text-xs text-foreground/60">Any words on the video: a price, a link, a title. It is added where the video is now and shows on the timeline: drag it there to change when it appears.</p>}
+						{shown.length === 0 && <p className="text-xs text-foreground/60">Any words on the video: a price, a link, a title. Press + on the Text tab: it is added where the video is now and shows on the timeline, where you can drag it to change when it appears.</p>}
 					</>
 				) : (
 					<div className="relative flex flex-col gap-1.5">
-						<button onClick={() => setPicking(picking === "new" ? null : "new")} aria-expanded={picking === "new"} disabled={uploading || banners.length >= BANNER.maxBanners} className="inline-flex items-center justify-center gap-1 rounded-md border border-dashed border-foreground/30 px-2 py-1 text-sm hover:bg-foreground/5 disabled:opacity-40">
-							<Plus className="h-3.5 w-3.5" aria-hidden /> {uploading ? "Uploading…" : "Add a picture or clip"}
-						</button>
+						{uploading && <p className="text-xs text-foreground/60">Uploading…</p>}
 						{picking === "new" && filePicker("new")}
 						{picking === null && fileNote && <p className="text-xs text-red-500">{fileNote}</p>}
 						{shown.length === 0 && (
 							<p className="text-xs text-foreground/60">
-								Have a banner made already? JPG, PNG, WebP or GIF up to {BANNER_FILE.maxBytes.image / 1_000_000} MB, or an MP4 clip up to {BANNER_FILE.maxBytes.video / 1_000_000} MB (clips show without their sound). It goes over you, where the video is now.
+								Have a banner made already? Press + on the Pic &amp; Clip tab. JPG, PNG, WebP or GIF up to {BANNER_FILE.maxBytes.image / 1_000_000} MB, or an MP4 clip up to {BANNER_FILE.maxBytes.video / 1_000_000} MB (clips show without their sound). It goes over you, where the video is now.
 							</p>
 						)}
 					</div>

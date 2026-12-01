@@ -3894,7 +3894,21 @@ def mix_clip_sounds(video: Path, clips: list[dict]) -> None:
     """Lays each clip's sound under the finished video's own, from when the clip shows until it goes or its sound ends,
     faded in and out like the preview (clipGain). Only the sound is made again; the picture is copied."""
     total = duration_of(video)
-    own = has_audio(video)
+    mixed = video.with_name("mixed.mp4")
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(video)]
+    for c in clips:
+        cmd += [*clip_seek(c), "-i", str(c["path"])]  # its sound from its Trim, as its picture
+    cmd += ["-filter_complex", clip_sound_graph(clips, total, has_audio(video)), "-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", str(mixed)]
+    result = subprocess.run(cmd, cwd=video.parent, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"ffmpeg failed mixing the clips' sound: {result.stderr[-600:]}")
+    if abs(duration_of(mixed) - total) > 0.1:
+        raise RuntimeError("the video changed length when the clips' sound was mixed in")
+    mixed.replace(video)
+
+
+def clip_sound_graph(clips: list[dict], total: float, own: bool) -> str:
+    """The filter that lays the clips' sound (inputs 1, 2, ...) under input 0's, over `total` seconds, into [a]."""
     # The video's own sound padded with silence to the picture's length: amix stops with it (duration=first), and a sound
     # that ends early would cut off a clip that still shows (Codex review 12 Nov).
     parts = [f"[0:a]aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur={total:.3f}[m]" if own else f"anullsrc=r=48000:cl=stereo,atrim=duration={total:.3f}[m]"]
@@ -3912,17 +3926,18 @@ def mix_clip_sounds(video: Path, clips: list[dict]) -> None:
         )
     # normalize=0: each sound keeps its own level (amix would otherwise lower all of them); duration=first: the video's length.
     parts.append(f"[m]{''.join(f'[c{k}]' for k in range(len(clips)))}amix=inputs={len(clips) + 1}:normalize=0:duration=first:dropout_transition=0[a]")
-    mixed = video.with_name("mixed.mp4")
-    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(video)]
+    return ";".join(parts)
+
+
+def mp3_command(track: Path | None, clips: list[dict], total: float, out: Path) -> list[str]:
+    """The final video's sound alone as an MP3: its own sound (`track`, None: the upload has none) with the clips' under
+    it, mixed as in the video (clip_sound_graph), exactly as long as the video."""
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
+    cmd += ["-i", str(track)] if track else ["-f", "lavfi", "-t", f"{total:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
     for c in clips:
-        cmd += [*clip_seek(c), "-i", str(c["path"])]  # its sound from its Trim, as its picture
-    cmd += ["-filter_complex", ";".join(parts), "-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", str(mixed)]
-    result = subprocess.run(cmd, cwd=video.parent, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise RuntimeError(f"ffmpeg failed mixing the clips' sound: {result.stderr[-600:]}")
-    if abs(duration_of(mixed) - total) > 0.1:
-        raise RuntimeError("the video changed length when the clips' sound was mixed in")
-    mixed.replace(video)
+        cmd += [*clip_seek(c), "-i", str(c["path"])]
+    graph = f"{clip_sound_graph(clips, total, True)};[a]atrim=duration={total:.3f}[mp3]"
+    return cmd + ["-filter_complex", graph, "-map", "[mp3]", "-vn", "-c:a", "libmp3lame", "-b:a", "192k", "-ar", "48000", str(out)]
 
 
 def add_sound(video: Path, sound: Path) -> bool:
@@ -3975,7 +3990,8 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
                 hi = max(lo + 1, min(frames, js_round(float(edit["part"]["end"]) * FPS)))
             amount, polish = float(style.get("audioAmount", 1)), bool(style.get("audio", True))
             polishing = None
-            if len(spans) > 1 or lo is not None:  # the parts have no sound: this makes it, polished or not
+            sound_only = bool(edit.get("soundOnly"))  # Make video set to MP3 (coach 2 Dec): no picture is made
+            if sound_only or len(spans) > 1 or lo is not None:  # the parts have no sound: this makes it, polished or not
                 polishing = sound_worker.submit(parts_sound, src, keeps, workdir, polish, amount)
             elif polish:
                 polishing = sound_worker.submit(polish_sound, src, keeps, workdir / "sound.m4a", amount)
@@ -4056,6 +4072,23 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
                 else:
                     l = {k: v for k, v in l.items() if k not in ("file", "media")}  # its file is gone: its colour instead
                 layout_list.append(l)
+
+            if sound_only:
+                report(PROGRESS_PICTURE, force=True)
+                track, sound = polishing.result()
+                clips = clip_sounds(cutout, banner_files, frame_list, layout_list)
+                if not track and not clips:
+                    raise RuntimeError("This video has no sound to save as an MP3.")
+                total = frames / FPS
+                mp3 = workdir / "final.mp3"
+                result = subprocess.run(mp3_command(track, clips, total, mp3), cwd=workdir, capture_output=True, text=True)
+                if result.returncode != 0:
+                    raise RuntimeError(f"ffmpeg failed making the MP3: {result.stderr[-600:]}")
+                if abs(duration_of(mp3) - total) > 0.2:
+                    raise RuntimeError("the MP3 came out at another length")
+                report(PROGRESS_SOUND, force=True)
+                put(output_url, mp3.read_bytes(), "audio/mpeg")
+                return {"ok": True, "seconds": round(total, 2), "bytes": mp3.stat().st_size, "sound": sound}
 
             # The user's logo picture, if this look shows it.
             logo = None

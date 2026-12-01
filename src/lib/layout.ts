@@ -9,6 +9,7 @@
 // video stays as sharp as before. With a meZoom (every new layout): the picture is that size, the point in the middle of
 // the part with nothing holding it there, and a blurred, dimmed copy of the picture fills what it doesn't cover.
 
+import { readSubAt, type SubtitlePlace } from "./subtitle-style";
 import { readClipSound } from "./clip-sound";
 import { MY_REF } from "./my-files";
 import { BG_MOTION, type BgMotion, bgWindow, isBgMotion } from "./bg-motion";
@@ -58,7 +59,7 @@ export type VideoLayout = {
 	fileMotionZoom?: number; // Amount
 	fileMotionSpeed?: number; // Speed (BG_MOTION.speed), left out = 1. Added 23 Nov
 	name?: string;
-};
+} & SubtitlePlace;
 
 export const LAYOUT = {
 	split: { min: 0.3, max: 0.7, start: 0.5 },
@@ -260,6 +261,7 @@ export function readLayouts(value: unknown): VideoLayout[] | null {
 			...(file && l.fileY !== undefined && { fileY: round(num(l.fileY, 0, 1, 0.5)) }),
 			...(file && Math.round(Number(l.fileRotate)) && { fileRotate: Math.round(num(l.fileRotate, -LAYOUT.fileRotate, LAYOUT.fileRotate, 0)) }),
 			...(file && isBgMotion(l.fileMotion) && { fileMotion: l.fileMotion, fileMotionZoom: round(num(l.fileMotionZoom, LAYOUT.motionZoom.min, LAYOUT.motionZoom.max, LAYOUT.motionZoom.start), 100), ...(l.fileMotionSpeed !== undefined && { fileMotionSpeed: round(num(l.fileMotionSpeed, BG_MOTION.speed.min, BG_MOTION.speed.max, BG_MOTION.speed.start), 100) }) }),
+			...readSubAt(l),
 			...(typeof l.name === "string" && l.name.trim() && { name: l.name.replace(/[\n\r\t]/g, " ").trim().slice(0, 40) }),
 		});
 	}

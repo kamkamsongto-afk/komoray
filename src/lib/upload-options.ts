@@ -1,7 +1,7 @@
 // What the creator asks Komoray to do with a new video, picked in the window that opens when they drop it
 // (components/UploadOptions.tsx). Sent with Find silences, kept in analyze.json, copied into edit.json by the
 // callback, and used once when the editor first opens the video. Everything can still be changed in the editor.
-//   silences   cut the pauses (off: no cuts; Pace in the editor finds them later)
+//   silences   cut the pauses (off: no cuts; Cut Vibe in the AI studio finds them later)
 //   badTakes   Claude reads the script and cuts what it thinks were bad takes (lib/bad-takes.ts)
 //   zoom       Auto zoom on (the Brand Kit's kind, else "in") or off
 //   subtitles  subtitles drawn on the video, or none

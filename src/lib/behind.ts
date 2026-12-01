@@ -4,7 +4,7 @@
 // is worked out frame by frame with the same formulas on both sides (behindMotion = behind_motion).
 // The speaker is cut out by modal_app/cutout.py only for the windows these layers cover (cutoutWindows).
 import type { OwnFont } from "./font-info";
-import { type FontId, readFont } from "./subtitle-style";
+import { type FontId, readFont, readSubAt, type SubtitlePlace } from "./subtitle-style";
 import { BG_MOTION, BG_MOTIONS, type BgMotion, bgWindow, isBgMotion } from "./bg-motion";
 import { FPS, type Segment } from "./timeline";
 import type { Window } from "./cutout";
@@ -65,7 +65,7 @@ export type BehindText = {
 	// Added 30 Nov (coach: as a banner's): its rows start, or end, where the widest row does. The block as a whole stays
 	// in the middle of the screen. None = each row centred, as before. Running text is one row. See rowShifts.
 	align?: "left" | "right";
-} & Fades; // Fade in / Fade out switches (lib/fades.ts). Added 20 Nov
+} & Fades & SubtitlePlace; // Fade in / Fade out switches (lib/fades.ts). Added 20 Nov
 
 // ghost: the letters, see-through. outline: only a line round each letter. Neither has the text's shadow or stroke.
 // Over the background a ghost lies on its own letters and changes nothing; a line makes them look a little bolder.
@@ -115,7 +115,7 @@ export type Insert = {
 	volume?: number; // clips only: how loud its own sound is, none = silent (lib/clip-sound.ts). Added 12 Nov
 	muted?: boolean; // clips only: Mute ticked (keeps volume for when it is untied)
 	clipFrom?: number; // clips only: the second of the clip it plays from (Trim, lib/clip-sound.ts). Added 19 Nov
-} & Fades; // Fade in / Fade out switches (lib/fades.ts): the picture and the smaller speaker together. Added 20 Nov
+} & Fades & SubtitlePlace; // Fade in / Fade out switches (lib/fades.ts): the picture and the smaller speaker together. Added 20 Nov
 
 export type CutoutLayers = { texts: BehindText[]; inserts: Insert[] };
 export const NO_LAYERS: CutoutLayers = { texts: [], inserts: [] };
@@ -378,6 +378,7 @@ export function readCutout(value: unknown): CutoutLayers | null {
 			...readFront(t),
 			...((t.align === "left" || t.align === "right") && { align: t.align as "left" | "right" }),
 			...readFades(t),
+			...readSubAt(t),
 		});
 	}
 	const inserts: Insert[] = [];
@@ -409,6 +410,7 @@ export function readCutout(value: unknown): CutoutLayers | null {
 			...(i.picSpeed !== undefined && { picSpeed: round(num(i.picSpeed, BG_MOTION.speed.min, BG_MOTION.speed.max, BG_MOTION.speed.start), 100) }),
 			...readClipSound(i, /\.(mp4|mov)$/.test(i.file)),
 			...readFades(i),
+			...readSubAt(i),
 		});
 	}
 	return { texts, inserts };

@@ -11,7 +11,7 @@
 // and is not counted. Admin: no limit.
 import { accessFor, hashEmail, renderRunning } from "./access";
 import { getJson, putObject, siblingKey, updateJson } from "./r2";
-import { PART_JOB, WHOLE_JOB } from "./render-part";
+import { ALL_JOBS } from "./render-part";
 import { isAdmin } from "./supabase/server";
 
 // Beta and paid plans: 60 a day, 200 in RENDER_WINDOW_DAYS. perDay stops a bot; perWindow is the money line
@@ -34,7 +34,7 @@ function recent(counts: Counts | null) {
 
 // Is the job this place was taken for still going? Once it is written down, its own files say (renderRunning).
 async function stillGoing(place: Running) {
-	const jobs = await Promise.all([WHOLE_JOB, PART_JOB].map((files) => getJson<{ startedAt?: string }>(siblingKey(place.key, files.job))));
+	const jobs = await Promise.all(ALL_JOBS.map((files) => getJson<{ startedAt?: string }>(siblingKey(place.key, files.job))));
 	if (jobs.some((job) => (job?.startedAt ?? "") >= place.at)) return renderRunning(place.key);
 	return Date.now() - new Date(place.at).getTime() < PENDING_MS;
 }

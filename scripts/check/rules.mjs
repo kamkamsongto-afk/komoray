@@ -402,5 +402,60 @@ if (bugs.includes("`agrees` ใน")) {
 	});
 }
 
+if (bugs.includes("`withItemSpots`")) {
+	check("Subtitle heights: kept on the item, they move and go with it (2 Dec)", () => {
+		const t = lib("src/lib/timeline");
+		const segments = t.keepSegments(40, []);
+		const base = { splits: [30], spots: [{ start: 30, end: 40, position: 0.5 }] };
+		const at = (item) => t.withItemSpots(base, item ? [item] : [], segments);
+		const first = at({ id: "a", start: 5, end: 10, subAt: 0.8 });
+		const moved = at({ id: "a", start: 12, end: 17, subAt: 0.8 });
+		const gone = at(null);
+		const words = Array.from({ length: 80 }, (_, i) => ({ text: "word", start: i * 0.5, end: i * 0.5 + 0.4 }));
+		const made = at({ id: "a", start: 12, end: 17, subAt: 0.8 });
+		const high = t.subtitleLines(words, segments, "clean", 100, 0, made.splits, made.spots).filter((l) => l.position === 0.8);
+		const inside = high.length > 0 && high.every((l) => l.from >= 12 * 30 - 1 && l.to <= 17 * 30 + 1);
+		const owner = t.subtitleOwner([{ id: "a", start: 5, end: 10, subAt: 0.8 }, { id: "b", start: 7, end: 9, subAt: 0.2 }, { id: "c", start: 8, end: 12 }], 8.5)?.id;
+		const saved = [
+			banners.readBanners([{ id: "b", kind: "cta", text: "x", start: 0, end: 1, subAt: 0.7 }])[0].subAt,
+			frame.readFrames([{ id: "f", start: 0, end: 1, subAt: 0.7 }])[0].subAt,
+			layout.readLayouts([{ id: "l", start: 0, end: 1, subAt: 0.7 }])[0].subAt,
+			behind.readCutout({ texts: [{ id: "t", text: "x", start: 0, end: 1, subAt: 0.7 }], inserts: [] }).texts[0].subAt,
+		];
+		const source = (file) => readFileSync(join(repo, file), "utf8");
+		const both = ["src/app/api/render/route.ts", "src/app/edit/page.tsx", "src/components/ScriptView.tsx"].every((f) => source(f).includes("withItemSpots("));
+		return same(
+			[first.spots.map((s) => [s.start, s.end]), moved.spots.map((s) => [s.start, s.end]), gone, inside, owner, saved, both],
+			[[[30, 40], [5, 10]], [[30, 40], [12, 17]], base, true, "b", [0.7, 0.7, 0.7, 0.7], true],
+		);
+	});
+}
+
+if (bugs.includes("`ALL_JOBS`")) {
+	check("History: made files are never taken for uploads or copied, and the MP3 job counts as one (2 Dec)", () => {
+		const r = lib("src/lib/render-part");
+		const names = [r.madeName("video", 1764500000000), r.madeName("part", 1764500000000, { start: 10.04, end: 22.5 }), r.madeName("sound", 1764500000000)];
+		const back = names.map((n) => r.readMadeName(n)?.kind);
+		const source = (file) => readFileSync(join(repo, file), "utf8");
+		const notCopied = new RegExp(source("src/app/api/projects/route.ts").match(/const NOT_COPIED = \/(.*)\/;/)[1]);
+		const copied = [...names, "final.mp3", "sound.json", "sound-progress.json"].filter((n) => !notCopied.test(n));
+		const { isUpload } = lib("src/lib/admin-activity");
+		const asUpload = names.filter((name) => isUpload({ name }));
+		return same(
+			[back, r.readMadeName(names[1]).part, r.readMadeName("src-made.mp4"), copied, asUpload, r.ALL_JOBS.map((j) => j.out)],
+			[["video", "part", "sound"], { start: 10, end: 22.5 }, null, [], [], ["final.mp4", "part.mp4", "final.mp3"]],
+		);
+	});
+	check("Cut Vibe: any pause from Tight to Relaxed is saved and cut by (2 Dec)", () => {
+		const w = (start, end) => ({ text: "a", start, end });
+		const words = [w(0, 0.3), w(0.6, 0.9), w(1.5, 1.8)];
+		const cut = (pace) => silences.findSilences({ duration: 1.8, words }, pace).length;
+		return same(
+			[silences.readPace("tight"), silences.readPace(0.4), silences.readPace(0.33), silences.readPace(0.19), silences.readPace(0.81), cut(0.25), cut(0.45), cut("relaxed")],
+			["tight", "natural", 0.33, null, null, 2, 1, 0],
+		);
+	});
+}
+
 console.log(failed ? `\n${failed} rule check(s) failed.` : "\nAll rule checks pass.");
 process.exit(failed ? 1 : 0);

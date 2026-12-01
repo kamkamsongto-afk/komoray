@@ -4,7 +4,7 @@
 // for the final video (same sizes, places and fades).
 import type { OwnFont } from "./font-info";
 import { projectFileSrc } from "./media-library";
-import { type FontId, type Format, readFont } from "./subtitle-style";
+import { type FontId, type Format, readFont, readSubAt, type SubtitlePlace } from "./subtitle-style";
 import { readClipSound } from "./clip-sound";
 import { type Fades, fadesOn, readFades } from "./fades";
 import { MY_REF } from "./my-files";
@@ -51,7 +51,7 @@ export type Banner = {
 	volume?: number; // media "video": how loud its own sound is, none = silent (lib/clip-sound.ts). Added 12 Nov
 	muted?: boolean; // media "video": Mute ticked (keeps volume for when it is untied)
 	clipFrom?: number; // media "video": the second of the clip it plays from (Trim, lib/clip-sound.ts). Added 19 Nov
-} & Fades; // Fade in / Fade out switches (lib/fades.ts). Added 20 Nov
+} & Fades & SubtitlePlace; // Fade in / Fade out switches (lib/fades.ts). Added 20 Nov
 
 // How a banner arrives. Same keyframes as BANNER_ANIMS in render.py, which writes them as ASS tags.
 export type BannerAnim = "fade" | "pop" | "bounce" | "slideUp" | "slideSide" | "pulse" | "rollUp";
@@ -266,6 +266,7 @@ export function readBanners(value: unknown): Banner[] | null {
 			...(file && { file, media: /\.(mp4|mov)$/.test(file) ? ("video" as const) : ("image" as const), x: share(raw.x) ?? BANNER_FILE.x, y: share(raw.y) ?? BANNER_FILE.y }),
 			...readClipSound(raw, Boolean(file && /\.(mp4|mov)$/.test(file))), // .mov: a My files clip (MY_REF)
 			...readFades(raw),
+			...readSubAt(raw),
 		});
 	}
 	return out;

@@ -1,6 +1,6 @@
 "use client";
 
-import { AudioWaveform, Clapperboard, Copy, Pause, Play, Repeat2, RotateCcw, Scissors, SkipBack, SkipForward, Undo2, X, ZoomIn } from "lucide-react";
+import { AudioWaveform, Clapperboard, Copy, GripVertical, Pause, Play, Repeat2, RotateCcw, Rows3, Scissors, SkipBack, SkipForward, Undo2, X, ZoomIn } from "lucide-react";
 import { type PointerEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BANNER, type Banner } from "@/lib/banners";
 import { type Graphic, graphicName, MAX_GRAPHICS } from "@/lib/graphics";
@@ -74,17 +74,19 @@ type Props = {
 	onShowCutsChange?: (on: boolean) => void; // Show cuts switched: the boxes show their times on the same clock as the ruler
 	rowMemo: RowMemo; // each strip's row, shared with the boxes so a typed time can't overlap the next strip (lib/lane-rows.ts)
 	rowsKey: string | null; // the video: rows are kept for it in this browser
+	rowsMost?: number; // how many rows of strips fit while leaving the script its room; the rest scroll
 };
 
 // Things shown over the video, as strips under the waveform: banners first, then the Cutout layers, then Frame Me, then Layout, each in rows of their own.
 type LaneKind = "banner" | "graphic" | "text" | "insert" | "frame" | "layout";
 // clip: an uploaded clip (not a picture): its file, and the second of it that plays first (Trim, lib/clip-sound.ts).
 // media: a banner's uploaded picture or clip (its colour, lookOf).
-type LaneItem = { id: string; kind: LaneKind; label: string; start: number; end: number; clip?: { file: string; from: number }; media?: "image" | "video" };
+// subAt: its own subtitle height, if it has one (shown on the strip).
+type LaneItem = { id: string; kind: LaneKind; label: string; start: number; end: number; clip?: { file: string; from: number }; media?: "image" | "video"; subAt?: number };
 type ItemPatch = { start?: number; end?: number; clipFrom?: number };
 // One colour per kind, so a glance tells them apart (coach 19 Nov): Pic/Clip picture green, clip indigo, Cutout's text
 // black, Frame Me orange, Layout dark blue; banners yellow, a banner's picture light green, its clip dark cyan, so a
-// banner's picture is never taken for a Pic/Clip one. Zoom stays purple, the sentence chips a softer green. Stronger
+// banner's picture is never taken for a Pic/Clip one. Zoom is sky blue (coach 2 Dec: the same family as the tool boxes; it was purple), the sentence chips a softer green. Stronger
 // on the light theme (hard to see on white). ink: the strip's letters where its colour is dark. lookOf picks the look.
 // No dark: classes: they follow the computer, not the Theme switch (ThemeToggle).
 type LookKind = LaneKind | "clip" | "bannerPic" | "bannerClip";
@@ -126,7 +128,9 @@ const WAVE_SMALL = 16; // the waveform folded away, so the script above has more
 const LANE_ROW = 28; // one row of things shown over the video (banners, later graphics): all in this one lane, stacked only where they overlap. Was 20: too small to grab (coach, 17 Nov)
 const SCROLL_EDGE_PX = 40; // dragging a strip this close to the timeline's edge scrolls it
 const SCROLL_SPEED_PX = 12; // per frame
-const LANE_MAX_ROWS = 5; // more rows than this scroll up and down under the waveform (coach, 17 Nov: the rows pushed the timeline off the screen)
+const LANE_MAX_ROWS = 5; // more rows than this scroll up and down under the waveform (coach, 17 Nov: the rows pushed the timeline off the screen); fewer on a low screen (rowsMost)
+const BEFORE = 3; // seconds: Shift+S or ← goes back to this long before what is picked (coach 2 Dec)
+const SMALL_ROWS = "komoray.timelineOneRow"; // remembers that the rows of strips are folded to one
 
 const CHIP_GAP = 0.7; // a pause this long (seconds) starts a new chip
 const CHIP_MAX = 12; // a chip never covers more seconds than this
@@ -220,6 +224,7 @@ export function Timeline({
 	onShowCutsChange,
 	rowMemo,
 	rowsKey,
+	rowsMost = LANE_MAX_ROWS,
 }: Props) {
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -230,6 +235,7 @@ export function Timeline({
 	const [pps, setPps] = useState(START_PPS);
 	const [showCuts, setShowCuts] = useState(true);
 	const [smallWave, setSmallWave] = useState(false);
+	const [oneRow, setOneRow] = useState(false); // the rows of strips folded to one, for more room for the script
 	const wave = smallWave ? WAVE_SMALL : WAVE;
 	const height = WAVE_TOP + wave + 4;
 	const [peaks, setPeaks] = useState<{ data: Float32Array; version: number } | null>(null);
@@ -247,6 +253,7 @@ export function Timeline({
 		try {
 			if (localStorage.getItem(SHOW_CUTS) === "0") setShowCuts(false);
 			if (localStorage.getItem(SMALL_WAVE) === "1") setSmallWave(true);
+			if (localStorage.getItem(SMALL_ROWS) === "1") setOneRow(true);
 		} catch {
 			// no storage: the switches start as they are
 		}
@@ -256,6 +263,14 @@ export function Timeline({
 		setSmallWave(!smallWave);
 		try {
 			localStorage.setItem(SMALL_WAVE, smallWave ? "0" : "1");
+		} catch {
+			// not remembered, that's fine
+		}
+	};
+	const toggleRows = () => {
+		setOneRow(!oneRow);
+		try {
+			localStorage.setItem(SMALL_ROWS, oneRow ? "0" : "1");
 		} catch {
 			// not remembered, that's fine
 		}
@@ -303,7 +318,9 @@ export function Timeline({
 	const lane = useMemo(() => {
 		void rowsVersion;
 		const memo = rowMemo;
+		const subAt = new Map([...banners, ...cutoutLayers.texts, ...cutoutLayers.inserts, ...frames, ...layouts].flatMap((x) => (x.subAt === undefined ? [] : [[x.id, x.subAt] as const])));
 		const item = (kind: LaneKind, id: string, label: string, start: number, end: number, clip?: { file?: string; clipFrom?: number } | false): LaneItem => ({
+			...(subAt.has(id) && { subAt: subAt.get(id) }),
 			id,
 			kind,
 			label,
@@ -342,7 +359,8 @@ export function Timeline({
 	const [trimNote, setTrimNote] = useState<{ id: string; side: "start" | "end"; at: number } | null>(null);
 	const laneRows = lane.placed.length ? Math.max(...lane.placed.map((l) => l.row)) + 1 : 0;
 	const laneHeight = laneRows * LANE_ROW + (laneRows ? 2 : 0);
-	const laneShown = Math.min(laneHeight, LANE_MAX_ROWS * LANE_ROW + 2); // the rest scrolls
+	const rowsShown = oneRow ? 1 : Math.max(1, Math.min(LANE_MAX_ROWS, rowsMost));
+	const laneShown = Math.min(laneHeight, rowsShown * LANE_ROW + 2); // the rest scrolls
 	// The strip clicked on the timeline: highlighted, and Delete removes it (coach, 6 Nov: no trip back to the box's ×).
 	const [pickedItem, setPickedItem] = useState<string | null>(null);
 	// Picked in the Banners or Cutout box: picked here too (set while drawing, as the boxes do with focus).
@@ -440,7 +458,8 @@ export function Timeline({
 		setRemoving(item);
 		setPickedItem(null);
 	}, []);
-	const startItemDrag = (e: PointerEvent<HTMLElement>, b: LaneItem, resize: false | "start" | "end") => {
+	// keepRow: held above the rows (the picked strip's band over the sound), so up and down mean nothing.
+	const startItemDrag = (e: PointerEvent<HTMLElement>, b: LaneItem, resize: false | "start" | "end", keepRow = false) => {
 		e.stopPropagation();
 		e.preventDefault();
 		const outAt = (clientX: number) => toOutSeconds(timeAt(xAt(clientX)), segments);
@@ -458,7 +477,7 @@ export function Timeline({
 		const changeRow = (clientY: number) => {
 			const el = scrollRef.current;
 			const me = rowMemo.get(b.id);
-			if (resize || !el || !me) return;
+			if (resize || keepRow || !el || !me) return;
 			const y = clientY - el.getBoundingClientRect().top + el.scrollTop - height;
 			const row = Math.max(0, Math.min(lane.rowCount[group], Math.floor(y / LANE_ROW) - lane.firstRow[group]));
 			if (row === me.row || !rowIsFree(rowMemo, b.id, group, row, cur)) return;
@@ -581,12 +600,22 @@ export function Timeline({
 	const dropSplit = () => {
 		const d = splitDrag;
 		setSplitDrag(null);
-		if (!d) return;
+		// Only pressed, not dragged (a double-click removes it): it stays where it is.
+		if (!d || Math.abs(d.to - d.from) < 0.005) return;
 		const to = wordEdge(d.to);
 		if (Math.abs(to - d.from) < 0.005 || splits.some((s) => s !== d.from && Math.abs(s - to) < MIN_PICK)) return;
 		const near = (a: number) => Math.abs(a - d.from) < 0.002;
 		const moved = spots.map((sp) => ({ ...sp, start: near(sp.start) ? to : sp.start, end: near(sp.end) ? to : sp.end })).filter((sp) => sp.end > sp.start);
 		onSplitsChange(splits.map((s) => (s === d.from ? to : s)).sort((a, b) => a - b), moved);
+	};
+	// A Split taken away (double-click it, or Split again on the same spot). A subtitle height that ended or began there
+	// goes with it, or it would read as running on over what comes after (coach 2 Dec); with one on each side, the two
+	// become one, as the first.
+	const removeSplit = (at: number) => {
+		const ends = spots.find((sp) => Math.abs(sp.end - at) < MIN_PICK);
+		const begins = spots.find((sp) => Math.abs(sp.start - at) < MIN_PICK);
+		const rest = spots.filter((sp) => sp !== ends && sp !== begins);
+		onSplitsChange(splits.filter((x) => x !== at), ends && begins ? [...rest, { ...ends, end: begins.end }] : rest);
 	};
 	const split = () => {
 		// A whole piece picked (a click, once Split) adds nothing: then it splits at the playhead, as before.
@@ -599,7 +628,8 @@ export function Timeline({
 		const at = wordEdge(t);
 		setSelection(null);
 		const near = splits.find((s) => Math.abs(s - at) < MIN_PICK);
-		onSplitsChange(near !== undefined ? splits.filter((s) => s !== near) : [...splits, at].sort((a, b) => a - b));
+		if (near !== undefined) return removeSplit(near);
+		onSplitsChange([...splits, at].sort((a, b) => a - b));
 	};
 
 	const chips = useMemo(() => makeChips(words, scriptWords, gone), [words, scriptWords, gone]);
@@ -737,13 +767,13 @@ export function Timeline({
 			ctx.globalAlpha = 1;
 		}
 
-		// Zoom strip: purple as strong as the zoom at that moment, grey where zoom was turned off.
+		// Zoom strip: sky blue as strong as the zoom at that moment, grey where zoom was turned off.
 		if (zoomOn) {
 			for (let px = 0; px < w; px++) {
 				const t = timeAt(left + px);
 				if (!segments.some((s) => t * FPS >= s.trim && t * FPS < s.trim + s.frames)) continue;
 				if (noZoom.some((n) => t >= n.start && t < n.end)) ctx.fillStyle = "rgba(127, 127, 127, 0.4)";
-				else ctx.fillStyle = `rgba(147, 51, 234, ${0.15 + (0.85 * (zoomAt(Math.round(toOutSeconds(t, segments) * FPS)) - 1)) / Math.max(0.01, zoomAmount - 1)})`;
+				else ctx.fillStyle = `rgba(3, 105, 161, ${0.15 + (0.85 * (zoomAt(Math.round(toOutSeconds(t, segments) * FPS)) - 1)) / Math.max(0.01, zoomAmount - 1)})`;
 				ctx.fillRect(px, ZOOM_TOP, 1, ZOOM_STRIP);
 			}
 		}
@@ -822,6 +852,10 @@ export function Timeline({
 		if (!el || !item) return;
 		const x = xOf(toSource(item.start));
 		if (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 40) el.scrollLeft = Math.max(0, x - 40);
+		const row = lane.placed.find((l) => l.item.id === revealed?.id)?.row ?? 0;
+		const top = row * LANE_ROW;
+		const room = el.clientHeight - height;
+		if (top < el.scrollTop || top + LANE_ROW > el.scrollTop + room) el.scrollTop = Math.max(0, top - Math.max(0, room - LANE_ROW) / 2);
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- only a new ask scrolls, not every change of the lane
 	}, [revealAsk]);
 
@@ -1026,6 +1060,32 @@ export function Timeline({
 		return () => document.removeEventListener("keydown", onKey);
 	}, [selection, cutPicked]);
 
+	// Shift+S or ← (coach 2 Dec): the blue line goes 3 s before the strip being worked on (or the picked stretch, or
+	// where it is now), so Space plays the result at once, without dragging the tool box out of the way. Shift+S by the
+	// key's place (e.code), so it works with a Thai keyboard too. ← is left to sliders, lists and the like while one is
+	// in use. Afterwards nothing keeps the keyboard, or Space would press the button last used instead of playing.
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			const shiftS = e.shiftKey && e.code === "KeyS";
+			const left = !e.shiftKey && e.key === "ArrowLeft";
+			if (!shiftS && !left) return;
+			const target = e.target as HTMLElement | null;
+			if (target?.closest("textarea, select, [contenteditable='true'], input:not([type='range']):not([type='checkbox']):not([type='radio'])")) return;
+			if (left && target?.closest("input, [role='separator'], [role='slider'], [role='radio']")) return;
+			if (document.querySelector("[role='dialog'][aria-modal='true'], [role='alertdialog']")) return;
+			e.preventDefault();
+			const item = lane.placed.find((l) => l.item.id === pickedItem)?.item;
+			const from = item ? item.start : toOutSeconds(selection ? selection.start : (timeRef.current ?? 0), segments);
+			const to = toSource(Math.max(0, from - BEFORE));
+			(document.activeElement as HTMLElement | null)?.blur();
+			onSeek(to);
+			showAt(to);
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	});
+
 	// Slider position 0..100 ↔ zoom (pixels per second), on a log scale.
 	const sliderMax = Math.max(fit * 1.001, MAX_PPS);
 	const toSlider = (v: number) => (Math.log(v / fit) / Math.log(sliderMax / fit)) * 100;
@@ -1040,6 +1100,8 @@ export function Timeline({
 	};
 	const isKept = (t: { from: number; to: number }) => !gone.has(t.from) && !gone.has(t.to);
 	const group = openGroup !== null ? groups[openGroup] : null;
+	// The strip being worked on, shown over the sentences and the sound too (below).
+	const held = selection ? undefined : lane.placed.find((l) => l.item.id === pickedItem)?.item;
 	const scrollLeft = scrollRef.current?.scrollLeft ?? 0;
 
 	useEffect(() => {
@@ -1141,8 +1203,8 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 						)}
 						{/* How this part zooms (coach, 6 Nov: one kind for the whole video wasn't enough). */}
 						{zoomOn && picked.kept && (
-							<span className="flex flex-wrap items-center gap-1 rounded-md bg-purple-500/10 px-1 py-0.5" role="radiogroup" aria-label="How this part zooms">
-								<ZoomIn className="h-3 w-3 shrink-0 text-purple-600" aria-hidden />
+							<span className="flex flex-wrap items-center gap-1 rounded-md bg-sky-500/15 px-1 py-0.5" role="radiogroup" aria-label="How this part zooms">
+								<ZoomIn className="h-3 w-3 shrink-0 text-sky-600" aria-hidden />
 								{([...PART_ZOOMS, "off"] as const).map((z) => (
 									<button
 										key={z}
@@ -1152,7 +1214,7 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 											onZoomRange(selection.start, selection.end, z);
 											setSelection(null);
 										}}
-										className={`rounded px-1.5 py-0.5 text-xs font-medium ${picked.zoom === z ? "bg-purple-600 text-white" : "hover:bg-purple-500/20"}`}
+										className={`rounded px-1.5 py-0.5 text-xs font-medium ${picked.zoom === z ? "bg-sky-700 text-white" : "hover:bg-sky-500/25"}`}
 									>
 										{z === "off" ? "No zoom" : ZOOM_NAMES[z]}
 									</button>
@@ -1164,7 +1226,7 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 											setSelection(null);
 										}}
 										title="Zoom here like the rest of the video"
-										className="rounded px-1.5 py-0.5 text-xs hover:bg-purple-500/20"
+										className="rounded px-1.5 py-0.5 text-xs hover:bg-sky-500/25"
 									>
 										<RotateCcw className="inline h-3 w-3" aria-hidden /> Reset
 									</button>
@@ -1210,6 +1272,15 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 					>
 						<AudioWaveform className="h-3.5 w-3.5" aria-hidden />
 					</button>
+					<button
+						onClick={toggleRows}
+						aria-pressed={!oneRow}
+						aria-label={oneRow ? "Show more rows of strips" : "Fold the rows of strips to one"}
+						title={oneRow ? "Show more rows of strips" : "Fold the rows of strips to one: more room for the script"}
+						className={`rounded p-1 ${oneRow ? "text-foreground/50 hover:bg-foreground/5 hover:text-foreground" : "bg-foreground/10 text-foreground"}`}
+					>
+						<Rows3 className="h-3.5 w-3.5" aria-hidden />
+					</button>
 				</div>
 			</div>
 
@@ -1244,7 +1315,7 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 				aria-label="Zoom"
 				aria-pressed={zoomEditing}
 				className={`absolute left-1 z-[5] flex h-6 w-6 items-center justify-center rounded-full text-xs shadow transition-opacity ${
-					zoomEditing ? "bg-purple-600 text-white" : "bg-background/90 opacity-60 hover:opacity-100"
+					zoomEditing ? "bg-sky-700 text-white" : "bg-background/90 opacity-60 hover:opacity-100"
 				}`}
 				style={{ top: WAVE_TOP + wave - 26 }}
 			>
@@ -1315,7 +1386,7 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 									<div
 										key={`zoom${i}`}
 										title={`${ZOOM_NAMES[z.zoom]}: click to change it`}
-										className="pointer-events-none absolute z-[1] truncate rounded-sm border border-purple-700/70 px-1 text-[9px] leading-[14px] font-medium text-white"
+										className="pointer-events-none absolute z-[1] truncate rounded-sm border border-sky-900/70 px-1 text-[9px] leading-[14px] font-medium text-white"
 										style={{ left: x0, width: x1 - x0, top: ZOOM_TOP, height: ZOOM_STRIP }}
 									>
 										{x1 - x0 > 28 ? ZOOM_NAMES[z.zoom] : ""}
@@ -1349,10 +1420,11 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 							})}
 						{splits.map((s, i) => (
 							<div key={s} className="pointer-events-none absolute top-0 z-[1] w-0.5 bg-amber-500" style={{ left: xOf(splitDrag?.from === s ? splitDrag.to : s), height }}>
-								{/* Grab the line to move the Split (dropSplit). */}
+								{/* Grab the line to move the Split (dropSplit); double-click it to remove it. No × on it (coach 2 Dec:
+								    pressed by mistake, and a height then seemed to run on to the end). */}
 								<div
-									title="Drag to move this split"
-									className="pointer-events-auto absolute top-4 bottom-0 -left-1.5 w-3.5 cursor-ew-resize touch-none"
+									title="A Split: drag to move it, double-click to remove it"
+									className="group pointer-events-auto absolute top-0 bottom-0 -left-2 flex w-[18px] cursor-ew-resize touch-none justify-center"
 									onPointerDown={(e) => {
 										e.stopPropagation();
 										e.currentTarget.setPointerCapture(e.pointerId);
@@ -1371,12 +1443,51 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 										dropSplit();
 									}}
 									onPointerCancel={() => setSplitDrag(null)}
-								/>
-								<button onClick={() => onSplitsChange(splits.filter((x) => x !== s))} aria-label="Remove this split" title="Remove this split" className="pointer-events-auto absolute top-0 -left-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-amber-500 text-black hover:bg-amber-400">
-									<X className="h-2.5 w-2.5" aria-hidden />
-								</button>
+									onDoubleClick={(e) => {
+										e.stopPropagation();
+										removeSplit(s);
+									}}
+								>
+									<span aria-hidden className="mt-px flex h-4 w-3.5 items-center justify-center rounded-sm bg-amber-500 text-black group-hover:bg-amber-400">
+										<GripVertical className="h-3 w-3" />
+									</span>
+								</div>
 							</div>
 						))}
+						{/* The strip being worked on, over the sentences and the sound as well (coach 2 Dec: easier to see, hold and
+						    move): its stretch tinted, a wide grip at each end, and a tab at the top that moves it. */}
+						{held &&
+							(() => {
+								const x0 = xOf(toSource(held.start));
+								const x1 = Math.max(x0 + 24, xOf(toSource(held.end)));
+								const look = lookOf(held);
+								return (
+									<div className={`pointer-events-none absolute z-[1] rounded-sm ring-2 ${look.ring}`} style={{ left: x0, width: x1 - x0, top: CHIPS_TOP - 3, height: height - CHIPS_TOP + 2 }}>
+										<span aria-hidden className={`absolute inset-0 opacity-20 ${look.edge}`} />
+										<button
+											onPointerDown={(e) => startItemDrag(e, held, false, true)}
+											title={`Drag to move ${held.label}`}
+											aria-label={`Move ${held.label}`}
+											className="pointer-events-auto absolute bottom-0.5 left-1/2 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 cursor-grab touch-none items-center gap-1 rounded bg-foreground px-1.5 text-[10px] leading-4 whitespace-nowrap text-background active:cursor-grabbing"
+										>
+											<GripVertical className="h-3 w-3 shrink-0" aria-hidden />
+											<span className="truncate">{held.subAt !== undefined ? `Subtitles here ${Math.round(held.subAt * 100)}%` : held.label}</span>
+										</button>
+										{(["start", "end"] as const).map((side) => (
+											<button
+												key={side}
+												onPointerDown={(e) => startItemDrag(e, held, side, true)}
+												title={`Drag the ${side} of ${held.label}`}
+												aria-label={`Drag the ${side} of ${held.label}`}
+												className={`pointer-events-auto absolute top-1/2 flex h-9 w-3 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded ${look.edge} shadow ring-1 ring-white/70`}
+												style={side === "start" ? { left: -7 } : { right: -7 }}
+											>
+												<span className="h-4 w-px bg-white" aria-hidden />
+											</button>
+										))}
+									</div>
+								);
+							})()}
 						{groups.map((g, i) => {
 							const kept = g.takes.find(isKept) ?? g.takes[g.takes.length - 1];
 							const x = xOf(words[kept.from].start);
@@ -1440,7 +1551,7 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 						return (
 							<div
 								key={`${b.kind}-${b.id}`}
-								className={`absolute ${trimNote?.id === b.id ? "z-[4]" : "z-[1]"} flex rounded ${picked ? `ring-2 ${look.ring} ring-offset-1 ring-offset-background` : ""}`}
+								className={`absolute ${trimNote?.id === b.id ? "z-[4]" : "z-[1]"} flex rounded ${picked ? `ring-[3px] ${look.ring} ring-offset-1 ring-offset-background` : ""}`}
 								style={{ left: x0, width: x1 - x0 - 1, top: height + row * LANE_ROW, height: LANE_ROW - 2 }}
 							>
 								{/* Ends 10 px wide with a grip line, so they can be found and held (coach, 17 Nov: 6 px was too fiddly). */}
@@ -1454,7 +1565,7 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 									</span>
 								)}
 								{/* "Drag to trim" / "Drag to move" (coach 19 Nov). On a clip the start edge trims its start too. */}
-								<button onPointerDown={(e) => startItemDrag(e, b, "start")} aria-label={`Trim the start of ${b.label}`} title={b.clip ? "Drag to trim (the start of the clip)" : "Drag to trim"} className={`flex w-2.5 shrink-0 cursor-ew-resize touch-none items-center justify-center rounded-l ${look.edge}`}>
+								<button onPointerDown={(e) => startItemDrag(e, b, "start")} aria-label={`Trim the start of ${b.label}`} title={b.clip ? "Drag to trim (the start of the clip)" : "Drag to trim"} className={`flex ${picked ? "w-3.5" : "w-2.5"} shrink-0 cursor-ew-resize touch-none items-center justify-center rounded-l ${look.edge}`}>
 									<span className="h-3 w-px bg-white/80" aria-hidden />
 								</button>
 								<button
@@ -1462,6 +1573,7 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 									title={`Drag to move. ${b.label} (${look.name}): click to pick it (Delete removes it, Ctrl+D duplicates it, Ctrl+C copies it)`}
 									className={`min-w-0 flex-1 cursor-grab touch-none truncate px-1.5 text-left text-xs leading-[26px] ${look.ink ?? "text-foreground"} active:cursor-grabbing ${picked ? look.picked : look.body}`}
 								>
+									{b.subAt !== undefined && <span className="mr-1 rounded-sm bg-background/85 px-1 text-[9px] font-medium text-foreground" title="This has its own subtitle height">Sub {Math.round(b.subAt * 100)}%</span>}
 									{b.label}
 								</button>
 								{picked && (
@@ -1486,7 +1598,7 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 										<X className="h-2.5 w-2.5" aria-hidden />
 									</button>
 								)}
-								<button onPointerDown={(e) => startItemDrag(e, b, "end")} aria-label={`Trim the end of ${b.label}`} title={b.clip ? "Drag to trim (the end of the clip)" : "Drag to trim"} className={`flex w-2.5 shrink-0 cursor-ew-resize touch-none items-center justify-center rounded-r ${look.edge}`}>
+								<button onPointerDown={(e) => startItemDrag(e, b, "end")} aria-label={`Trim the end of ${b.label}`} title={b.clip ? "Drag to trim (the end of the clip)" : "Drag to trim"} className={`flex ${picked ? "w-3.5" : "w-2.5"} shrink-0 cursor-ew-resize touch-none items-center justify-center rounded-r ${look.edge}`}>
 									<span className="h-3 w-px bg-white/80" aria-hidden />
 								</button>
 							</div>
@@ -1498,8 +1610,7 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 						<div ref={headLaneRef} aria-hidden className="pointer-events-none absolute left-0 z-[2] -ml-px w-0.5 bg-blue-600/70" style={{ top: height, height: laneHeight }} />
 					)}
 					{laneRows > 0 &&
-						selection &&
-						[selection.start, selection.end].map((t, k) => (
+						(selection ? [selection.start, selection.end] : held ? [toSource(held.start), toSource(held.end)] : []).map((t, k) => (
 							<div key={`edge${k}`} aria-hidden className="pointer-events-none absolute z-[2] border-l border-dashed border-blue-600/80" style={{ left: xOf(t), top: height, height: laneHeight }} />
 						))}
 				</div>

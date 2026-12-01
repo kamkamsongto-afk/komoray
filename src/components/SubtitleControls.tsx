@@ -6,7 +6,7 @@ import { LOGO_EFFECTS, LOGO_MOTION, type LogoEffect } from "@/lib/logo-motion";
 import { asOwnFont, ownValue, useMyFonts } from "@/lib/use-my-fonts";
 import { FontField } from "./FontField";
 import { ClashNote } from "./MyFilePickers";
-import { ToolGroup } from "./ToolGroup";
+import { type Tone, ToolGroup } from "./ToolGroup";
 import { type Motion, MOTIONS } from "@/lib/motion";
 import {
 	COLORS,
@@ -52,6 +52,9 @@ const ZOOM_CHOICES: { id: Zoom; name: string; hint: string }[] = [
 // editor (for one video) and on the Brand Kit page (for every new video).
 export function SubtitleControls({ style, onChange, thai, footer, top, section, bodyHidden }: Props) {
 	const on = (part: ControlSection) => !bodyHidden && (!section || section === part);
+	// In the AI studio's boxes every group of settings is a card, as in the other tool boxes (coach 2 Dec). The Brand Kit
+	// page has its own areas (Zone) instead.
+	const card = (tone: Tone, title: string, children: ReactNode) => (section ? <ToolGroup tone={tone} title={title}>{children}</ToolGroup> : <>{children}</>);
 	// Own fonts: My files and the one from before (lib/use-my-fonts.ts). A pick pins that very file in the style.
 	const myFonts = useMyFonts();
 
@@ -173,6 +176,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 			</div>
 			</Zone>}
 			{on("text") && <Zone on={!section} title="Subtitles" tint="violet">
+			{card(1, "Style", <>
 			<label className="flex items-center gap-2 text-sm">
 				<input type="checkbox" checked={style.subtitles} onChange={(e) => onChange({ ...style, subtitles: e.target.checked })} />
 				Show subtitles on the video
@@ -222,6 +226,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 				</div>
 			</div>
 			<p className="text-xs text-foreground/60">{MOTIONS[style.motion].hint}</p>
+			</>)}
 			{/* The same Font card as a banner's (coach 26 Nov): the list beside Upload your font. */}
 			<ToolGroup tone={3} title="Font">
 				<FontField
@@ -234,18 +239,23 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 					onUploaded={(font) => onChange({ ...style, font: "own", ownFont: font })}
 				/>
 			</ToolGroup>
+			{card(1, "Letters", <>
 			{slider("Text size", "size")}
 			{style.look !== "box" && slider("Outline", "outline")}
 			{slider("Letter spacing", "letterSpacing")}
 			{style.look === "two" && slider("Line spacing", "lineSpacing")}
+			</>)}
+			{card(2, "Colours", <>
 			{colours("Text color", "textColor", TEXT_COLORS)}
 			{style.look === "box" ? colours("Box color", "boxColor", EDGE_COLORS) : colours("Outline color", "outlineColor", EDGE_COLORS)}
 			{style.look === "box" && slider("Corners", "boxRadius")}
 			{style.look === "box" && slider("Box opacity", "boxOpacity", (n) => `${Math.round(n * 100)}%`)}
 			{section === "text" && style.look === "highlight" && colours("Highlight", "color", COLORS)}
+			</>)}
 			<p className="text-xs text-foreground/60">Drag the subtitles on the video to move them up or down.</p>
 			</Zone>}
 			{on("brand") && <Zone on={!section} title="Brand & logo" tint="amber">
+			{card(1, "Colour and name", <>
 			{colours("Brand color", "color", COLORS, "Used by the Highlight style and banners")}
 			<label className="flex items-center gap-3 text-sm text-foreground/70">
 				<span className="w-24 shrink-0">Channel name</span>
@@ -270,6 +280,8 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 					))}
 				</select>
 			</label>
+			</>)}
+			{card(2, "Logo", <>
 			<div className="flex items-center gap-3 text-sm text-foreground/70">
 				<span className="w-24 shrink-0">Logo</span>
 				<div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs">
@@ -393,13 +405,14 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 					</label>
 				</>
 			)}
+			</>)}
 			</Zone>}
 			{/* The editor's Zoom box only: not on the Brand Kit page (withVideoZoom in lib/subtitle-style.ts). */}
-			{section === "zoom" && !bodyHidden && <>
+			{section === "zoom" && !bodyHidden && <ToolGroup tone={1} title="Whole video">
 			{/* Short names (coach, 6 Nov): what each one does shows on hover. */}
 			<div className="flex items-start gap-3 text-sm text-foreground/70">
 				<span className="w-24 shrink-0 pt-1" title={section ? "Everywhere that has no zoom part of its own" : undefined}>
-					{section ? "Whole video" : "Auto zoom"}
+					Auto zoom
 				</span>
 				<div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Auto zoom">
 					{ZOOM_CHOICES.map((z) => (
@@ -449,7 +462,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 					</div>
 				</div>
 			)}
-			</>}
+			</ToolGroup>}
 			{footer}
 		</div>
 	);

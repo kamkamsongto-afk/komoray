@@ -14,8 +14,9 @@ import type { Banner } from "@/lib/banners";
 import type { FrameMe } from "@/lib/frame-me";
 import type { VideoLayout } from "@/lib/layout";
 import type { Window } from "@/lib/cutout";
-import { FPS, keepSegments, planFits, readLinePlan, totalFrames } from "@/lib/timeline";
-import { jobFiles, PART_JOB, PART_RENDER, readRenderPart, type RenderPart, WHOLE_JOB } from "@/lib/render-part";
+import { FPS, keepSegments, planFits, readLinePlan, totalFrames, withItemSpots } from "@/lib/timeline";
+import { keepInHistory } from "@/lib/render-history";
+import { jobFiles, PART_JOB, PART_RENDER, readRenderPart, type RenderPart, SOUND_JOB, WHOLE_JOB } from "@/lib/render-part";
 import { readStyle } from "@/lib/subtitle-style";
 import { takeRender } from "@/lib/render-limit";
 import { deleteObject, exists, getJson, putObject, siblingKey, signedUrl, VIDEO_KEY } from "@/lib/r2";
@@ -27,10 +28,12 @@ import { watermarkOn } from "@/lib/watermark-on";
 //   final.mp4          written by Modal when the video is ready
 //   render-error.json  written by Modal if it failed
 //   render-progress.json  { percent }, written by Modal while it works
+// A part and the sound alone (MP3) have files of their own (lib/render-part.ts); what each one made before goes into
+// History as the next is started (lib/render-history.ts).
 const LINK_SECONDS = 3600;
 // Part of every video's fingerprint (below). Change it whenever render.py makes the same edits look different
 // (a fix or a new look): else a press that changed nothing hands back the video made before the fix.
-const RENDER_REV = "2026-11-29b"; // o (29 Nov): an added clip at 24, 25 or 50 fps is blended to 30 instead of repeating or dropping frames; n (29 Nov): every part of a video carries the same colour label (Facebook froze where it changed); m (28 Nov): letters sit where the preview draws them (each font's own heights), the Box look's box is the preview's size, Russian two rows a line apart; l (28 Nov): the preview makes the subtitle lines, each fitting one row; close rows of Two lines keep their order; k (28 Nov): a long banner row or channel name with spaces is never broken in two by itself; j (28 Nov): the opening pieces' sound stays with the picture when a phone's sound starts after it; i (26 Nov): "บาท" stays on the line of a long number that takes longer to say than a line may last; h (25 Nov): a Highlight line never starts before itself (it showed over the line before) and Bounce words stay inside their line; g (25 Nov): a background zoomed smaller than its space shows its colour round it, not its own edge smeared; f (24 Nov): banners (20 lines shrunk to fit, stroke, rotate, padding), background movement, Layout zoom/line-break fallback; e (22-23 Nov): subtitle lines never end on a leaning word or split a number from its unit, and "บาท" never starts one (coach 22-23 Nov); Layout zoom (meZoom) is new, old layouts unchanged. a: English lines never end on a word that leads on ("I", "the"), break at , . or a pause. b: two spaces typed = a new line; retyped English words keep their times. c: an English line ended by a pause gives a leading word ("I") to the next. d: a word half cut by hand still shows in the subtitles
+const RENDER_REV = "2026-12-02a"; // p (2 Dec): the Tight pace cuts from 0.2 s, and a retyped word over a pause that long is timed on its longest stretch of speech; o (29 Nov): an added clip at 24, 25 or 50 fps is blended to 30 instead of repeating or dropping frames; n (29 Nov): every part of a video carries the same colour label (Facebook froze where it changed); m (28 Nov): letters sit where the preview draws them (each font's own heights), the Box look's box is the preview's size, Russian two rows a line apart; l (28 Nov): the preview makes the subtitle lines, each fitting one row; close rows of Two lines keep their order; k (28 Nov): a long banner row or channel name with spaces is never broken in two by itself; j (28 Nov): the opening pieces' sound stays with the picture when a phone's sound starts after it; i (26 Nov): "บาท" stays on the line of a long number that takes longer to say than a line may last; h (25 Nov): a Highlight line never starts before itself (it showed over the line before) and Bounce words stay inside their line; g (25 Nov): a background zoomed smaller than its space shows its colour round it, not its own edge smeared; f (24 Nov): banners (20 lines shrunk to fit, stroke, rotate, padding), background movement, Layout zoom/line-break fallback; e (22-23 Nov): subtitle lines never end on a leaning word or split a number from its unit, and "บาท" never starts one (coach 22-23 Nov); Layout zoom (meZoom) is new, old layouts unchanged. a: English lines never end on a word that leads on ("I", "the"), break at , . or a pause. b: two spaces typed = a new line; retyped English words keep their times. c: an English line ended by a pause gives a leading word ("I") to the next. d: a word half cut by hand still shows in the subtitles
 
 async function fingerprintOf(parts: unknown) {
 	const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(parts)));
@@ -38,6 +41,7 @@ async function fingerprintOf(parts: unknown) {
 }
 
 type RenderEnv = { RENDER_URL: string; RENDER_TOKEN: string };
+const SOUND_SHARE = 0.2; // the sound alone, counted as this share of a whole video (render-limit.ts)
 
 // A valid video key that belongs to the signed-in user, or null.
 async function readKey(key: string | null) {
@@ -49,7 +53,9 @@ export async function POST(request: Request) {
 	// part: only this stretch of the final video, seconds (Make this part, coach 14 Nov). Its job has files of its own
 	// (lib/render-part.ts), so the whole video made before stays, and the admin pages only see whole videos.
 	// again: Make it again anyway, after a press that changed nothing.
-	const { key: rawKey, part: rawPart, again, lines: rawLines } = (await request.json()) as { key?: string; part?: unknown; again?: boolean; lines?: unknown };
+	// sound: only the sound of the final video, as an MP3 (coach 2 Dec): no picture is made.
+	const { key: rawKey, part: rawPart, again, lines: rawLines, sound: rawSound } = (await request.json()) as { key?: string; part?: unknown; again?: boolean; lines?: unknown; sound?: unknown };
+	const sound = rawSound === true && rawPart === undefined;
 	// The preview's subtitle lines: the video draws these and breaks none itself. None sent (a page open since before):
 	// render.py makes its own, as it did.
 	const lines = readLinePlan(rawLines);
@@ -77,7 +83,7 @@ export async function POST(request: Request) {
 	if (!edit) return Response.json({ error: "Find silences first" }, { status: 400 });
 	// A plan over other words than the saved ones (a page that is behind): said here, before anything is counted or
 	// started. With subtitles off there are no lines to match.
-	if (lines && readStyle(edit.style).subtitles && !planFits(fixedWords(edit.words, edit.fixes, cutThaiWords, edit.deleted), keepSegments(edit.duration, allCuts(edit)), lines)) {
+	if (!sound && lines && readStyle(edit.style).subtitles && !planFits(fixedWords(edit.words, edit.fixes, cutThaiWords, edit.deleted), keepSegments(edit.duration, allCuts(edit)), lines)) {
 		return Response.json({ error: "The subtitles changed while the video was being sent. Please refresh the page and press Make video again." }, { status: 409 });
 	}
 	const part = rawPart === undefined ? null : readRenderPart(rawPart, totalFrames(keepSegments(edit.duration, allCuts(edit))) / FPS);
@@ -86,13 +92,13 @@ export async function POST(request: Request) {
 	// The logo picture is its own file (My files id, or an older upload's version) or the video is not made: never another
 	// picture in its place, and before anything is counted or started (lib/logo.ts, coach 21 Nov: the video came out with
 	// the Komoray logo). The same lookup as the preview's (logoPictureUrl).
-	const logoWanted = readStyle(edit.style).logoImage;
+	const logoWanted = sound ? undefined : readStyle(edit.style).logoImage;
 	let logoFile: string | null = null;
 	if (logoWanted) {
 		const { user } = await currentUser();
 		logoFile = user ? logoPictureKey(user.id, logoWanted) : null;
 		if (!logoFile || !(await exists(logoFile))) {
-			return Response.json({ error: "Your logo picture is missing. Please upload it again in Brand → Logo, then press Make video." }, { status: 409 });
+			return Response.json({ error: "Your logo picture is missing. Please upload it again in Brand kit → Logo, then press Make video." }, { status: 409 });
 		}
 	}
 
@@ -103,7 +109,7 @@ export async function POST(request: Request) {
 	const subtitleStyle = readStyle(edit.style);
 	// Subtitles, each banner and each of Cutout's texts.
 	const ownFonts = [subtitleStyle.font === "own" ? subtitleStyle.ownFont : undefined, ...[...(edit.banners ?? []), ...(edit.cutout?.texts ?? [])].map((b) => (b.font === "own" ? b.ownFont : undefined))];
-	const pinnedFonts = new Map(ownFonts.flatMap((f) => (f?.file && MY_FILE_ID.test(f.file) ? [[f.file, f.family] as const] : [])));
+	const pinnedFonts = new Map(ownFonts.flatMap((f) => (!sound && f?.file && MY_FILE_ID.test(f.file) ? [[f.file, f.family] as const] : [])));
 	let fontFiles: Record<string, string> = {};
 	const lostFonts = new Set<string>(); // own fonts deleted from My files since this video pinned them
 	if (pinnedFonts.size) {
@@ -128,7 +134,7 @@ export async function POST(request: Request) {
 	// The one own font from before My files, on a plan that has own fonts: there, or the video is not made (agent review
 	// 21 Nov: it became Kanit without a word). On Free it is Kanit by the plan, as before (below).
 	const olderFont = ownFonts.find((f) => f && !f.file);
-	if (olderFont && access.perks.ownFont) {
+	if (olderFont && access.perks.ownFont && !sound) {
 		const { user } = await currentUser();
 		if (!user || !(await exists(fontKeys(user.id).file))) {
 			return Response.json({ error: `Your font "${olderFont.family}" is missing. Please pick or upload it again in the font list, then press Make video.` }, { status: 409 });
@@ -144,7 +150,8 @@ export async function POST(request: Request) {
 	const inPart = <T extends { start: number; end: number }>(list: T[]) => (part ? list.filter((x) => x.start < part.end && x.end > part.start) : list);
 	const needed = layers && { ...layers, texts: inPart(layers.texts), inserts: inPart(layers.inserts) };
 	if (layers && !access.features.cutout.on) layers = undefined;
-	if (layers) {
+	// The sound alone needs no cut-out speaker: only the clips' own sound comes from the layers.
+	if (layers && !sound) {
 		const done = await getJson<{ windows: Window[] }>(siblingKey(key, "cutout.json"));
 		const need = cutoutWindows(needed ?? layers, keepSegments(edit.duration, allCuts(edit)));
 		if (!done || !covered(need, done.windows)) {
@@ -152,7 +159,7 @@ export async function POST(request: Request) {
 		}
 	}
 
-	const files = jobFiles(part);
+	const files = jobFiles(part, sound);
 	const finalKey = siblingKey(key, files.out);
 	// A video uploaded before 25 Nov under the very name the result takes: making it would delete the video itself.
 	if (finalKey === key) return Response.json({ error: `This video's file is called ${files.out}, a name Komoray uses for what it makes. Please rename the file on your computer and upload it again.` }, { status: 409 });
@@ -168,7 +175,8 @@ export async function POST(request: Request) {
 		RENDER_REV,
 		edit,
 		part,
-		...(lines && { lines }),
+		...(lines && !sound && { lines }),
+		...(sound && { sound }),
 		cutout: layers ? await getJson(siblingKey(key, "cutout.json")) : null,
 		font: ownFont ? await currentUser().then(({ user }) => (user ? getJson(fontKeys(user.id).info) : null)) : null,
 		// Only when it is on (agent review, 18 Nov): always adding the key changed every saved video's fingerprint, so each
@@ -184,8 +192,11 @@ export async function POST(request: Request) {
 	// The place is taken (and counted) before anything is started: presses sent together get one each, up to the limits.
 	// A part counts as its share of the video.
 	const total = totalFrames(keepSegments(edit.duration, allCuts(edit))) / FPS;
-	const place = await takeRender(email, key, part && total ? (part.end - part.start) / total : 1);
+	// The sound alone costs a small share of what a whole video does.
+	const place = await takeRender(email, key, sound ? SOUND_SHARE : part && total ? (part.end - part.start) / total : 1);
 	if ("error" in place) return Response.json({ error: place.error }, { status: place.status });
+	// The one made before goes into History (never in the way of making the new one).
+	await keepInHistory(key, files, before as { startedAt?: string; part?: RenderPart } | null).catch((err: Error) => console.error("history", key, err.message));
 	// Clear the previous attempt so the status check can't pick up an old result.
 	const progressKey = siblingKey(key, files.progress);
 	await Promise.all([deleteObject(finalKey), deleteObject(errorKey), deleteObject(progressKey)]);
@@ -194,7 +205,10 @@ export async function POST(request: Request) {
 
 	// The user's own font: Modal gets a short-lived link to the file and the name to ask for.
 	// A banner can have the own font too, while the subtitles don't (banner_events falls back to Kanit without it).
-	const style: Record<string, unknown> = readStyle(edit.style);
+	// With the subtitle heights kept on banners, frames, layouts and Cutout layers laid over the Splits and spots, as the
+	// preview does (withItemSpots).
+	const placedItems = [...(edit.banners ?? []), ...(edit.frames ?? []), ...(edit.layouts ?? []), ...(layers?.texts ?? []), ...(layers?.inserts ?? [])];
+	const style: Record<string, unknown> = withItemSpots(readStyle(edit.style), placedItems, keepSegments(edit.duration, allCuts(edit)));
 	if (style.font === "own" && subtitleStyle.ownFont?.file && lostFonts.has(subtitleStyle.ownFont.file)) style.font = "kanit"; // its font was deleted
 	if (ownFont) {
 		const { user } = await currentUser();
@@ -217,6 +231,9 @@ export async function POST(request: Request) {
 	const frameNames = [...new Set([...(edit.frames ?? []).flatMap((f) => (f.back === "file" && f.file ? [f.file] : [])), ...(edit.layouts ?? []).flatMap((l) => (l.file ? [l.file] : []))])];
 	const frameFiles = Object.fromEntries(await Promise.all(frameNames.map(async (name) => [name, await signedUrl(projectFileKey(key, name, ownerId), "GET", LINK_SECONDS)])));
 
+	// The sound alone draws nothing: no subtitle lines to make.
+	if (sound) style.subtitles = false;
+
 	// The logo picture: Modal gets a short-lived link to the very file checked above (no picture → the channel name).
 	if (logoFile) style.logoUrl = await signedUrl(logoFile, "GET", LINK_SECONDS);
 
@@ -225,12 +242,12 @@ export async function POST(request: Request) {
 	if (watermarkOn(access)) Object.assign(style, { watermarkUrl: new URL(WATERMARK.file, request.url).toString(), watermarkSeed: key.split("/")[1] });
 
 	// Cutout layers (lib/behind.ts): links to the speaker's matte (once cut out) and each picture or clip.
-	let cutout: (CutoutLayers & { matteUrl: string; files: Record<string, string> }) | undefined;
+	let cutout: (CutoutLayers & { matteUrl?: string; files: Record<string, string> }) | undefined;
 	if (layers) {
-		const matte = await signedUrl(siblingKey(key, "matte.mp4"), "GET", LINK_SECONDS);
+		const matte = sound ? undefined : await signedUrl(siblingKey(key, "matte.mp4"), "GET", LINK_SECONDS);
 		const names = [...new Set(layers.inserts.map((i) => i.file))];
 		const files = Object.fromEntries(await Promise.all(names.map(async (name) => [name, await signedUrl(projectFileKey(key, name, ownerId), "GET", LINK_SECONDS)])));
-		cutout = { ...layers, files, matteUrl: matte };
+		cutout = { ...layers, files, matteUrl: matte, ...(sound && { texts: [] }) };
 	}
 
 	const env = getCloudflareContext().env as unknown as RenderEnv;
@@ -242,12 +259,12 @@ export async function POST(request: Request) {
 			// Modal just removes every cut, so hand it the deleted words and the timeline's hand cuts as cuts too,
 			// and the words already fixed: it only uses them for subtitles.
 			// faces: frame wide videos around the speaker, as the preview does (lib/framing.ts).
-			edit: { ...edit, ...(lines && { lines }), cuts: allCuts(edit), words: fixedWords(edit.words, edit.fixes, cutThaiWords, edit.deleted), faces: await getJson<Faces>(siblingKey(key, "faces.json")), cutout, bannerFiles, frameFiles, ...(part && { part }) },
+			edit: { ...edit, ...(lines && { lines }), cuts: allCuts(edit), words: fixedWords(edit.words, edit.fixes, cutThaiWords, edit.deleted), faces: await getJson<Faces>(siblingKey(key, "faces.json")), cutout, bannerFiles, frameFiles, ...(part && { part }), ...(sound && { soundOnly: true }) },
 			// How the subtitles look, from the editor (lib/subtitle-style.ts).
 			style,
 			// Modal only ever gets these one-file, time-limited links, never our R2 keys.
 			videoUrl: await signedUrl(key, "GET", LINK_SECONDS),
-			outputUrl: await signedUrl(finalKey, "PUT", LINK_SECONDS, "video/mp4"),
+			outputUrl: await signedUrl(finalKey, "PUT", LINK_SECONDS, sound ? "audio/mpeg" : "video/mp4"),
 			errorUrl: await signedUrl(errorKey, "PUT", LINK_SECONDS, "application/json"),
 			progressUrl: await signedUrl(progressKey, "PUT", LINK_SECONDS, "application/json"),
 		}),
@@ -273,7 +290,7 @@ export async function DELETE(request: Request) {
 	const params = new URL(request.url).searchParams;
 	const key = await readKey(params.get("key"));
 	if (!key) return Response.json({ error: "Unknown video" }, { status: 404 });
-	const files = params.get("part") ? PART_JOB : WHOLE_JOB;
+	const files = params.get("sound") ? SOUND_JOB : params.get("part") ? PART_JOB : WHOLE_JOB;
 	const jobKey = siblingKey(key, files.job);
 	const job = await getJson<{ startedAt?: string; callId?: string; stoppedAt?: string }>(jobKey);
 	if (!job?.startedAt || job.stoppedAt || (await exists(siblingKey(key, files.out)))) return Response.json({ status: "not running" });
@@ -296,42 +313,45 @@ export async function GET(request: Request) {
 	const key = await readKey(new URL(request.url).searchParams.get("key"));
 	if (!key) return Response.json({ error: "Unknown video" }, { status: 404 });
 
-	// The newer of the whole video's job and a part's job is the one shown (each has its own files, lib/render-part.ts).
-	// With a part shown, the whole video made before comes too (review 14 Nov: after a part, it could not be opened).
-	const [whole, partJob] = await Promise.all([
-		getJson<{ startedAt?: string; stoppedAt?: string }>(siblingKey(key, WHOLE_JOB.job)).catch(() => null),
-		getJson<{ startedAt?: string; stoppedAt?: string; part?: unknown }>(siblingKey(key, PART_JOB.job)).catch(() => null),
-	]);
-	const part: RenderPart | null = partJob && (partJob.startedAt ?? "") > (whole?.startedAt ?? "") ? readRenderPart(partJob.part, Infinity) : null;
-	const files = jobFiles(part);
+	// The newest of the whole video's job, a part's and the sound's is the one shown (each has its own files,
+	// lib/render-part.ts). With a part or the sound shown, the whole video made before comes too (review 14 Nov: after a
+	// part, it could not be opened).
+	const [whole, partJob, soundJob] = await Promise.all(
+		[WHOLE_JOB, PART_JOB, SOUND_JOB].map((files) => getJson<{ startedAt?: string; stoppedAt?: string; part?: unknown }>(siblingKey(key, files.job)).catch(() => null)),
+	);
+	const when = (job: { startedAt?: string } | null) => job?.startedAt ?? "";
+	const sound = when(soundJob) > when(whole) && when(soundJob) > when(partJob);
+	const part: RenderPart | null = !sound && partJob && when(partJob) > when(whole) ? readRenderPart(partJob.part, Infinity) : null;
+	const files = jobFiles(part, sound);
 	const finalKey = siblingKey(key, files.out);
 	const wholeKey = siblingKey(key, WHOLE_JOB.out);
 	const wholeLinks = async () =>
-		part && wholeKey !== key && (await exists(wholeKey))
+		(part || sound) && wholeKey !== key && (await exists(wholeKey))
 			? { wholeUrl: await signedUrl(wholeKey, "GET", LINK_SECONDS), wholeDownloadUrl: await signedUrl(wholeKey, "GET", LINK_SECONDS, undefined, "komoray-video.mp4") }
 			: {};
+	const which = { ...(part && { part }), ...(sound && { sound }) };
 	// finalKey === key: the upload itself has that name (see POST), so it is not a finished video.
 	if (finalKey !== key && (await exists(finalKey))) {
 		return Response.json({
 			status: "done",
 			videoUrl: await signedUrl(finalKey, "GET", LINK_SECONDS),
-			downloadUrl: await signedUrl(finalKey, "GET", LINK_SECONDS, undefined, part ? "komoray-part.mp4" : "komoray-video.mp4"),
-			...(part && { part }),
+			downloadUrl: await signedUrl(finalKey, "GET", LINK_SECONDS, undefined, sound ? "komoray-sound.mp3" : part ? "komoray-part.mp4" : "komoray-video.mp4"),
+			...which,
 			...(await wholeLinks()),
 		});
 	}
 
-	const job = part ? partJob : whole;
-	if (job?.stoppedAt) return Response.json({ status: "failed", stopped: true, error: STOPPED, ...(part && { part }), ...(await wholeLinks()) });
+	const job = sound ? soundJob : part ? partJob : whole;
+	if (job?.stoppedAt) return Response.json({ status: "failed", stopped: true, error: STOPPED, ...which, ...(await wholeLinks()) });
 	const failure = await getJson<{ error?: string }>(siblingKey(key, files.error));
-	if (failure) return Response.json({ status: "failed", error: failure.error ?? "Render failed", ...(part && { part }), ...(await wholeLinks()) });
+	if (failure) return Response.json({ status: "failed", error: failure.error ?? "Render failed", ...which, ...(await wholeLinks()) });
 
 	if (!job?.startedAt) return Response.json({ status: "none" });
 	// Older than any job runs (Modal stops it at 30 min) and nothing came back: it died without saying so, and the
 	// page waited forever with Make video locked (coach, 14 Nov: stuck at 96%). Say so, so it can be made again.
 	if (Date.now() - new Date(job.startedAt).getTime() > JOB_TOO_OLD_MS)
-		return Response.json({ status: "failed", error: "This stopped before it finished. Please press Make video again.", ...(part && { part }), ...(await wholeLinks()) });
+		return Response.json({ status: "failed", error: "This stopped before it finished. Please press Make video again.", ...which, ...(await wholeLinks()) });
 	// Only a number shown on the page: a problem reading it must never look like a failed video.
 	const progress = await getJson<{ percent?: number }>(siblingKey(key, files.progress)).catch(() => null);
-	return Response.json({ status: "processing", percent: progress?.percent, ...(part && { part }) });
+	return Response.json({ status: "processing", percent: progress?.percent, ...which });
 }

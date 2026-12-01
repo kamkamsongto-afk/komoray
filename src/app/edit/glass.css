@@ -22,6 +22,9 @@
 	--g-knob: #ffffff;
 	--g-edge: rgba(var(--g-sh), 0.17);
 	--g-light: rgba(255, 255, 255, 0.85);
+	/* the script (coach 2 Dec): brighter than the page, not as white as the timeline, sunk a little into it */
+	--g-script: #edf3fb;
+	--g-script-sh: inset 0 3px 8px -2px rgba(var(--g-sh), 0.22), inset 0 0 0 1px rgba(var(--g-sh), 0.16), 0 1px 0 #fff;
 	--g-btn-sh: inset 0 1px 0 var(--g-light), inset 0 -4px 6px -4px rgba(var(--g-sh), 0.28), 0 0 0 1px var(--g-edge), 0 2px 3px rgba(var(--g-sh), 0.13), 0 6px 9px -5px rgba(var(--g-sh), 0.42);
 	--g-press-sh: inset 0 2px 5px rgba(var(--g-sh), 0.28), 0 0 0 1px var(--g-edge);
 	--g-sel-sh: inset 0 1px 0 var(--g-light), inset 0 -5px 7px -4px rgba(30, 100, 180, 0.38), 0 0 0 1px rgba(43, 131, 209, 0.5), 0 2px 4px rgba(43, 131, 209, 0.22), 0 7px 10px -5px rgba(43, 131, 209, 0.55);
@@ -52,14 +55,16 @@
 /* Dark: the same depth on a navy ground, following the computer until someone picks (as globals.css does). */
 @media (prefers-color-scheme: dark) {
 	:root:not([data-theme="light"]) .glass-ui {
-		--background: #111c31;
+		--background: #090f1c;
 		--foreground: #eaf2ff;
 		--g-sh: 0, 3, 12;
-		--g-panel: #17253f;
+		--g-panel: #0f192b;
+		--g-script: #152033;
+		--g-script-sh: inset 0 3px 10px -2px #000, inset 0 0 0 1px rgba(185, 218, 255, 0.14), 0 1px 0 rgba(215, 235, 255, 0.07);
 		--g-card: rgba(165, 205, 250, 0.07);
 		--g-btn: rgba(175, 212, 255, 0.13);
 		--g-field: rgba(0, 8, 24, 0.4);
-		--g-rest: #0b1427;
+		--g-rest: #040811;
 		--g-sel: #9fcdf5;
 		--g-sel-ink: #08254a;
 		--g-main: #74b4ea;
@@ -72,22 +77,24 @@
 		--g-card-sh: inset 0 1px 0 rgba(215, 235, 255, 0.14), 0 0 0 1px rgba(185, 218, 255, 0.11), 0 10px 15px -12px #000;
 	}
 	:root:not([data-theme="light"]) .glass-ui::before {
-		background-color: #0a1223;
+		background-color: #03060c;
 		background-image:
-			radial-gradient(50rem 34rem at 6% 8%, rgba(46, 112, 180, 0.55), transparent 70%),
-			radial-gradient(48rem 40rem at 96% 70%, rgba(60, 86, 170, 0.45), transparent 70%),
-			linear-gradient(165deg, #0f192c, #08101f);
+			radial-gradient(50rem 34rem at 6% 8%, rgba(46, 112, 180, 0.26), transparent 70%),
+			radial-gradient(48rem 40rem at 96% 70%, rgba(60, 86, 170, 0.2), transparent 70%),
+			linear-gradient(165deg, #070c16, #020409);
 	}
 }
 :root[data-theme="dark"] .glass-ui {
-	--background: #111c31;
+	--background: #090f1c;
 	--foreground: #eaf2ff;
 	--g-sh: 0, 3, 12;
-	--g-panel: #17253f;
+	--g-panel: #0f192b;
+		--g-script: #152033;
+		--g-script-sh: inset 0 3px 10px -2px #000, inset 0 0 0 1px rgba(185, 218, 255, 0.14), 0 1px 0 rgba(215, 235, 255, 0.07);
 	--g-card: rgba(165, 205, 250, 0.07);
 	--g-btn: rgba(175, 212, 255, 0.13);
 	--g-field: rgba(0, 8, 24, 0.4);
-	--g-rest: #0b1427;
+	--g-rest: #040811;
 	--g-sel: #9fcdf5;
 	--g-sel-ink: #08254a;
 	--g-main: #74b4ea;
@@ -100,17 +107,17 @@
 	--g-card-sh: inset 0 1px 0 rgba(215, 235, 255, 0.14), 0 0 0 1px rgba(185, 218, 255, 0.11), 0 10px 15px -12px #000;
 }
 :root[data-theme="dark"] .glass-ui::before {
-	background-color: #0a1223;
+	background-color: #03060c;
 	background-image:
-		radial-gradient(50rem 34rem at 6% 8%, rgba(46, 112, 180, 0.55), transparent 70%),
-		radial-gradient(48rem 40rem at 96% 70%, rgba(60, 86, 170, 0.45), transparent 70%),
-		linear-gradient(165deg, #0f192c, #08101f);
+		radial-gradient(50rem 34rem at 6% 8%, rgba(46, 112, 180, 0.26), transparent 70%),
+		radial-gradient(48rem 40rem at 96% 70%, rgba(60, 86, 170, 0.2), transparent 70%),
+		linear-gradient(165deg, #070c16, #020409);
 }
 
 /* ---------- buttons ---------- */
 /* The header's, every outlined one, and the tool box's. Not the colour dots (they carry their own colour in style, and
    stay flat) and not the folder tabs (below). */
-.glass-ui header button:not([style*="background"]),
+.glass-ui header button:not([style*="background"]):not(.g-link),
 .glass-ui button[class*="border-foreground/"]:not([style*="background"]),
 .glass-ui .g-panel button.border:not([style*="background"]):not(.g-tab),
 .glass-ui .g-panel label.border {
@@ -125,7 +132,7 @@
 .glass-ui .g-panel label.border.flex-col {
 	border-radius: 14px !important; /* over the pill of the rule above, which names more */
 }
-.glass-ui header button:not([style*="background"]):active:not(:disabled),
+.glass-ui header button:not([style*="background"]):not(.g-link):active:not(:disabled),
 .glass-ui button[class*="border-foreground/"]:not([style*="background"]):active:not(:disabled),
 .glass-ui .g-panel button.border:not([style*="background"]):active:not(:disabled) {
 	box-shadow: var(--g-press-sh);
@@ -138,6 +145,7 @@
 
 /* picked */
 .glass-ui header button[aria-checked="true"],
+.glass-ui header button[aria-pressed="true"]:not(.g-link),
 .glass-ui button[class*="border-foreground/"][aria-pressed="true"],
 .glass-ui .g-panel button.border[aria-checked="true"]:not([style*="background"]),
 .glass-ui .g-panel button.border[aria-pressed="true"]:not([style*="background"]),
@@ -175,10 +183,6 @@
 	color: var(--g-main-ink);
 	font-weight: 600;
 }
-.glass-ui button.bg-purple-600 {
-	border-radius: 999px;
-	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -6px 8px -4px rgba(50, 10, 90, 0.45), 0 6px 10px -5px rgba(110, 40, 180, 0.6);
-}
 .glass-ui header .rounded-r-lg {
 	margin-left: 6px;
 }
@@ -194,11 +198,11 @@
 }
 @media (prefers-color-scheme: dark) {
 	:root:not([data-theme="light"]) .glass-ui .g-panel {
-		--background: #18263f;
+		--background: #101a2d;
 	}
 }
 :root[data-theme="dark"] .glass-ui .g-panel {
-	--background: #18263f;
+	--background: #101a2d;
 }
 .glass-ui .g-card,
 .glass-ui .g-tabpanel {
@@ -266,19 +270,19 @@
 }
 
 /* sliders: RangeFill sets --v, how far along each one is */
-.glass-ui :is(.g-panel, .g-bar, .g-time, .g-play) input[type="range"] {
+.glass-ui :is(.g-panel, .g-bar, .g-time, .g-play, .g-vibe) input[type="range"] {
 	-webkit-appearance: none;
 	appearance: none;
 	height: 22px;
 	background: transparent;
 }
-.glass-ui :is(.g-panel, .g-bar, .g-time, .g-play) input[type="range"]::-webkit-slider-runnable-track {
+.glass-ui :is(.g-panel, .g-bar, .g-time, .g-play, .g-vibe) input[type="range"]::-webkit-slider-runnable-track {
 	height: 7px;
 	border-radius: 999px;
 	background: linear-gradient(to right, var(--g-fill) var(--v, 0%), var(--g-rest) var(--v, 0%));
 	box-shadow: var(--g-groove);
 }
-.glass-ui :is(.g-panel, .g-bar, .g-time, .g-play) input[type="range"]::-webkit-slider-thumb {
+.glass-ui :is(.g-panel, .g-bar, .g-time, .g-play, .g-vibe) input[type="range"]::-webkit-slider-thumb {
 	-webkit-appearance: none;
 	width: 19px;
 	height: 19px;
@@ -288,18 +292,18 @@
 	background: var(--g-knob);
 	box-shadow: var(--g-knob-sh);
 }
-.glass-ui :is(.g-panel, .g-bar, .g-time, .g-play) input[type="range"]::-moz-range-track {
+.glass-ui :is(.g-panel, .g-bar, .g-time, .g-play, .g-vibe) input[type="range"]::-moz-range-track {
 	height: 7px;
 	border-radius: 999px;
 	background: var(--g-rest);
 	box-shadow: var(--g-groove);
 }
-.glass-ui :is(.g-panel, .g-bar, .g-time, .g-play) input[type="range"]::-moz-range-progress {
+.glass-ui :is(.g-panel, .g-bar, .g-time, .g-play, .g-vibe) input[type="range"]::-moz-range-progress {
 	height: 7px;
 	border-radius: 999px;
 	background: var(--g-fill);
 }
-.glass-ui :is(.g-panel, .g-bar, .g-time, .g-play) input[type="range"]::-moz-range-thumb {
+.glass-ui :is(.g-panel, .g-bar, .g-time, .g-play, .g-vibe) input[type="range"]::-moz-range-thumb {
 	width: 19px;
 	height: 19px;
 	border: 0;
@@ -307,7 +311,7 @@
 	background: var(--g-knob);
 	box-shadow: var(--g-knob-sh);
 }
-.glass-ui :is(.g-panel, .g-bar, .g-time, .g-play) input[type="range"]:disabled {
+.glass-ui :is(.g-panel, .g-bar, .g-time, .g-play, .g-vibe) input[type="range"]:disabled {
 	opacity: 0.45;
 }
 
@@ -352,4 +356,31 @@
 	border-color: transparent;
 	border-radius: 18px;
 	box-shadow: var(--g-panel-sh);
+}
+
+/* ---------- the script ---------- */
+.glass-ui .g-script {
+	background: var(--g-script);
+	border-radius: 18px;
+	box-shadow: var(--g-script-sh);
+}
+
+/* ---------- Make video: one pill, its gear inside ---------- */
+.glass-ui .g-make {
+	background: var(--g-main);
+	color: var(--g-main-ink);
+	box-shadow: var(--g-main-sh);
+}
+.glass-ui .g-pop {
+	border-color: transparent;
+	border-radius: 18px;
+	background: var(--g-panel);
+	box-shadow: var(--g-panel-sh);
+}
+
+/* the + on a folder tab */
+.glass-ui .g-panel .g-tab-add {
+	color: var(--g-sel-ink);
+	background: var(--g-btn);
+	box-shadow: var(--g-btn-sh);
 }
