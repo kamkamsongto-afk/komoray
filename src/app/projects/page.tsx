@@ -472,7 +472,7 @@ export default function ProjectsPage() {
 	const details = (p: Project) => `${new Date(p.created_at).toLocaleDateString()} · ${size(bytesOf(p))}${capped ? "" : ` · deleted in ${daysLeft(p.created_at)} days`}`;
 
 	return (
-		<main className="font-sans mx-auto flex min-h-screen max-w-5xl flex-col gap-6 p-4 sm:p-8">
+		<main className="glass-ui g-page font-sans mx-auto flex min-h-screen max-w-5xl flex-col gap-6 p-4 sm:p-8">
 			<AccountBar user={user} />
 			<div className="flex items-center justify-between gap-3">
 				<h1 className="text-3xl font-bold tracking-tight">My projects</h1>

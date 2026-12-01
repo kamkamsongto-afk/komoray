@@ -2,6 +2,7 @@
 
 import type { User } from "@supabase/supabase-js";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { HomeLogo } from "@/components/HomeLogo";
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -52,30 +53,29 @@ export function SignInCard({ title = "Sign in to continue" }: { title?: string }
 	);
 }
 
-// Top bar on signed-in pages: who you are, your projects, sign out.
+// Top bar on signed-in pages: who you are, your projects, sign out. Its links are pills, the page you are on picked
+// (coach 2 Dec: these pages in the same look as the AI studio).
+const NAV = [
+	["/upload", "New video"],
+	["/projects", "My projects"],
+	["/words", "My words"],
+	["/brand", "Brand Kits"],
+	["/files", "My files"],
+	["/feedback", "Feedback"],
+] as const;
 export function AccountBar({ user }: { user: User }) {
+	const here = usePathname();
 	return (
-		<div className="flex flex-wrap items-center justify-between gap-2 text-sm text-foreground/70">
-			<div className="flex flex-wrap items-center gap-4">
-				<HomeLogo />
-				<Link href="/upload" className="hover:text-foreground">
-					New video
-				</Link>
-				<Link href="/projects" className="hover:text-foreground">
-					My projects
-				</Link>
-				<Link href="/words" className="hover:text-foreground">
-					My words
-				</Link>
-				<Link href="/brand" className="hover:text-foreground">
-					Brand Kit
-				</Link>
-				<Link href="/files" className="hover:text-foreground">
-					My files
-				</Link>
-				<Link href="/feedback" className="hover:text-foreground">
-					Feedback
-				</Link>
+		<div className="g-nav flex flex-wrap items-center justify-between gap-2 text-sm text-foreground/70">
+			<div className="flex flex-wrap items-center gap-2">
+				<span className="mr-2">
+					<HomeLogo />
+				</span>
+				{NAV.map(([href, name]) => (
+					<Link key={href} href={href} aria-current={here === href ? "page" : undefined} className={`g-pill rounded-full px-3 py-1 hover:text-foreground ${here === href ? "font-semibold text-foreground" : ""}`}>
+						{name}
+					</Link>
+				))}
 			</div>
 			<div className="flex items-center gap-3">
 				<span className="max-w-[12rem] truncate">{user.email}</span>

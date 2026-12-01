@@ -40,7 +40,6 @@ import { watermarkSeed } from "@/lib/watermark";
 import type { ZoomPart } from "@/lib/zoom";
 import { shownName } from "@/lib/upload-name";
 import { supabaseBrowser } from "@/lib/supabase/browser";
-import "./glass.css";
 
 type Cut = { start: number; end: number };
 type Analysis = {

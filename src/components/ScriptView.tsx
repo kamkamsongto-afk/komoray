@@ -270,7 +270,9 @@ const AROUND_ROOM = 490; // px of what else is on the screen then: the header, t
 const PANELS: { id: Panel; icon: LucideIcon; name: string; group?: "focus" }[] = [
 	// My files and Brand kit are buttons in the header (coach 2 Dec), not in the side menu: TOP_PANELS. Pictures and clips:
 	// My files (coach 21 Nov; was Import, Yoshi 12 Nov).
-	{ id: "import", icon: FolderInput, name: "My files" },
+	// Named for what they do to this video (coach 2 Dec: not mixed up with the My files and Brand Kits pages, where they
+	// are kept): verbs here, nouns there.
+	{ id: "import", icon: FolderInput, name: "Add media" },
 	{ id: "text", icon: Type, name: "Subtitles" },
 	{ id: "zoom", icon: ZoomIn, name: "Zoom" },
 	{ id: "banners", icon: Tag, name: "Banners" },
@@ -280,7 +282,7 @@ const PANELS: { id: Panel; icon: LucideIcon; name: string; group?: "focus" }[] =
 	{ id: "cutout", icon: Layers, name: "Cutout" }, // only for people with Cutout on (/admin)
 	{ id: "frame", icon: Shapes, name: "Frame Me" }, // the speaker in a shape, nothing cut out (coach, 12 Nov)
 	{ id: "layout", icon: Columns2, name: "Layout" }, // the screen split: you and a picture or clip (coach, 14 Nov)
-	{ id: "brand", icon: Palette, name: "Brand kit" },
+	{ id: "brand", icon: Palette, name: "Use Brand Kit" },
 ];
 const TOP_PANELS: Panel[] = ["import", "brand"];
 
@@ -1395,7 +1397,7 @@ if (!panel) return;
 								data-panel-opener
 								aria-pressed={on}
 								onClick={() => togglePanel(id)}
-								title={id === "import" ? "Your pictures, clips and uploads" : "Your Brand Kits, channel name and logo"}
+								title={id === "import" ? "Put a picture or clip from My files on this video, or upload one" : "Give this video the look of one of your Brand Kits: subtitles, channel name and logo"}
 								className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm ${on ? "border-blue-600 bg-blue-600/15 font-medium" : "border-foreground/20 hover:bg-foreground/5"}`}
 							>
 								<span className="relative">

@@ -388,3 +388,49 @@
 .glass-ui .g-vibe input[type="range"]::-webkit-slider-thumb {
 	margin-top: -5.5px;
 }
+
+/* ---------- the pages for your things (My projects, My words, Brand Kits, My files, Feedback) ---------- */
+/* The same buttons, fields and cards as in the AI studio (coach 2 Dec), on the same flat ground. */
+.glass-ui .g-nav .g-pill {
+	background-color: var(--g-btn);
+	box-shadow: var(--g-btn-sh);
+	color: var(--foreground);
+}
+.glass-ui .g-nav .g-pill[aria-current="page"] {
+	background-color: var(--g-sel);
+	box-shadow: var(--g-sel-sh);
+	color: var(--g-sel-ink);
+}
+.glass-ui.g-page :is(.rounded-xl, .rounded-2xl).border:not(button):not(a):not(.border-dashed) {
+	background: var(--g-card);
+	border-color: transparent;
+	box-shadow: var(--g-card-sh);
+}
+.glass-ui.g-page :is(.rounded-xl, .rounded-2xl).border:is(ul) {
+	background: var(--g-panel);
+}
+.glass-ui.g-page a[class*="border-foreground/"],
+.glass-ui.g-page label[class*="border-foreground/"] {
+	background-color: var(--g-btn);
+	border-color: transparent;
+	border-radius: 999px;
+	box-shadow: var(--g-btn-sh);
+	color: var(--foreground);
+}
+.glass-ui.g-page a.bg-blue-600 {
+	background-color: var(--g-main);
+	border-radius: 999px;
+	box-shadow: var(--g-main-sh);
+	color: var(--g-main-ink);
+	font-weight: 600;
+}
+.glass-ui.g-page :is(select, textarea, input[type="text"], input[type="number"], input[type="search"], input[type="email"], input:not([type])) {
+	background-color: var(--g-field);
+	border-color: transparent;
+	border-radius: 12px;
+	box-shadow: var(--g-groove);
+	color: var(--foreground);
+}
+.glass-ui.g-page table thead {
+	background: rgba(var(--g-sh), 0.05);
+}

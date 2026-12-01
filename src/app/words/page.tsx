@@ -178,7 +178,7 @@ export default function WordsPage() {
 		});
 
 	return (
-		<main className="font-sans mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-4 sm:p-8">
+		<main className="glass-ui g-page font-sans mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-4 sm:p-8">
 			<AccountBar user={user} />
 			<div className="flex flex-col gap-2">
 				<h1 className="text-3xl font-bold tracking-tight">My words</h1>

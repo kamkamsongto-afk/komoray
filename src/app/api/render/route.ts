@@ -101,7 +101,7 @@ export async function POST(request: Request) {
 		const { user } = await currentUser();
 		logoFile = user ? logoPictureKey(user.id, logoWanted) : null;
 		if (!logoFile || !(await exists(logoFile))) {
-			return Response.json({ error: "Your logo picture is missing. Please upload it again in Brand kit → Logo, then press Make video." }, { status: 409 });
+			return Response.json({ error: "Your logo picture is missing. Please upload it again in Use Brand Kit → Logo, then press Make video." }, { status: 409 });
 		}
 	}
 

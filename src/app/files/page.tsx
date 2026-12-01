@@ -192,7 +192,7 @@ export default function FilesPage() {
 	const unusedCount = (files ?? []).filter((f) => unused(use[f.id])).length;
 	const videos = storage ? storage.used - storage.files : 0;
 	return (
-		<main className="font-sans mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-4 sm:p-8">
+		<main className="glass-ui g-page font-sans mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-4 sm:p-8">
 			<AccountBar user={user} />
 			<div className="flex flex-col gap-1">
 				<h1 className="text-2xl font-semibold">My files</h1>

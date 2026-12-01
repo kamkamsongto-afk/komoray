@@ -478,7 +478,7 @@ const ZONE_TINTS = {
 function Zone({ on, title, tint, children }: { on: boolean; title: string; tint: keyof typeof ZONE_TINTS; children: ReactNode }) {
 	if (!on) return <>{children}</>;
 	return (
-		<section className={`flex flex-col gap-2 rounded-lg border p-3 ${ZONE_TINTS[tint]}`}>
+		<section className={`g-card flex flex-col gap-2 rounded-lg border p-3 ${ZONE_TINTS[tint]}`}>
 			<p className="text-sm font-semibold">{title}</p>
 			{children}
 		</section>
