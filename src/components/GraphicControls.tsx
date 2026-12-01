@@ -70,7 +70,7 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 		setOpen(focus);
 	}
 	// Whatever is opened or changed here is brought into view on the video (momentToSee).
-	const see = (g: Graphic) => {
+	const see = (g: ArrowGraphic) => {
 		const at = momentToSee(g, now());
 		if (at !== null) onShow?.(at);
 	};

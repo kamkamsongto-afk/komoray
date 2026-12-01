@@ -65,7 +65,7 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 		setOpen(focus);
 	}
 	// Whatever is opened or changed here is brought into view on the video (momentToSee).
-	const see = (g: Graphic) => {
+	const see = (g: LineGraphic) => {
 		const at = momentToSee(g, now());
 		if (at !== null) onShow?.(at);
 	};

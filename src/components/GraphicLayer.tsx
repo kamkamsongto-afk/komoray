@@ -40,10 +40,12 @@ export function GraphicLayer({ graphics, time, width, height, onChange }: Props)
 		window.addEventListener("pointercancel", stop);
 	}
 
-	if (!graphics.length) return null;
+	// Topics are drawn by TopicsLayer, under these (as in the final video: TOPICS_LAYER in render.py).
+	const shown = graphics.filter((g): g is ArrowGraphic | LineGraphic => g.kind !== "topics");
+	if (!shown.length) return null;
 	return (
 		<svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none", overflow: "hidden" }}>
-			{graphics.map((g) => {
+			{shown.map((g) => {
 				const line = g.kind === "line" ? lineState(g, time) : null;
 				const pose = g.kind === "line" ? line && { opacity: line.opacity, x: g.x * width, y: g.y * height } : graphicPose(g, time, width, height);
 				if (!pose || pose.opacity <= 0.004) return null;

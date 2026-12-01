@@ -799,6 +799,20 @@ ARROW_STYLES = ("classic", "loop", "hand", "brush", "curved", "sharp", "dashed")
 LOOP_HALF, LOOP_SHAFT_SHARE, TRACE_SHARE, TRACE_HALF = 26, 0.72, 0.75, 11  # graphic-shapes.ts
 GRAPHIC_LAYER = 50  # over every banner (3..43), under the channel name or logo (LOGO_LAYER)
 MAX_GRAPHICS = 20
+# Topics lists (src/lib/topics.ts): over the banners, under the arrows and lines. Every list's shapes on one layer and
+# every list's letters on the next, as TopicsLayer draws them in the preview.
+TOPICS_LAYER = 44
+TOPICS = {"max": 10, "maxText": 40, "size": (0.4, 1), "text": (24, 90), "enter": 0.4, "fade": 0.25}
+TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion) each look starts with
+    "cards": ("#FFFFFF", "#111111", "#FFE600", "pop"),
+    "bars": ("#FFFFFF", "#111111", "#3FA7E1", "slide"),
+    "pyramid": ("#FFFFFF", "#111111", "#FF8A3D", "rise"),
+    "funnel": ("#FFFFFF", "#111111", "#4ADE80", "pop"),
+    "ring": ("#FFFFFF", "#111111", "#FFE600", "pop"),
+    "path": ("#FFFFFF", "#111111", "#FF4D8D", "slide"),
+}
+TOPIC_MOTIONS = ("pop", "slide", "rise")
+TOPIC_ROUND, TOPIC_CIRCLE = 6, 32  # corners: ROUND and CIRCLE in topics.ts
 LINE = {"thick": (2, 120), "opacity": (0.2, 1)}  # LINE in graphics.ts
 LINE_STYLES = ("marker", "marker-chisel", "marker-highlight", "marker-double", "pencil-2b", "pencil-ee", "pencil-sketch", "pencil-crayon", "solid", "nib", "dash-square", "dash-round")
 LINE_DRAW = {"ltr": 0.5, "rtl": 0.5, "fade": 0.8, "scribble": 0.9, "zigzag": 0.7, "wave": 0.7}  # LINE_DRAW in line-shapes.ts
@@ -1104,8 +1118,8 @@ def arrow_shape(style: str, angle: float = 0) -> dict:
 
 
 def read_graphic(g) -> dict | None:
-    """One saved arrow or line with every value inside its limits, or None."""
-    if not isinstance(g, dict) or g.get("kind") not in ("arrow", "line"):
+    """One saved arrow, line or Topics list with every value inside its limits, or None."""
+    if not isinstance(g, dict) or g.get("kind") not in ("arrow", "line", "topics"):
         return None
 
     def number(name, other, low, high):
@@ -1120,6 +1134,26 @@ def read_graphic(g) -> dict | None:
     start, end = number("start", 0, 0, 1e6), number("end", 0, 0, 1e6)
     if end <= start:
         return None
+    if g.get("kind") == "topics":
+        topics = [clean_topic(t) for t in (g.get("topics") if isinstance(g.get("topics"), list) else [])][: TOPICS["max"]]
+        if not topics:
+            return None
+        layout = g.get("layout") if g.get("layout") in TOPIC_LAYOUTS else "cards"
+        colour0, ink0, accent0, motion0 = TOPIC_LAYOUTS[layout]
+        steps = lambda v, k: js_round(v * k) / k  # rounded as readGraphics / readTopics round them
+        out = {
+            "kind": "topics", "start": steps(start, 100), "end": steps(end, 100), "layout": layout,
+            "motion": g.get("motion") if g.get("motion") in TOPIC_MOTIONS else motion0,
+            "topics": topics,
+            "x": steps(number("x", 0.5, 0, 1), 1000), "y": steps(number("y", 0.4, 0, 1), 1000),
+            "size": steps(number("size", 0.86, *TOPICS["size"]), 1000), "text": steps(number("text", 60, *TOPICS["text"]), 1),
+            "color": colour("color", colour0).upper(), "ink": colour("ink", ink0).upper(), "accent": colour("accent", accent0).upper(),
+            "dim": g.get("dim") is not False, "fadeIn": g.get("fadeIn"), "fadeOut": g.get("fadeOut"),
+        }
+        reveals = g.get("reveals")
+        ok = isinstance(reveals, list) and len(reveals) == len(topics) and all(not isinstance(t, bool) and isinstance(t, (int, float)) and math.isfinite(t) for t in reveals)
+        out["reveals"] = [float(t) for t in reveals] if ok else topics_evenly(out, len(topics))
+        return out
     if g.get("kind") == "line":
         return {
             "kind": "line", "start": start, "end": end,
@@ -1537,14 +1571,231 @@ def draw_events(g: dict, layer: int, width: int, height: int) -> list[str]:
     return events
 
 
+def clean_topic(text) -> str:
+    """cleanTopic in topics.ts."""
+    return re.sub(r"[{}\\]", "", re.sub(r"[\n\r\t]", " ", str(text if text is not None else "")))[: TOPICS["maxText"]]
+
+
+def topics_evenly(g: dict, n: int) -> list[float]:
+    """evenly in topics.ts: the points spaced over the strip, the first almost at once."""
+    span = max(0.2, g["end"] - g["start"])
+    return [js_round((g["start"] + min(0.2, span * 0.05) + (span * 0.85 * i) / n) * 100) / 100 for i in range(n)]
+
+
+def _round_rect(cx, cy, w, h, r) -> list:
+    rr = min(r, w / 2, h / 2)
+    out = []
+    for x, y, start in ((cx + w / 2 - rr, cy - h / 2 + rr, -90), (cx + w / 2 - rr, cy + h / 2 - rr, 0), (cx - w / 2 + rr, cy + h / 2 - rr, 90), (cx - w / 2 + rr, cy - h / 2 + rr, 180)):
+        for k in range(TOPIC_ROUND + 1):
+            a = ((start + (90 * k) / TOPIC_ROUND) * math.pi) / 180
+            out.append((x + rr * math.cos(a), y + rr * math.sin(a)))
+    return out
+
+
+def _circle(cx, cy, r) -> list:
+    return [(cx + r * math.cos((2 * math.pi * k) / TOPIC_CIRCLE), cy + r * math.sin((2 * math.pi * k) / TOPIC_CIRCLE)) for k in range(TOPIC_CIRCLE)]
+
+
+def _topic_arrival(motion: str, since: float, width: int, height: int) -> dict:
+    """arrival in topics.ts."""
+    p = min(1.0, max(0.0, since / TOPICS["enter"]))
+    cubic = 1 - (1 - p) ** 3
+    if motion == "pop":
+        back = 1 + 2.70158 * (p - 1) ** 3 + 1.70158 * (p - 1) ** 2
+        return {"scale": 0.5 + 0.5 * back, "dx": 0, "dy": 0, "opacity": min(1.0, max(0.0, since / 0.12)), "grow": cubic}
+    if motion == "slide":
+        return {"scale": 1, "dx": -width * 0.35 * (1 - cubic), "dy": 0, "opacity": min(1.0, max(0.0, since / 0.15)), "grow": cubic}
+    return {"scale": 1, "dx": 0, "dy": height * 0.04 * (1 - cubic), "opacity": cubic, "grow": cubic}
+
+
+def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
+    """topicsFrame in topics.ts: every shape and every bit of text of a Topics list on the frame at second t."""
+    at = math.floor(t * FPS + 1e-6) / FPS
+    shapes, texts = [], []
+    if at < g["start"] - 1e-9 or at >= g["end"] - 1e-9:
+        return {"shapes": shapes, "texts": texts}
+    on_in, on_out = fades_of(g)
+    whole = max(0.0, min(1.0, (at - g["start"]) / TOPICS["fade"] if on_in else 1, (g["end"] - at) / TOPICS["fade"] if on_out else 1))
+    if whole <= 0:
+        return {"shapes": shapes, "texts": texts}
+    n = len(g["topics"])
+    reveals = g["reveals"] if len(g.get("reveals") or []) == n else topics_evenly(g, n)
+    current = -1
+    for i in range(n):
+        if reveals[i] <= at + 1e-9:
+            current = i
+    cx, cy, wide, ts = g["x"] * width, g["y"] * height, g["size"] * width, g["text"]
+    rh = ts * 1.9
+    gap = rh * 0.22
+    left = cx - wide / 2
+
+    def pose(i):
+        since = at - reveals[i]
+        if since < -1e-9:
+            return None
+        a = _topic_arrival(g["motion"], since, width, height)
+        a["opacity"] = a["opacity"] * (0.5 if g["dim"] and i < current else 1) * whole
+        return a
+
+    def move(points, mx, my, a):
+        return [(mx + a["scale"] * (x - mx) + a["dx"], my + a["scale"] * (y - my) + a["dy"]) for x, y in points]
+
+    def text(id_, words, x, y, size, colour, opacity, anchor, mx, my, a):
+        if not words.strip() or opacity <= 0:
+            return
+        texts.append({"id": id_, "text": words, "x": mx + a["scale"] * (x - mx) + a["dx"], "y": my + a["scale"] * (y - my) + a["dy"], "size": size, "scale": a["scale"], "color": colour, "opacity": opacity, "anchor": anchor})
+
+    def shape(id_, points, colour, opacity):
+        if opacity > 0:
+            shapes.append({"id": id_, "points": points, "color": colour, "opacity": opacity})
+
+    def row_y(i, step, tall):
+        return cy - (n * tall + (n - 1) * (step - tall)) / 2 + i * step + tall / 2
+
+    layout = g["layout"]
+    if layout in ("cards", "path"):
+        path = layout == "path"
+        node = left + rh * 0.4
+        if path:
+            top, bottom = row_y(0, rh + gap, rh), row_y(n - 1, rh + gap, rh)
+            thick = max(4, ts * 0.16)
+            shape("road", _round_rect(node, (top + bottom) / 2, thick, bottom - top, thick / 2), g["color"], 0.35 * whole)
+            if current >= 0:
+                a = pose(current)
+                before = row_y(max(0, current - 1), rh + gap, rh)
+                reach = before + (row_y(current, rh + gap, rh) - before) * (1 if current == 0 else a["grow"])
+                if reach > top:
+                    shape("road-lit", _round_rect(node, (top + reach) / 2, thick, reach - top, thick / 2), g["accent"], whole)
+        for i in range(n):
+            a = pose(i)
+            if not a:
+                continue
+            y = row_y(i, rh + gap, rh)
+            lit = i == current
+            if path:
+                shape(f"dot{i}", move(_circle(node, y, rh * 0.3), node, y, a), g["accent"] if lit else g["color"], a["opacity"])
+                text(f"num{i}", str(i + 1), node, y, ts * 0.8, g["ink"], a["opacity"], "center", node, y, a)
+                text(f"txt{i}", g["topics"][i], node + rh * 0.62, y, ts, g["color"], a["opacity"], "left", node, y, a)
+            else:
+                shape(f"card{i}", move(_round_rect(cx, y, wide, rh, rh * 0.3), cx, y, a), g["accent"] if lit else g["color"], a["opacity"])
+                bx = left + rh * 0.5
+                shape(f"badge{i}", move(_circle(bx, y, rh * 0.34), cx, y, a), g["ink"], a["opacity"])
+                text(f"num{i}", str(i + 1), bx, y, ts * 0.8, g["accent"] if lit else g["color"], a["opacity"], "center", cx, y, a)
+                text(f"txt{i}", g["topics"][i], left + rh * 0.95, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
+    elif layout == "bars":
+        for i in range(n):
+            a = pose(i)
+            if not a:
+                continue
+            y = row_y(i, rh + gap, rh)
+            long = wide * (0.42 + (0.58 * (i + 1)) / n) * max(0.02, a["grow"])
+            still = {"scale": 1, "dx": a["dx"], "dy": a["dy"]}
+            shape(f"bar{i}", move(_round_rect(left + long / 2, y, long, rh, rh * 0.18), left, y, still), g["accent"] if i == current else g["color"], a["opacity"])
+            text(f"txt{i}", f"{i + 1}. {g['topics'][i]}", left + ts * 0.6, y, ts, g["ink"], a["opacity"], "left", left, y, still)
+    elif layout in ("pyramid", "funnel"):
+        band = rh
+        step = band + rh * 0.12
+        total = n * band + (n - 1) * (step - band)
+        top = cy - total / 2
+        narrow = 0.34
+
+        def width_at(y):
+            f = min(1.0, max(0.0, (y - top) / total))
+            return wide * (narrow + (1 - narrow) * f if layout == "pyramid" else 1 - (1 - narrow) * f)
+
+        for i in range(n):
+            a = pose(i)
+            if not a:
+                continue
+            y0 = top + i * step
+            y1 = y0 + band
+            w0, w1 = width_at(y0), width_at(y1)
+            y = (y0 + y1) / 2
+            shape(f"band{i}", move([(cx - w0 / 2, y0), (cx + w0 / 2, y0), (cx + w1 / 2, y1), (cx - w1 / 2, y1)], cx, y, a), g["accent"] if i == current else g["color"], a["opacity"])
+            text(f"txt{i}", g["topics"][i], cx, y, ts, g["ink"], a["opacity"], "center", cx, y, a)
+    else:
+        big_r = wide * 0.42
+        rd = min(80, max(8, min(big_r * 0.13, ((2 * math.pi * big_r) / n) * 0.3)))
+        shape("disc", _circle(cx, cy, big_r * 0.74), g["color"], whole)
+        for i in range(n):
+            turn = -math.pi / 2 + (2 * math.pi * i) / n
+            x, y = cx + big_r * math.cos(turn), cy + big_r * math.sin(turn)
+            a = pose(i)
+            if not a:
+                shape(f"dot{i}", _circle(x, y, rd), g["color"], 0.3 * whole)
+                continue
+            still = {"scale": a["scale"], "dx": 0, "dy": 0}
+            shape(f"dot{i}", move(_circle(x, y, rd), x, y, still), g["accent"] if i == current else g["color"], max(0.3 * whole, a["opacity"]))
+            text(f"num{i}", str(i + 1), x, y, rd * 1.1, g["ink"], max(0.3 * whole, a["opacity"]), "center", x, y, still)
+        if current >= 0:
+            a = pose(current)
+            solid = min(1.0, max(0.0, (at - reveals[current]) / 0.12)) * whole
+            still = {"scale": a["scale"], "dx": 0, "dy": 0}
+            text("big", str(current + 1), cx, cy - ts * 0.9, ts * 2.4, g["ink"], solid, "center", cx, cy, still)
+            text("now", g["topics"][current], cx, cy + ts * 0.9, ts, g["ink"], solid, "center", cx, cy, still)
+    return {"shapes": shapes, "texts": texts}
+
+
+def topics_events(lists: list, width: int, height: int) -> list[str]:
+    """Every Topics list, frame by frame as topics_frame has it: one event for each stretch of frames on which a part
+    looks the same, so a list that stands still is a few events. Shapes on TOPICS_LAYER, letters on the next one."""
+    face = font_face({"font": "kanit"})
+    events = []
+    for g in lists:
+        runs: dict = {}  # part -> (first frame, how it looks)
+
+        def close(key, first, look, f):
+            kind, body = look
+            if kind == "shape":
+                points, colour, byte = body
+                left = min(x for x, _ in points)
+                top = min(y for _, y in points)
+                path = "m " + " l ".join(f"{round((x - left) * 8)} {round((y - top) * 8)}" for x, y in points)
+                alpha = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
+                events.append(f"Dialogue: {TOPICS_LAYER},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0\\bord0\\1c{ass_colour(colour)}\\pos({left:.2f},{top:.2f}){alpha}\\p4}}{path}{{\\p0}}")
+            else:
+                words, x, y, size, scale, colour, byte, anchor = body
+                shift = middle_shift(face, size, size) * scale
+                alpha = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
+                an = 5 if anchor == "center" else 4
+                events.append(
+                    f"Dialogue: {TOPICS_LAYER + 1},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,"
+                    f"{{\\an{an}{NO_WRAP}\\pos({x:.2f},{y + shift:.2f})\\fn{FONTS['kanit']}\\fs{size:.2f}\\fscx{scale * 100:.2f}\\fscy{scale * 100:.2f}"
+                    f"\\1c{ass_colour(colour)}\\bord0\\shad0{alpha}}}{ass_text(words)}"
+                )
+
+        first, last = math.ceil(g["start"] * FPS - 1e-6), math.ceil(g["end"] * FPS - 1e-6)
+        for f in range(first, last + 1):
+            now = {}
+            if f < last:
+                frame = topics_frame(g, f / FPS, width, height)
+                for s in frame["shapes"]:
+                    byte = round((1 - s["opacity"]) * 255)
+                    if byte < 255:
+                        now["s:" + s["id"]] = ("shape", (tuple((round(x, 2), round(y, 2)) for x, y in s["points"]), s["color"], byte))
+                for t in frame["texts"]:
+                    byte = round((1 - t["opacity"]) * 255)
+                    if byte < 255:
+                        now["t:" + t["id"]] = ("text", (t["text"], round(t["x"], 2), round(t["y"], 2), round(t["size"], 2), round(t["scale"], 4), t["color"], byte, t["anchor"]))
+            for key in list(runs):
+                if now.get(key) != runs[key][1]:
+                    close(key, runs[key][0], runs[key][1], f)
+                    del runs[key]
+            for key, look in now.items():
+                if key not in runs:
+                    runs[key] = (f, look)
+    return events
+
+
 def graphic_events(graphics: list | None, width: int, height: int) -> list[str]:
     """The ASS events of the motion graphics: one drawing per stretch between two key moments, moving and fading in a
     straight line across it, as graphicPose does in the preview. Fill and outline on one layer, a hand's finger lines
     on the next; each graphic over the one before it."""
     events = []
-    for index, raw in enumerate((graphics or [])[:MAX_GRAPHICS]):
-        g = read_graphic(raw)
-        if not g:
+    read = [read_graphic(raw) for raw in (graphics or [])[:MAX_GRAPHICS]]
+    events += topics_events([g for g in read if g and g["kind"] == "topics"], width, height)
+    for index, g in enumerate(read):
+        if not g or g["kind"] == "topics":
             continue
         if g["kind"] == "line":
             events += line_events(g, GRAPHIC_LAYER + 3 * index, width, height)

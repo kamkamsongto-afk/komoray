@@ -429,6 +429,16 @@ def lines(cases):
     return out
 
 
+def topics(cases):
+    """topics_frame on each asked frame, and topics_events written without fail."""
+    out = []
+    for c in cases:
+        g = r.read_graphic(c["graphic"])
+        r.graphic_events([c["graphic"]], c["width"], c["height"])
+        out.append({"frames": [r.topics_frame(g, f / r.FPS, c["width"], c["height"]) if g else None for f in c["frames"]]})
+    return out
+
+
 def draws(cases):
     """What draw_events draws on each asked frame, and the parts themselves."""
     out = []
@@ -521,7 +531,7 @@ def rates(cases):
     return out
 
 
-SECTIONS = {f.__name__: f for f in (rates, joined, graphics, lines, draws, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, front, framing, logo, words, layout_file, frame_back, wraps)}
+SECTIONS = {f.__name__: f for f in (rates, joined, graphics, lines, draws, topics, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, front, framing, logo, words, layout_file, frame_back, wraps)}
 
 if __name__ == "__main__":
     asked = json.loads(sys.stdin.buffer.read().decode("utf-8"))

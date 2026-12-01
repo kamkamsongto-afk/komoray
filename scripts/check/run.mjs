@@ -20,6 +20,7 @@ const motion = lib("src/lib/motion");
 const graphics = lib("src/lib/graphics");
 const graphicShapes = lib("src/lib/graphic-shapes");
 const graphicTiming = lib("src/lib/graphic-timing");
+const topicsLib = lib("src/lib/topics");
 const { FPS } = timeline;
 
 // The same made-up cases every run.
@@ -266,6 +267,21 @@ cases.draws = many(112, (k) => {
 	return { arrow, width, height, frames: [first, first + 2, first + 7, first + 12, first + 19, first + 23, first + 27, first + 40, Math.floor(((start + arrow.end) / 2) * FPS)] };
 });
 
+// Topics lists (2 Dec): every look and movement, 1 to 10 points, some said and some not, frame by frame while they come
+// in and after. What is on each frame: every shape's corners, colour and strength, every bit of text's place and size.
+cases.topics = many(96, (k) => {
+	const layouts = Object.keys(topicsLib.TOPIC_LAYOUTS);
+	const [width, height] = pick(SIZES);
+	const start = ms(between(0, 6));
+	const end = ms(start + between(1, 20));
+	const n = 1 + Math.floor(random() * 10);
+	const topics = many(n, (i) => pick(["Hook", "ข้อแรก สำคัญที่สุด", "Price {x}", "  ", "A much longer point to read", `Point ${i + 1}`]));
+	const reveals = random() < 0.3 ? undefined : many(n, (i) => ms(start + ((end - start) * (i + random() * 0.5)) / (n + 1)));
+	const g = { id: "t", kind: "topics", start, end, layout: layouts[k % layouts.length], motion: pick(["pop", "slide", "rise"]), topics, x: ms(between(0.1, 0.9)), y: ms(between(0.1, 0.9)), size: pick([0.4, 0.7, 1]), text: pick([24, 46, 90]), color: "#FFFFFF", ink: "#111111", accent: pick(["#FFE600", "#FF4D8D"]), dim: random() < 0.7, ...(random() < 0.3 && { fadeIn: false }), ...(random() < 0.3 && { fadeOut: false }), ...(reveals && { reveals }) };
+	const frames = [...many(8, (i) => Math.floor((start + ((end - start) * i) / 7) * FPS)), ...(reveals ?? []).flatMap((r) => [Math.ceil(r * FPS), Math.ceil(r * FPS) + 3, Math.ceil(r * FPS) + 9])];
+	return { graphic: g, width, height, frames };
+});
+
 // ---- the final video's side ----
 let python = null;
 for (const command of ["python", "python3", "py"]) {
@@ -466,6 +482,11 @@ const web = {
 		shape: [0.01, 0.37, 0.8, 1].map((drawn) => graphics.lineOutline(c.line, c.width, drawn)),
 	}),
 	// What is on each frame of a Draw arrow: each layer's solidness, place and corners; and the parts themselves.
+	topics: (c) => {
+		const g = graphics.readGraphics([c.graphic])[0];
+		const drawn = g && { ...g, ...(c.graphic.reveals && { reveals: c.graphic.reveals }) };
+		return { frames: c.frames.map((f) => (drawn ? topicsLib.topicsFrame(drawn, f / FPS, c.width, c.height) : null)) };
+	},
 	draws: (c) => ({
 		frames: c.frames.map((f) => {
 			const state = graphics.drawState(c.arrow, f / FPS);
@@ -504,7 +525,7 @@ const web = {
 const cs = (t) => Math.round(t * 100) / 100;
 const plain = (lines, look) => lines.map((l) => ({ from: cs(l.from), to: cs(l.to), text: (look === "two" ? l.text.replace(/\s+/g, "") : l.text.replace(/\s+/g, " ").trim()).toLowerCase() })).filter((l) => l.to - l.from > 0.015);
 
-const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, front: 0.051, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, lines: 0.051, draws: 1.01, speaker: 0, joined: 0, rates: 0 };
+const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, front: 0.051, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, lines: 0.051, draws: 1.01, topics: 1e-6, speaker: 0, joined: 0, rates: 0 };
 let failed = 0;
 for (const name of Object.keys(cases)) {
 	const answer = python[name];

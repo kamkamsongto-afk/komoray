@@ -1,0 +1,259 @@
+"use client";
+
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, Plus, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { svgPath } from "@/lib/graphic-shapes";
+import { type Graphic, GRAPHIC_SECONDS, isTopics, MAX_GRAPHICS } from "@/lib/graphics";
+import { duplicateOf, layerPlace, moveLayer } from "@/lib/layers";
+import { EDGE_COLORS, TEXT_COLORS } from "@/lib/subtitle-style";
+import { cleanTopic, newTopics, TOPIC_LAYOUTS, TOPIC_MOTIONS, type TopicLayout, type TopicMotion, TOPICS, type TopicsGraphic, topicsFrame } from "@/lib/topics";
+import { AppearanceCard, useSampleClock } from "./AppearanceCard";
+import { ConfirmDelete } from "./ConfirmDelete";
+import { Switch, TransitionCard } from "./FadeSwitches";
+import { PICKED, PLAIN_BUTTON, ToolGroup } from "./ToolGroup";
+
+type Props = {
+	graphics: Graphic[]; // every graphic (their order is their layers); this box shows the Topics lists
+	onChange: (graphics: Graphic[]) => void;
+	now: () => number; // where the preview is, seconds of the final video
+	total: number; // length of the final video, seconds
+	focus: string | null;
+	fresh: number;
+	onReveal?: (id: string, start: number) => void;
+	onShow?: (seconds: number) => void; // put the (still) video at this second of the final video
+	heard: (g: TopicsGraphic) => (number | null)[]; // when each point's number is said in the video (topicHeard)
+};
+
+const round = (n: number) => Math.round(n * 10) / 10;
+const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+
+// A small still or moving picture of a list: the shapes alone, as the video draws them.
+function Picture({ g, at, size = 54 }: { g: TopicsGraphic; at: number; size?: number }) {
+	const frame = topicsFrame(g, at, 1000, 1000);
+	return (
+		<svg viewBox="0 0 1000 1000" width={size} height={size} aria-hidden className="rounded-md bg-neutral-800">
+			{frame.shapes.map((s) => (
+				<path key={s.id} d={svgPath([s.points])} fill={s.color} fillOpacity={s.opacity} />
+			))}
+		</svg>
+	);
+}
+// A list of three made up for the samples, everything already in.
+const sampleOf = (g: TopicsGraphic, patch: Partial<TopicsGraphic>, reveals = [0.2, 0.25, 0.3]): TopicsGraphic => ({ ...g, ...patch, start: 0, end: 10, x: 0.5, y: 0.5, size: 0.9, text: 60, topics: ["a", "b", "c"], reveals, fadeIn: false, fadeOut: false });
+function MotionSample({ g, motion, run }: { g: TopicsGraphic; motion: TopicMotion; run: number }) {
+	const at = useSampleClock(run, 1.4, 1.3);
+	return <Picture g={sampleOf(g, { motion }, [0.05, 0.45, 0.85])} at={at} size={32} />;
+}
+
+// The Topics box (coach 2 Dec): a list of up to 10 points in one of six looks, each point coming in as its number is said.
+export function TopicsControls({ graphics, onChange, now, total, focus, fresh, onReveal, onShow, heard }: Props) {
+	const lists = graphics.filter(isTopics);
+	const [open, setOpen] = useState<string | null>(focus);
+	const [removing, setRemoving] = useState<TopicsGraphic | null>(null);
+	const [seenFresh, setSeenFresh] = useState(fresh);
+	if (fresh !== seenFresh) {
+		setSeenFresh(fresh);
+		setOpen(null);
+	}
+	const [seenFocus, setSeenFocus] = useState(focus);
+	if (focus !== seenFocus) {
+		setSeenFocus(focus);
+		setOpen(focus);
+	}
+	const update = (id: string, patch: Partial<TopicsGraphic>) => onChange(graphics.map((g) => (g.id === id && g.kind === "topics" ? { ...g, ...patch } : g)));
+	const full = graphics.length >= MAX_GRAPHICS;
+	const add = (g: Graphic) => {
+		setOpen(g.id);
+		onChange([...graphics, g]);
+		onReveal?.(g.id, g.start);
+	};
+	const addList = () => {
+		const start = round(Math.min(now(), Math.max(0, total - 1)));
+		add(newTopics(start, round(Math.min(total, start + Math.max(GRAPHIC_SECONDS, 15)))));
+	};
+	// Where all of it shows: just after its last point has come in.
+	const showAll = (g: TopicsGraphic) => {
+		const last = g.reveals?.[g.reveals.length - 1] ?? g.start;
+		onShow?.(Math.min(g.end - 0.05, last + TOPICS.enter + 0.1));
+	};
+
+	const range = (label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void) => (
+		<label className="flex items-center gap-2 text-xs text-foreground/70">
+			<span className="w-16 shrink-0">{label}</span>
+			<input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
+			<span className="w-12 tabular-nums">{show}</span>
+		</label>
+	);
+	const swatches = (label: string, colors: string[], value: string, set: (c: string) => void) => (
+		<div className="flex items-center gap-2 text-xs text-foreground/70">
+			<span className="w-16 shrink-0">{label}</span>
+			<div className="flex flex-wrap items-center gap-1">
+				{colors.map((c) => (
+					<button key={c} onClick={() => set(c)} aria-label={`${label} ${c}`} className={`h-5 w-5 rounded-full border-2 ${value === c ? "border-blue-600" : "border-foreground/20"}`} style={{ background: c }} />
+				))}
+				<input type="color" value={value} onChange={(e) => set(e.target.value.toUpperCase())} aria-label={`Any ${label.toLowerCase()} color`} className="h-5 w-7 cursor-pointer rounded border border-foreground/20 bg-transparent" />
+			</div>
+		</div>
+	);
+
+	const cards = (g: TopicsGraphic) => {
+		const times = heard(g);
+		const setTopic = (i: number, text: string) => update(g.id, { topics: g.topics.map((t, k) => (k === i ? cleanTopic(text) : t)) });
+		return (
+			<div className="flex flex-col gap-2">
+				<ToolGroup tone={1} title="Style">
+					<div role="radiogroup" aria-label="Look" className="grid grid-cols-3 gap-1">
+						{(Object.keys(TOPIC_LAYOUTS) as TopicLayout[]).map((layout) => {
+							const look = TOPIC_LAYOUTS[layout];
+							return (
+								<button
+									key={layout}
+									role="radio"
+									aria-checked={g.layout === layout}
+									title={look.note}
+									// A look comes with its own colours and movement (a template); both can be changed after.
+									onClick={() => {
+										update(g.id, { layout, color: look.color, ink: look.ink, accent: look.accent, motion: look.motion });
+										showAll(g);
+									}}
+									className={`flex flex-col items-center gap-0.5 rounded-lg border bg-background px-0.5 pt-1.5 pb-1 text-[11px] leading-tight ${g.layout === layout ? PICKED : "border-foreground/20"}`}
+								>
+									<Picture g={sampleOf(g, { layout, color: look.color, ink: look.ink, accent: look.accent })} at={5} />
+									{look.name}
+								</button>
+							);
+						})}
+					</div>
+				</ToolGroup>
+
+				<AppearanceCard
+					choices={(Object.keys(TOPIC_MOTIONS) as TopicMotion[]).map((motion) => ({ id: motion, name: TOPIC_MOTIONS[motion].name, note: TOPIC_MOTIONS[motion].note, sample: (run: number) => <MotionSample g={g} motion={motion} run={run} /> }))}
+					value={g.motion}
+					onPick={(motion) => update(g.id, { motion })}
+				>
+					<span className="text-xs text-foreground/70">
+						<Switch on={g.dim} label="The ones before fade back" onChange={(dim) => update(g.id, { dim })} />
+					</span>
+				</AppearanceCard>
+
+				<ToolGroup tone={3} title={`Points (${g.topics.length} of ${TOPICS.max})`}>
+					{g.topics.map((t, i) => (
+						<div key={i} className="flex items-center gap-1.5">
+							<span className="w-5 shrink-0 text-right text-xs font-semibold tabular-nums text-foreground/60">{i + 1}</span>
+							<input value={t} maxLength={TOPICS.maxText} onChange={(e) => setTopic(i, e.target.value)} aria-label={`Point ${i + 1}`} className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
+							<span className="w-14 shrink-0 text-[10px] leading-tight tabular-nums text-foreground/55" title={times[i] === null ? "Its number isn't said in this part: it comes in between the ones beside it" : "Comes in as its number is said"}>
+								{g.when === "even" ? "" : times[i] === null ? "not said" : clock(times[i] as number)}
+							</span>
+							<button onClick={() => update(g.id, { topics: g.topics.filter((_, k) => k !== i) })} disabled={g.topics.length <= 1} aria-label={`Remove point ${i + 1}`} className="rounded p-0.5 text-foreground/50 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-30">
+								<X className="h-3.5 w-3.5" aria-hidden />
+							</button>
+						</div>
+					))}
+					{g.topics.length < TOPICS.max && (
+						<button onClick={() => update(g.id, { topics: [...g.topics, `Point ${g.topics.length + 1}`] })} className={`${PLAIN_BUTTON} self-start`}>
+							<Plus className="h-3 w-3" aria-hidden /> Add a point
+						</button>
+					)}
+				</ToolGroup>
+
+				<ToolGroup tone={1} title="When each point shows">
+					<fieldset className="flex flex-col gap-1 text-xs text-foreground/70">
+						<legend className="sr-only">When each point shows</legend>
+						<label className="flex items-center gap-2">
+							<input type="radio" name={`when-${g.id}`} checked={g.when === "said"} onChange={() => update(g.id, { when: "said" })} className="accent-blue-600" />
+							When I say its number
+						</label>
+						<label className="flex items-center gap-2">
+							<input type="radio" name={`when-${g.id}`} checked={g.when === "even"} onChange={() => update(g.id, { when: "even" })} className="accent-blue-600" />
+							Evenly over its strip
+						</label>
+					</fieldset>
+					<span className="text-[11px] text-foreground/55">
+						{g.when === "said"
+							? `Say "ข้อ 1", "number one", "two", "3"… while its strip runs. A number not said comes in between the ones beside it. Fix a misheard number in the script and it counts.`
+							: "Drag its strip on the timeline to set when it starts and ends."}
+					</span>
+				</ToolGroup>
+
+				<ToolGroup tone={2} title="Look">
+					{range("Width", g.size, TOPICS.size.min, TOPICS.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }))}
+					{range("Text size", g.text, TOPICS.text.min, TOPICS.text.max, 1, `${g.text}px`, (text) => update(g.id, { text }))}
+					{swatches("Shapes", EDGE_COLORS, g.color, (color) => update(g.id, { color }))}
+					{swatches("Letters", EDGE_COLORS, g.ink, (ink) => update(g.id, { ink }))}
+					{swatches("Now", TEXT_COLORS, g.accent, (accent) => update(g.id, { accent }))}
+				</ToolGroup>
+
+				<ToolGroup tone={3} title="Position">
+					{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
+					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
+				</ToolGroup>
+
+				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
+			</div>
+		);
+	};
+
+	const header = (g: TopicsGraphic) => {
+		const place = layerPlace(graphics, g.id);
+		const isOpen = open === g.id;
+		const icon = "rounded p-1 text-foreground/50 hover:bg-foreground/10 hover:text-foreground disabled:opacity-30";
+		return (
+			<div className="flex items-center gap-1">
+				<button
+					onClick={() => {
+						setOpen(isOpen ? null : g.id);
+						if (!isOpen) showAll(g);
+					}}
+					aria-expanded={isOpen}
+					className="flex min-w-0 flex-1 items-center gap-1 rounded p-1 text-left text-sm font-medium hover:bg-foreground/5"
+				>
+					{isOpen ? <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+					<span className="truncate">
+						{TOPIC_LAYOUTS[g.layout].name}: {g.topics[0] || "…"}
+					</span>
+				</button>
+				<span className="shrink-0 text-[11px] text-foreground/60">{place ? `${place.at}/${place.of}` : "1/1"}</span>
+				<button onClick={() => onChange(moveLayer(graphics, g.id, true))} disabled={!place || place.at === place.of} title="Bring forward" aria-label="Bring forward" className={icon}>
+					<ArrowUp className="h-3.5 w-3.5" aria-hidden />
+				</button>
+				<button onClick={() => onChange(moveLayer(graphics, g.id, false))} disabled={!place || place.at === 1} title="Send backward" aria-label="Send backward" className={icon}>
+					<ArrowDown className="h-3.5 w-3.5" aria-hidden />
+				</button>
+				<button onClick={() => add(duplicateOf(g, total))} disabled={full} title="Duplicate: a copy right after it" aria-label="Duplicate list" className={icon}>
+					<Copy className="h-3.5 w-3.5" aria-hidden />
+				</button>
+				<button onClick={() => setRemoving(g)} title="Delete this list" aria-label="Remove list" className="rounded p-1 text-foreground/50 hover:bg-red-500/10 hover:text-red-600">
+					<Trash2 className="h-3.5 w-3.5" aria-hidden />
+				</button>
+			</div>
+		);
+	};
+
+	return (
+		<div className="flex flex-col gap-2 p-3 pt-1">
+			<button onClick={addList} disabled={full} className="inline-flex items-center justify-center gap-1 rounded-md border border-dashed border-foreground/30 px-2 py-1 text-sm hover:bg-foreground/5 disabled:opacity-40">
+				<Plus className="h-3.5 w-3.5" aria-hidden /> Add a list
+			</button>
+			{!lists.length && <p className="text-xs text-foreground/60">Up to {TOPICS.max} points on the video, each coming in as you say its number. It is added where the video is now and shows on the timeline: stretch it over the part where you go through the points.</p>}
+			{full && <p className="text-xs text-foreground/60">That&apos;s the most for one video: {MAX_GRAPHICS} pointers, lines and lists together.</p>}
+			{[...lists]
+				.sort((a, b) => a.start - b.start)
+				.map((g) => (
+					<div key={g.id} className={`flex flex-col gap-2 rounded-md bg-foreground/5 p-1.5 ${open === g.id ? "ring-1 ring-blue-400" : ""}`}>
+						{header(g)}
+						{open === g.id && cards(g)}
+					</div>
+				))}
+			{removing && (
+				<ConfirmDelete
+					name={`this ${TOPIC_LAYOUTS[removing.layout].name} list`}
+					onCancel={() => setRemoving(null)}
+					onConfirm={() => {
+						onChange(graphics.filter((g) => g.id !== removing.id));
+						setRemoving(null);
+					}}
+				/>
+			)}
+		</div>
+	);
+}

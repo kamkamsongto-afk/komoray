@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Columns2, Film, FolderInput, GripHorizontal, Highlighter, Layers, type LucideIcon, MoveUpRight, Palette, Pencil, Scissors, Search, Shapes, Sparkles, Tag, Trash2, Type, Undo2, X, ZoomIn } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, Film, FolderInput, GripHorizontal, Highlighter, Layers, ListOrdered, type LucideIcon, MoveUpRight, Palette, Pencil, Scissors, Search, Shapes, Sparkles, Tag, Trash2, Type, Undo2, X, ZoomIn } from "lucide-react";
 import { type CSSProperties, Fragment, memo, type PointerEvent as ReactPointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { KIND_NOTE, learnFromFix } from "@/lib/word-rules";
@@ -43,6 +43,8 @@ import { fitInRow, loadRows } from "@/lib/lane-rows";
 import { spotInside } from "@/lib/layers";
 import { logoPictureUrl } from "@/lib/logo";
 import { Timeline } from "./Timeline";
+import { topicHeard, withTopicReveals } from "@/lib/topics";
+import { TopicsControls } from "./TopicsControls";
 import { TabGroup, ToolGroup, MAIN_BUTTON, PICKED, PLAIN_BUTTON, mainStyle } from "./ToolGroup";
 import { PART_AMOUNT, PART_ZOOMS, type PartZoom, setZoomPart, ZOOM_NAMES, type ZoomPart } from "@/lib/zoom";
 
@@ -259,7 +261,7 @@ type Props = {
 
 // What can be opened under the video. Nothing is open at first: the editor stays calm, and every
 // setting is a click away (here, or by clicking its part of the timeline).
-type Panel = ControlSection | "banners" | "graphic" | "highlight" | "cutout" | "frame" | "layout" | "import";
+type Panel = ControlSection | "banners" | "graphic" | "highlight" | "topics" | "cutout" | "frame" | "layout" | "import";
 const SCRIPT_HEIGHT = "komoray.scriptHeight"; // the script box's dragged height, px
 const SCRIPT_ROOM = 280; // px of script (about seven lines) kept before the timeline shows more rows of strips
 const AROUND_ROOM = 490; // px of what else is on the screen then: the header, the buttons over the script, the timeline without its rows
@@ -274,6 +276,7 @@ const PANELS: { id: Panel; icon: LucideIcon; name: string; group?: "focus" }[] =
 	{ id: "banners", icon: Tag, name: "Banners" },
 	{ id: "graphic", icon: MoveUpRight, name: "Pointer", group: "focus" }, // arrows that point at things (coach 29 Nov)
 	{ id: "highlight", icon: Highlighter, name: "Highlight", group: "focus" }, // lines under what matters (coach 30 Nov)
+	{ id: "topics", icon: ListOrdered, name: "Topics" }, // points that come in as their number is said (coach 2 Dec)
 	{ id: "cutout", icon: Layers, name: "Cutout" }, // only for people with Cutout on (/admin)
 	{ id: "frame", icon: Shapes, name: "Frame Me" }, // the speaker in a shape, nothing cut out (coach, 12 Nov)
 	{ id: "layout", icon: Columns2, name: "Layout" }, // the screen split: you and a picture or clip (coach, 14 Nov)
@@ -492,6 +495,9 @@ export function ScriptView({
 			return { ...line, piece: line.piece && splits.length ? pieceAt(splits, toSourceSeconds(line.from / FPS, segments) + 0.01, videoEnd) : undefined };
 		});
 	}, [words, fixes, thaiCut, deleted, segments, subtitle, placedItems, fit]);
+	// Topics lists with when each point comes in, from the words as said (lib/topics.ts). Thai typed in is not cut into
+	// words here, as api/render doesn't either, so the preview and Make video find the same numbers.
+	const drawnGraphics = useMemo(() => withTopicReveals(graphics, fixedWords(words, fixes, undefined, deleted), segments), [graphics, words, fixes, deleted, segments]);
 	// Where we are in the source video, so switching between Preview and Original keeps the spot.
 	const timeRef = useRef(0);
 	// A banner, picture or text picked in a box (or just added): the blue line goes to its start, and the
@@ -1452,7 +1458,7 @@ if (!panel) return;
 							onPlayingChange={setPlaying}
 							banners={banners}
 							onBannersChange={onBannersChange}
-							graphics={graphics}
+							graphics={drawnGraphics}
 							onGraphicsChange={onGraphicsChange}
 							frames={frames}
 							onFrameChange={panel === "frame" ? changeFrame : undefined}
@@ -1482,7 +1488,7 @@ if (!panel) return;
 							onPlayingChange={setPlaying}
 							banners={banners}
 							onBannersChange={onBannersChange}
-							graphics={graphics}
+							graphics={drawnGraphics}
 							onGraphicsChange={onGraphicsChange}
 							frames={frames}
 							onFrameChange={panel === "frame" ? changeFrame : undefined}
@@ -1603,7 +1609,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 									<X className="h-4 w-4" aria-hidden />
 								</button>
 							</div>
-					{panel !== "banners" && panel !== "graphic" && panel !== "highlight" && panel !== "cutout" && panel !== "frame" && panel !== "layout" && panel !== "import" && (
+					{panel !== "banners" && panel !== "graphic" && panel !== "highlight" && panel !== "topics" && panel !== "cutout" && panel !== "frame" && panel !== "layout" && panel !== "import" && (
 						<SubtitleControls
 							style={panel === "zoom" && zoomDraft ? zoomDraft : subtitle}
 							onChange={panel === "zoom" ? setZoomDraft : onSubtitleChange}
@@ -1854,6 +1860,21 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							onShow={(at) => {
 								if (!playing) jump(toSourceSeconds(Math.min(at, totalFrames(segments) / FPS), segments));
 							}}
+						/>
+					)}
+					{panel === "topics" && (
+						<TopicsControls
+							graphics={drawnGraphics}
+							onChange={onGraphicsChange}
+							now={() => toOutSeconds(timeRef.current, segments)}
+							total={totalFrames(segments) / FPS}
+							focus={focusGraphic}
+							fresh={fresh}
+							onReveal={reveal}
+							onShow={(at) => {
+								if (!playing) jump(toSourceSeconds(Math.min(at, totalFrames(segments) / FPS), segments));
+							}}
+							heard={(g) => topicHeard(g, fixedWords(words, fixes, undefined, deleted), segments)}
 						/>
 					)}
 					{panel === "banners" && (
@@ -2160,7 +2181,8 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 					onGraphicsChange={onGraphicsChange}
 					onOpenGraphics={(id) => {
 						setFocusGraphic(id);
-						openPanel(graphics.find((g) => g.id === id)?.kind === "line" ? "highlight" : "graphic");
+						const kind = graphics.find((g) => g.id === id)?.kind;
+						openPanel(kind === "line" ? "highlight" : kind === "topics" ? "topics" : "graphic");
 					}}
 					banners={banners}
 					onBannersChange={onBannersChange}

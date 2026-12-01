@@ -7,6 +7,7 @@ import { BANNER_ANIMS, BANNER_FILE, BANNER_SCALE, BANNER_TOP, type Banner, banne
 import type { Graphic } from "@/lib/graphics";
 import { FrontOutline } from "./FrontOutline";
 import { GraphicLayer } from "./GraphicLayer";
+import { TopicsLayer } from "./TopicsLayer";
 import { backdropShown, behindMotion, type BehindText, type CutoutLayers, frontLook, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerLayer, speakerOnScreen, speakerTransform } from "@/lib/behind";
 import { bgStyle } from "@/lib/bg-motion";
 import { clipGain, soundOf } from "@/lib/clip-sound";
@@ -1274,6 +1275,8 @@ lineHeight: `${row.size * size}px`,
 							</div>
 						);
 					})}
+					{/* Topics in Kanit, as topics_events in render.py writes them. */}
+					<TopicsLayer graphics={graphics} time={outTime} width={W} height={H} family={FONT_FACES.kanit.family} weight={FONT_FACES.kanit.weight} em={FONTS.kanit.height} />
 					<GraphicLayer graphics={graphics} time={outTime} width={W} height={H} onChange={playing ? undefined : onGraphicsChange} />
 					{subtitle.logoImage ? (
 						// The logo picture, logoSize px wide, in its corner (the overlay in render.py). Keyed by the picture,

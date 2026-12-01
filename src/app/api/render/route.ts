@@ -16,6 +16,8 @@ import type { VideoLayout } from "@/lib/layout";
 import type { Window } from "@/lib/cutout";
 import { FPS, keepSegments, planFits, readLinePlan, totalFrames, withItemSpots } from "@/lib/timeline";
 import { keepInHistory } from "@/lib/render-history";
+import type { Graphic } from "@/lib/graphics";
+import { withTopicReveals } from "@/lib/topics";
 import { jobFiles, PART_JOB, PART_RENDER, readRenderPart, type RenderPart, SOUND_JOB, WHOLE_JOB } from "@/lib/render-part";
 import { readStyle } from "@/lib/subtitle-style";
 import { takeRender } from "@/lib/render-limit";
@@ -77,6 +79,7 @@ export async function POST(request: Request) {
 		banners?: Banner[];
 		frames?: FrameMe[];
 		layouts?: VideoLayout[];
+		graphics?: Graphic[];
 	} & HandEdits>(
 		siblingKey(key, "edit.json"),
 	);
@@ -259,7 +262,7 @@ export async function POST(request: Request) {
 			// Modal just removes every cut, so hand it the deleted words and the timeline's hand cuts as cuts too,
 			// and the words already fixed: it only uses them for subtitles.
 			// faces: frame wide videos around the speaker, as the preview does (lib/framing.ts).
-			edit: { ...edit, ...(lines && { lines }), cuts: allCuts(edit), words: fixedWords(edit.words, edit.fixes, cutThaiWords, edit.deleted), faces: await getJson<Faces>(siblingKey(key, "faces.json")), cutout, bannerFiles, frameFiles, ...(part && { part }), ...(sound && { soundOnly: true }) },
+			edit: { ...edit, ...(lines && { lines }), graphics: withTopicReveals(edit.graphics, fixedWords(edit.words, edit.fixes, undefined, edit.deleted), keepSegments(edit.duration, allCuts(edit))), cuts: allCuts(edit), words: fixedWords(edit.words, edit.fixes, cutThaiWords, edit.deleted), faces: await getJson<Faces>(siblingKey(key, "faces.json")), cutout, bannerFiles, frameFiles, ...(part && { part }), ...(sound && { soundOnly: true }) },
 			// How the subtitles look, from the editor (lib/subtitle-style.ts).
 			style,
 			// Modal only ever gets these one-file, time-limited links, never our R2 keys.

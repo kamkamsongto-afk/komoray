@@ -7,6 +7,7 @@ import { ARROW_TIMING, graphicRounds, type GraphicTiming, LINE_TIMING, readTimin
 import { type Fades, fadesOn, readFades } from "./fades";
 import { LINE_DRAW, LINE_MOTIONS, LINE_STYLES, type LineMotion, linePolygons, type LineStyle } from "./line-shapes";
 import { FPS } from "./timeline";
+import { readTopics, type TopicsGraphic, topicsName } from "./topics";
 
 // slide: comes in from the video's edge, the way it points. draw: written by hand until it is an arrow (coach 30 Nov,
 // arrowDrawing). bounce: keeps nudging. reflect: stays where it is while a light passes over it (in place of the plain
@@ -53,10 +54,12 @@ export type LineGraphic = {
 	timing: GraphicTiming;
 } & Fades;
 
-export type Graphic = ArrowGraphic | LineGraphic;
+// Topics: a list of points shown as they are said (lib/topics.ts, coach 2 Dec).
+export type Graphic = ArrowGraphic | LineGraphic | TopicsGraphic;
 export const isArrow = (g: Graphic): g is ArrowGraphic => g.kind === "arrow";
 export const isLine = (g: Graphic): g is LineGraphic => g.kind === "line";
-export const graphicName = (g: Graphic) => (g.kind === "line" ? LINE_STYLES[g.style].name : `${ARROW_STYLES[g.style].name} arrow`);
+export const isTopics = (g: Graphic): g is TopicsGraphic => g.kind === "topics";
+export const graphicName = (g: Graphic) => (g.kind === "topics" ? topicsName(g) : g.kind === "line" ? LINE_STYLES[g.style].name : `${ARROW_STYLES[g.style].name} arrow`);
 
 // Same as LINE in render.py.
 export const LINE = { thick: { min: 2, max: 120 }, opacity: { min: 0.2, max: 1 } };
@@ -193,7 +196,7 @@ const smooth = (p: number) => {
 
 // On the video's frame at second t, for what is drawn frame by frame: the seconds since this round began and how far
 // the Fade switches let it show. Null: not on screen. The twin of frame_state in render.py.
-function frameState(g: Graphic, t: number) {
+function frameState(g: ArrowGraphic | LineGraphic, t: number) {
 	const at = Math.floor(t * FPS + 1e-6) / FPS;
 	const round = graphicRounds(g.start, g.end, g.timing).find((r) => at >= r.from - 1e-9 && at < r.to - 1e-9);
 	if (!round) return null;
@@ -233,7 +236,7 @@ export function lineOutline(g: Pick<LineGraphic, "style" | "anim" | "angle" | "s
 // Where to put the video so a change to g can be seen: arrived and solid, in the round going on or the next one. Null:
 // it is in view already. Changed while the video stood in a gap, or on its first fading frame, picking one style after
 // another showed nothing, as if it could not be changed (coach 29 Nov).
-export function momentToSee(g: Graphic, now: number) {
+export function momentToSee(g: ArrowGraphic | LineGraphic, now: number) {
 	const rounds = graphicRounds(g.start, g.end, g.timing);
 	// Seconds into a round by which it has arrived, and where to jump: a little after.
 	const drawing = g.kind === "line" ? LINE_DRAW[g.anim] : g.anim === "draw" ? ARROW_DRAW : null;
@@ -304,10 +307,17 @@ export function readGraphics(value: unknown): Graphic[] | null {
 	const out: Graphic[] = [];
 	type Raw = Partial<Record<keyof ArrowGraphic | keyof LineGraphic, unknown>>;
 	for (const raw of value.slice(0, MAX_GRAPHICS) as Raw[]) {
-		if (raw?.kind !== "arrow" && raw?.kind !== "line") continue;
+		if (raw?.kind !== "arrow" && raw?.kind !== "line" && raw?.kind !== "topics") continue;
 		const start = Number(raw.start);
 		const end = Number(raw.end);
 		if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) continue;
+		if (raw.kind === "topics") {
+			const id = String(raw.id ?? "").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 40) || crypto.randomUUID();
+			const shared = { id, start: Math.round(start * 100) / 100, end: Math.round(end * 100) / 100, x: within(raw.x, 0, 1, 0.5, 1000), y: within(raw.y, 0, 1, 0.4, 1000) };
+			const topics = readTopics(raw as Record<string, unknown>, shared);
+			if (topics) out.push(topics);
+			continue;
+		}
 		const usual = raw.kind === "line" ? newLine(0, 1) : newArrow(0, 1);
 		const angle = within(raw.angle, -360000, 360000, 0, 10);
 		const shared = {
