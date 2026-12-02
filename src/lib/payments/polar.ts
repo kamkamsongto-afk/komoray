@@ -61,7 +61,7 @@ export async function polarCheckout(setup: PolarSetup, email: string, plan: Paid
 	const failed = { error: "Couldn't open the checkout just now. Please try again.", status: 502 };
 	const hash = await hashEmail(email);
 	const customer = await ensureCustomer(setup, email, hash);
-	if (customer === "taken") return { error: "This email already has a billing account. Please email hello@komoray.com.", status: 409 };
+	if (customer === "taken") return { error: "This email already has a billing account. Please email info@komoray.com.", status: 409 };
 	if (!customer) return failed;
 	const made = await call<{ url?: string }>(setup, "POST", "/checkouts/", {
 		products: [productId],
@@ -87,7 +87,7 @@ export async function polarPortal(setup: PolarSetup, record: SubRecord, email: s
 	const theirs = customer.external_id ? customer.external_id === hash : Boolean(customer.email) && (await hashEmail(customer.email!)) === hash;
 	if (!theirs) {
 		console.error("Portal refused: the Polar customer is not the signed-in person");
-		return { error: "This plan was bought with another email. Please email hello@komoray.com.", status: 403 };
+		return { error: "This plan was bought with another email. Please email info@komoray.com.", status: 403 };
 	}
 	const session = await call<{ customer_portal_url?: string }>(setup, "POST", "/customer-sessions/", { customer_id: record.customerId, return_url: `${site}/pricing` });
 	const url = session.data?.customer_portal_url;

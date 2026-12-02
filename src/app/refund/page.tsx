@@ -4,7 +4,7 @@ import { LegalPage } from "@/components/LegalPage";
 
 export const metadata: Metadata = { title: "Refund Policy · Komoray" };
 
-const CONTACT = "hello@komoray.com";
+const CONTACT = "info@komoray.com";
 
 // Its own page so a seller's check (and buyers) find it from the home page's footer (coach 19 Nov). Only what the Terms
 // already promise ("Payments" in app/terms/page.tsx, approved by the coach 18 Nov): change both together, never one.

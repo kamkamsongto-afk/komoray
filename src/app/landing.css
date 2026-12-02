@@ -195,6 +195,7 @@ body:has(.k-root) > div:has(> button[role="switch"]) { display: none; }
 .k-cta { height: 52px; padding: 0 24px; border: 0; border-radius: 999px; background: #B9F36A; color: #101114; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: transform .25s ease; }
 .k-cta:hover { transform: translateY(-2px); }
 .k-cta:disabled { opacity: .6; }
+a.k-cta { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; } /* the Start free link (2 Dec) looks as the button did */
 .k-formerror { margin: 8px 0 0; font-size: 14px; color: #F4F3EF; }
 .k-formnote { margin: 10px 0 0; font-size: 12px; color: #92949B; }
 .k-formnote a { text-decoration: underline; }

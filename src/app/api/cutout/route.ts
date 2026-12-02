@@ -134,7 +134,7 @@ async function changeCutout(key: string, windows: Window[], tier: CutoutTier, re
 	const now = await status(key);
 	if (now.status === "processing") return Response.json({ error: "The cutout is still being made. Please wait for it to finish." }, { status: 409 });
 
-	if (!access.unlimited && now.localRuns >= LOCAL_RUNS_PER_VIDEO) return Response.json({ error: "This video has been cut out too many times today. Please email hello@komoray.com." }, { status: 429 });
+	if (!access.unlimited && now.localRuns >= LOCAL_RUNS_PER_VIDEO) return Response.json({ error: "This video has been cut out too many times today. Please email info@komoray.com." }, { status: 429 });
 	const files = cutoutFiles(key);
 	// Another quality is about to be written over this one. Fast and Balanced are free to cut again, so
 	// failing to keep them mustn't waste the work just done on this computer. Slow was paid for: stop.
@@ -199,7 +199,7 @@ async function startBest(key: string, windows: Window[], access: Awaited<ReturnT
 	if (current && covered(windows, now.windows)) return Response.json({ status: "done", windows: now.windows });
 
 	if (!access.unlimited && now.runs >= CUTOUT_RUNS_PER_VIDEO) {
-		return Response.json({ error: `This video has been cut out ${CUTOUT_RUNS_PER_VIDEO} times with Slow. Please email hello@komoray.com for more.` }, { status: 429 });
+		return Response.json({ error: `This video has been cut out ${CUTOUT_RUNS_PER_VIDEO} times with Slow. Please email info@komoray.com for more.` }, { status: 429 });
 	}
 
 	// What an earlier Best cutout made is reused and not charged again. A Fast or Balanced matte is never reused.

@@ -11,5 +11,5 @@ export async function uploadLimitReached(supabase: SupabaseClient, user: User) {
 	const since = new Date(Date.now() - DAY_MS).toISOString();
 	const { count, error } = await supabase.from("projects").select("id", { count: "exact", head: true }).gte("created_at", since);
 	if (error) return "Could not check your uploads. Please try again.";
-	return (count ?? 0) >= UPLOADS_PER_DAY ? `You've reached ${UPLOADS_PER_DAY} uploads in 24 hours. Please try again later, or email hello@komoray.com for more.` : null;
+	return (count ?? 0) >= UPLOADS_PER_DAY ? `You've reached ${UPLOADS_PER_DAY} uploads in 24 hours. Please try again later, or email info@komoray.com for more.` : null;
 }

@@ -3,7 +3,7 @@ import { LegalPage } from "@/components/LegalPage";
 
 export const metadata: Metadata = { title: "Privacy Policy · Komoray" };
 
-const CONTACT = "hello@komoray.com";
+const CONTACT = "info@komoray.com";
 
 export default function PrivacyPage() {
 	return (
@@ -19,8 +19,6 @@ export default function PrivacyPage() {
 				<li>We never sell your data, and we never use your videos to train AI models.</li>
 				<li>Sharing the words you fix with other creators is off unless you turn it on, and it never includes who you are.</li>
 				<li>Payments go through Polar. We never see or keep your card number.</li>
-				{/* Until launch (coach 19 Nov). Take this line out when paid plans open. */}
-				<li>Until paid plans open, Komoray is in beta: beta videos are deleted automatically after 14 days.</li>
 				<li>Paid plans keep your files for as long as you pay, up to your storage. Free files are deleted after 30 days without use, and files of a plan that ended after 90 days. We email you first.</li>
 				<li>You can ask us to delete your data at any time.</li>
 			</ul>
@@ -28,8 +26,8 @@ export default function PrivacyPage() {
 			<h2>What we collect</h2>
 			<ul>
 				<li>
-					<strong>Early access list:</strong> if you join it on our home page, we keep your email address to invite you, and for nothing else.
-					Ask us any time to take it off.
+					<strong>Early access list:</strong> if you left your email address on our home page before Komoray opened, we keep it to reach you if you ever have a problem using Komoray,
+					and to know that you are a real person who has tried our service. Ask us any time to take it off.
 				</li>
 				<li>
 					<strong>Feedback:</strong> if you send us feedback, we keep your answers with your email address, to improve Komoray and to reply. Ask us any time to remove them.
@@ -90,7 +88,7 @@ export default function PrivacyPage() {
 			<p>We do not use advertising trackers. Your browser stores a few small settings for Komoray, such as whether you want desktop notifications.</p>
 
 			<h2>How we use it</h2>
-			<p>Only to run Komoray for you: to process your videos, keep you signed in, fix problems, answer your questions and, during the beta, see where people get stuck so we can improve it.</p>
+			<p>Only to run Komoray for you: to process your videos, keep you signed in, fix problems, answer your questions and see where people get stuck so we can improve it.</p>
 
 			<h2>Who helps us</h2>
 			<p>We use a few trusted services. Each one only gets what it needs for its job:</p>
@@ -130,7 +128,6 @@ export default function PrivacyPage() {
 
 			<h2>How long we keep it</h2>
 			<ul>
-				<li>Until paid plans open, Komoray is in beta: beta videos are deleted automatically after 14 days. From then, the rules below apply.</li>
 				<li>Your videos (the files you upload, their smaller copies, transcripts, translations and finished videos) are kept as the Terms of Service say under &ldquo;Storage&rdquo;:</li>
 				<li>On the Free plan, up to 5 GB, deleted if you don&apos;t open Komoray while signed in for 30 days in a row. We email you 7 days before.</li>
 				<li>On a paid plan, up to your plan&apos;s storage (Starter 200 GB, Pro 800 GB), for as long as your plan is active. We never delete them while you pay.</li>

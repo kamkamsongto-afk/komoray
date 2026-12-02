@@ -4,9 +4,9 @@
 // the own font and how many Brand Kits. Everything else is on for all.
 import { MAX_FILE_GB, MINUTES_PER_VIDEO } from "./limits";
 
-// Off until launch day: until then whoever isn't paying is on the beta's rules (invite only, 45 minutes in all), as
-// komoray.com is today. On: everyone signed in may use the studio, and whoever isn't paying is on Free.
-export const PLANS_LIVE = false;
+// Off: whoever isn't paying is on the beta's rules (invite only, 45 minutes in all). On (since 2 Dec): everyone signed in
+// may use the studio, and whoever isn't paying is on Free. The files of Free are only deleted once STORAGE_CLEANUP is "on".
+export const PLANS_LIVE = true; // launch (coach 2 Dec): everyone signed in is on Free, a plan is whatever they pay for
 
 export type PlanName = "beta" | "free" | "starter" | "pro";
 

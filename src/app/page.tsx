@@ -3,7 +3,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { AfterVideo, HeroDrop, LoopVideo } from "@/components/HomeMedia";
 import { CutoutCard, FrameCard, HelloWord, LayoutCard, LooksCard, PaceCard, ScriptDemo, ShapeCard, WordsDemo } from "@/components/LandingDemos";
-import { WaitlistForm } from "@/components/WaitlistForm";
 import { SITE_DESCRIPTION, SITE_TITLE, shareCard } from "@/lib/page-meta";
 import "./landing.css";
 
@@ -32,9 +31,9 @@ export default function Home() {
 						<a href="#effects">Effects</a>
 						<a href="#studio">Studio</a>
 						<Link href="/pricing">Pricing</Link>
-						<a className="k-pill" href="#access">
-							Get early access
-						</a>
+						<Link className="k-pill" href="/upload">
+							Start free
+						</Link>
 					</div>
 				</nav>
 				{/* Left: drop a video to try it. Right: the coach's raw take, and the same take cut with Komoray (20 Nov). */}
@@ -174,9 +173,11 @@ export default function Home() {
 						is <span className="k-lime">waiting.</span>
 					</h2>
 					<div className="k-finalform">
-						{/* Still invite only until PLANS_LIVE (lib/plans.ts), but it reads as a product about to sell, for Paddle's check (coach 19 Nov). */}
-						<p className="k-promise">In beta now. Your videos stay yours. We never sell your data, and we never use your videos to train AI models.</p>
-						<WaitlistForm />
+						{/* Open to everyone since PLANS_LIVE (coach 2 Dec): a way in, not a waiting list. */}
+						<p className="k-promise">Your videos stay yours. We never sell your data, and we never use your videos to train AI models.</p>
+						<Link className="k-cta" href="/upload">
+							Start free
+						</Link>
 					</div>
 					<footer className="k-foot">
 						<div>
@@ -184,7 +185,7 @@ export default function Home() {
 							<Link href="/refund">Refund Policy</Link>
 							<Link href="/privacy">Privacy</Link>
 							<Link href="/terms">Terms</Link>
-							<a href="mailto:hello@komoray.com">hello@komoray.com</a>
+							<a href="mailto:info@komoray.com">info@komoray.com</a>
 						</div>
 						<div style={{ display: "flex", alignItems: "center" }}>Built in public from Thailand</div>
 					</footer>

@@ -148,7 +148,7 @@ export async function accessFor(email?: string | null): Promise<AccessStatus> {
 // What to say when there are no minutes left (before an upload, and when a video needs more than is left).
 export function outOfMinutes(status: AccessStatus, needs?: number) {
 	if (status.plan === "beta" || !status.monthly) {
-		return needs ? `This video needs ${needs} minutes and you have ${status.left} of your beta minutes left. Need more? Email hello@komoray.com.` : OUT_OF_MINUTES;
+		return needs ? `This video needs ${needs} minutes and you have ${status.left} of your beta minutes left. Need more? Email info@komoray.com.` : OUT_OF_MINUTES;
 	}
 	const { last, waiting, resetsAt } = status.monthly;
 	const resets = last ? `Your plan ends ${shortDate(resetsAt)}.` : waiting ? "Your new minutes open once your payment is confirmed." : `Your minutes reset ${shortDate(resetsAt)}.`;
@@ -240,7 +240,7 @@ export async function startListening(key: string, email?: string | null): Promis
 		// A claim newer than the last job means that listen is still being started (the files left are the one before's).
 		const written = Boolean(started?.startedAt && started.startedAt >= (record.at ?? ""));
 		if (justClaimed(record.at, written, written && (done || failed), Date.now())) return { error: "This video is already being listened to. Please wait for it to finish.", status: 409 };
-		if (record.listens >= LISTENS_PER_VIDEO) return { error: `This video has been listened to ${LISTENS_PER_VIDEO} times. Please email hello@komoray.com for more.`, status: 429 };
+		if (record.listens >= LISTENS_PER_VIDEO) return { error: `This video has been listened to ${LISTENS_PER_VIDEO} times. Please email info@komoray.com for more.`, status: 429 };
 		// Only one of the requests that read this record gets to write it: sent together, each paid for speech-to-text and
 		// the record went up by one (26 Nov).
 		if (!(await writeIfSame(recordKey, JSON.stringify({ listens: record.listens + 1, at: new Date().toISOString() }), mark))) {
