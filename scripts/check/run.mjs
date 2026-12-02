@@ -188,7 +188,7 @@ const cases = {
 		{ colours: { color_primaries: "bt2020", color_transfer: "arib-std-b67", color_space: "bt2020nc" }, numbers: [9, 18, 9] },
 		{ colours: { color_primaries: "unknown", color_transfer: "something-new", color_space: "gbr" }, numbers: [1, 1, 1] },
 	],
-	wraps: [...["fade", "pop", "bounce", "pulse", "slideUp", "rollUp"].map((anim) => ({ anim })), ...["still", "fade", "flash", "zoom"].map((logo) => ({ logo }))],
+	wraps: [...["fade", "pop", "bounce", "pulse", "slideUp", "rollUp", "unroll"].map((anim) => ({ anim })), ...["still", "fade", "flash", "zoom"].map((logo) => ({ logo }))],
 	layout_file: many(150, (k) => ({
 		size: pick(SIZES),
 		picture: [Math.round(between(300, 4000)), Math.round(between(300, 4000))],

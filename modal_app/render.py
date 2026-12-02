@@ -401,7 +401,9 @@ BANNER_ANIMS = {
     "slideSide": {"fade_in": True, "slide": (-300, 0)},
     "pulse": {"fade_in": True},
     "rollUp": {"fade_in": False},  # travels up the whole screen while it shows (bannerRoll in banners.ts); banner_motion's roll
+    "unroll": {"fade_in": False},  # opens from its left edge (bannerReveal in banners.ts); banner_events adds the clip and the roll
 }
+UNROLL = {"seconds": 0.7, "margin": 16}  # UNROLL in banners.ts
 SLIDE_MS = 320
 PULSE_MS = 450
 # Where each banner place starts, share of the video's height, per shape (BANNER_TOP in banners.ts).
@@ -750,8 +752,9 @@ def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16"
         # Roll up: the whole box from just below the screen to just above it (bannerRoll). It is not turned: ASS would turn
         # it round a point that stays put while the words move.
         roll = (height - top, -tall - top) if b.get("anim") == "rollUp" else None
-        if roll:
-            turn = 0.0
+        unrolling = b.get("anim") == "unroll"
+        if roll or unrolling:
+            turn = 0.0  # Unroll is not turned either: the clip is a straight rectangle
         # Turned (rotate): every part turns round the box's middle. ASS turns anticlockwise, the preview clockwise, hence the minus.
         spin = f"\\org({centre:.1f},{box_middle:.1f})\\frz{-turn:g}" if turn else ""
         middles, at = [], top + pad_y
@@ -773,15 +776,30 @@ def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16"
         anim, seconds = b.get("anim") or "fade", end - start
         grows = anim in ("pop", "bounce", "pulse")
         layer += 2
+        # Unroll (bannerReveal): a clip from the box's left edge to its right, widening evenly, and a small roll at the cut.
+        # The cut starts and ends a margin outside the box (and its outline), as banners.ts' UNROLL.margin.
+        opens, rolled = "", None
+        if unrolling:
+            m = UNROLL["margin"] + stroke
+            open_ms = int(min(UNROLL["seconds"], seconds) * 1000)
+            left, wide = centre - box_width / 2 - m, box_width + 2 * m
+            y0, y1 = top - m, top + tall + m
+            opens = f"\\clip({left:.1f},{y0:.1f},{left:.1f},{y1:.1f})\\t(0,{open_ms},\\clip({left:.1f},{y0:.1f},{left + wide:.1f},{y1:.1f}))"
+            rolled = (left, left + wide, open_ms)
         if len(rows) > 1 and grows:
             # Growing as one piece: libass grows each line around its own middle, so the rows would come apart
             # from the box. Here every frame puts them where the box's growth takes them (banner_pose).
             events += banner_frames(b, rows, looks, box, fill, ink, centre, box_middle, middles, size, float(b.get("opacity") or 1), layer - 2, shifts, edge, turn)
             continue
         if not b.get("noBox"):
-            events.append(f"Dialogue: {layer - 2},{ass_time(start)},{ass_time(end)},Banner,,0,0,0,,{{\\an5{spin}\\bord0\\shad0{fill}{banner_motion(anim, centre, box_middle, seconds, 1, fades_of(b), roll)}\\p1}}{box}{{\\p0}}")
+            events.append(f"Dialogue: {layer - 2},{ass_time(start)},{ass_time(end)},Banner,,0,0,0,,{{\\an5{spin}\\bord0\\shad0{fill}{banner_motion(anim, centre, box_middle, seconds, 1, fades_of(b), roll)}{opens}\\p1}}{box}{{\\p0}}")
         for (row_text, _), middle, look, shift in zip(rows, middles, looks, shifts):
-            events.append(f"Dialogue: {layer - 1},{ass_time(start)},{ass_time(end)},Banner,,0,0,0,,{{{NO_WRAP}\\an5{spin}{edge}\\shad0\\1c{ink}{look}{banner_motion(anim, centre + shift, middle, seconds, size, fades_of(b), roll)}}}{row_text}")
+            events.append(f"Dialogue: {layer - 1},{ass_time(start)},{ass_time(end)},Banner,,0,0,0,,{{{NO_WRAP}\\an5{spin}{edge}\\shad0\\1c{ink}{look}{banner_motion(anim, centre + shift, middle, seconds, size, fades_of(b), roll)}{opens}}}{row_text}")
+        if rolled:
+            # The roll standing at the cut, as long as the opening takes; as wide as Topics' roll, a little taller than the box.
+            bar_w, bar_h = max(4.0, tall * 0.14), tall * 1.1
+            bar_ink = ink if b.get("noBox") else ass_colour(background)
+            events.append(f"Dialogue: {layer - 1},{ass_time(start)},{ass_time(start + rolled[2] / 1000)},Banner,,0,0,0,,{{\\an5\\bord0\\shad0\\1c{bar_ink}\\move({rolled[0]:.1f},{box_middle:.1f},{rolled[1]:.1f},{box_middle:.1f},0,{rolled[2]})\\p1}}{rounded_box(bar_w, bar_h, bar_w / 2)}{{\\p0}}")
     return events
 
 
@@ -2563,6 +2581,23 @@ def layout_ease_expr(l: dict, layouts: list[dict], t: str = "t") -> str:
     return f"if(lt({u},0.5),4*pow({u},3),1-pow(2-2*{u},3)/2)"
 
 
+LAYOUT_FILE_BLUR = (0, 40)  # LAYOUT.fileBlur in layout.ts: px of the video
+LAYOUT_FILE_DARK = (0.0, 0.9)  # LAYOUT.fileDark
+
+
+def layout_file_backdrop(blur: int, dark: float, ow: int, oh: int) -> str:
+    """The other part's picture as a background (fileBlur, fileDark; layout.ts). Blurred small and blown up again as Frame Me's
+    Blur is (the same look for a fraction of the work), a little bigger than its part and cut back to it, so the blur's soft
+    edge stays outside: the preview does the same (scale by 1 + 4 x the blur / the part's shorter side). Then black over it."""
+    out = ""
+    if blur > 0:
+        grow = 1 + 4 * blur / min(ow, oh)
+        out += f"scale=trunc(iw/8)*2:trunc(ih/8)*2,gblur=sigma={blur / 4:g},scale=trunc({ow * grow:.3f}/2)*2:trunc({oh * grow:.3f}/2)*2:flags=bilinear,crop={ow}:{oh},"
+    if dark > 0:
+        out += f"drawbox=c=black@{dark:.2f}:t=fill,"
+    return out
+
+
 def layout_filters(parts: list[str], base: str, size: tuple[int, int], layouts: list[dict], inputs: list[int | None], every: list[dict] | None = None) -> str:
     """Layout: for each layout's time, the picture so far (the speaker and the Cutout layers) is moved, never scaled, so
     the point (meX, meY) sits in the middle of the speaker's part, and the other part (a project picture or clip filling
@@ -2616,6 +2651,8 @@ def layout_filters(parts: list[str], base: str, size: tuple[int, int], layouts: 
             fx, fy = (min(1.0, max(0.0, float(l.get(k, 0.5)))) for k in ("fileX", "fileY"))
             grow = f"max({ow}/iw,{oh}/ih)*{z:g}"
             cut = f"crop={ow}:{oh}:x='clip(iw*{fx:g}-{ow / 2:g},0,iw-{ow})':y='clip(ih*{fy:g}-{oh / 2:g},0,ih-{oh})'"
+            blur = min(LAYOUT_FILE_BLUR[1], max(LAYOUT_FILE_BLUR[0], js_round(float(l.get("fileBlur") or 0))))
+            dark = min(LAYOUT_FILE_DARK[1], max(LAYOUT_FILE_DARK[0], float(l.get("fileDark") or 0)))
             turn = float(l.get("fileRotate") or 0)
             if turn:
                 # Turned around its part's middle (fileRotate, as the preview): a square big enough for any angle is cut
@@ -2631,6 +2668,7 @@ def layout_filters(parts: list[str], base: str, size: tuple[int, int], layouts: 
             parts.append(
                 f"[{inputs[j]}:v]{to_video_rate(l, l.get('media') == 'video')},{hold}trim=duration={d:.3f},scale=w='ceil(iw*{grow}/2)*2':h='ceil(ih*{grow}/2)*2',"
                 f"{cut},setsar=1,"
+                f"{layout_file_backdrop(blur, dark, ow, oh)}"
                 f"{layout_file_zoom(l, d, (ow, oh))}format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[lyf{j}]"
             )
         else:

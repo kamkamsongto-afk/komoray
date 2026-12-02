@@ -3,7 +3,7 @@
 import { Pause, Play, RotateCw } from "lucide-react";
 import { Anton, Bebas_Neue, Chakra_Petch, Fira_Sans, Kanit, Mitr, Poppins, Prompt, Sarabun, Itim, Sriracha, Pattaya, Chonburi, Charm, Mali, Bai_Jamjuree, K2D, Krub, Kodchasan, Trirong, Maitree, Bangers, Pacifico, Lobster, Abril_Fatface, Alfa_Slab_One, Righteous, Archivo_Black, Titan_One } from "next/font/google";
 import { type CSSProperties, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
-import { BANNER_ANIMS, BANNER_FILE, BANNER_SCALE, BANNER_TOP, type Banner, bannerFileSrc, bannerFit, bannerInk, bannerMotion, bannerPad, bannerRoll, bannerRows, bannerStrokeShadow, bannerTall } from "@/lib/banners";
+import { BANNER_ANIMS, BANNER_FILE, BANNER_SCALE, BANNER_TOP, type Banner, bannerFileSrc, bannerFit, bannerInk, bannerMotion, bannerPad, bannerReveal, bannerRoll, bannerRows, bannerStrokeShadow, bannerTall, UNROLL } from "@/lib/banners";
 import type { Graphic } from "@/lib/graphics";
 import { FrontOutline } from "./FrontOutline";
 import { GraphicLayer } from "./GraphicLayer";
@@ -1005,10 +1005,15 @@ mode === "move"
 					...(l.fileRotate && { transform: `rotate(${l.fileRotate}deg)`, transformOrigin: `${(box.w / 2 - place.x) * scale}px ${(box.h / 2 - place.y) * scale}px` }),
 				}
 			: { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" };
+		// The picture as a background: blurred (blown up a little so the blur's soft edge stays outside, as layout_file_backdrop
+		// in render.py does) and dimmed (black over it).
+		const blur = (l.fileBlur ?? 0) * scale;
+		const grow = blur > 0 ? 1 + (4 * blur) / Math.min(box.w * scale, box.h * scale) : 1;
 		return (
 			<div className="pointer-events-none overflow-hidden" style={{ ...at(box), background: l.color }}>
 				{/* Zoom, pan or tilt (layoutFileWindow, lib/bg-motion.ts), as layout_file_zoom in render.py. */}
 <div className="absolute inset-0 overflow-hidden" style={bgStyle(layoutFileWindow(l, outTime))}>
+					<div className="absolute inset-0" style={blur > 0 ? { filter: `blur(${blur}px)`, transform: `scale(${grow})` } : undefined}>
 					{src &&
 						(l.media === "video" ? (
 							<InsertClip src={src} at={outTime - l.start} from={l.clipFrom} playing={playing} style={fill} onRatio={seen} volume={soundOf(l)} length={l.end - l.start} />
@@ -1016,6 +1021,8 @@ mode === "move"
 							// eslint-disable-next-line @next/next/no-img-element -- a private link to the customer's own upload
 							<img src={src} alt="" style={fill} onLoad={(e) => e.currentTarget.naturalHeight && seen(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
 						))}
+					</div>
+					{src && l.fileDark ? <div className="absolute inset-0" style={{ background: `rgba(0,0,0,${l.fileDark})` }} /> : null}
 				</div>
 			</div>
 		);
@@ -1193,6 +1200,11 @@ const padY = (pad / 2) * size;
 						const tall = bannerTall(b, size);
 						const restTop = b.x !== undefined && b.y !== undefined ? b.y * H - tall / 2 : Math.round(BANNER_TOP[subtitle.format][b.place] * H) - padY;
 						const rolled = rolling ? bannerRoll(b, outTime, H, restTop, tall) : 0;
+						// Unroll: opened from its left edge to its right, evenly, behind a small roll at the cut (render.py's clip and roll).
+						// The cut runs from a margin left of the box to a margin right of it, the margin grown by a line round the letters.
+						const unrolling = Boolean(BANNER_ANIMS[b.anim ?? "fade"].unroll);
+						const open = unrolling ? bannerReveal(b, outTime) : 1;
+						const cutMargin = UNROLL.margin + (b.stroke ?? 0) * size;
 						// One box around all its rows (coach, 11 Nov: two lines were two boxes), as banner_events draws it: rows
 						// row-size tall, lineGap apart, inside the padding; never shorter than its tallest row. It arrives as one
 						// piece, around the box's middle (render.py works that out frame by frame for the growing kinds).
@@ -1231,7 +1243,7 @@ const padY = (pad / 2) * size;
 									onClick={(e) => movable && e.stopPropagation()}
 									onPointerDown={(e) => movable && startBannerDrag(e, b, "move", rolled / H)}
 									// Roll up moves the whole frame, so the box you grab goes where the letters are.
-									style={{ ...(rolling ? { transform: `translateY(${rolled}px)` } : b.rotate ? { transform: `rotate(${b.rotate}deg)` } : {}), ...(movable ? { pointerEvents: "auto", cursor: "move", touchAction: "none", outline: "4px dashed rgba(255,255,255,0.8)", outlineOffset: 8 } : {}) }}
+									style={{ ...(rolling ? { transform: `translateY(${rolled}px)` } : b.rotate && !unrolling ? { transform: `rotate(${b.rotate}deg)` } : {}), ...(open < 1 ? { clipPath: `inset(${-cutMargin}px calc(${100 * (1 - open)}% + ${cutMargin * (1 - 2 * open)}px) ${-cutMargin}px ${-cutMargin}px)` } : {}), ...(movable ? { pointerEvents: "auto", cursor: "move", touchAction: "none", outline: "4px dashed rgba(255,255,255,0.8)", outlineOffset: 8 } : {}) }}
 									title={movable ? "Drag to move. Drag the corner to make it bigger or smaller." : undefined}
 								>
 									<span style={box}>
@@ -1259,7 +1271,14 @@ lineHeight: `${row.size * size}px`,
 											);
 										})}
 									</span>
-									{movable && !rolling && (
+									{open < 1 && (
+										<span
+											aria-hidden
+											className="absolute"
+											style={{ left: `calc(${100 * open}% + ${cutMargin * (2 * open - 1)}px)`, top: -tall * 0.05, width: Math.max(4, tall * 0.14), height: tall * 1.1, borderRadius: Math.max(4, tall * 0.14) / 2, transform: "translateX(-50%)", background: b.noBox ? (b.ink ?? bannerInk(b.color ?? subtitle.color)) : (b.color ?? subtitle.color) }}
+										/>
+									)}
+									{movable && !rolling && !unrolling && (
 										<span
 											onPointerDown={(e) => startBannerDrag(e, b, "rotate")}
 											title="Drag round to turn it"

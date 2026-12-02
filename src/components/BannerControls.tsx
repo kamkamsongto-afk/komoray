@@ -74,6 +74,7 @@ const BANNER_ANIM_BUTTONS: Record<BannerAnim, { name: string; note: string }> = 
 	slideSide: { name: "Side", note: "Slides in from the side" },
 	pulse: { name: "Pulse", note: "Beats while it shows" },
 	rollUp: { name: "Roll up", note: "Travels up the whole screen, like film credits" },
+	unroll: { name: "Unroll", note: "Opens from the left, like a scroll" },
 };
 
 // The editor's Banners box: add a price tag, a call to action or "follow me" at the spot the
@@ -332,12 +333,13 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 			<>
 				<AppearanceCard
 					choices={(Object.keys(BANNER_ANIMS) as BannerAnim[])
-						.filter((a) => b.kind !== "file" || !BANNER_ANIMS[a].roll)
+						.filter((a) => b.kind !== "file" || !(BANNER_ANIMS[a].roll || BANNER_ANIMS[a].unroll))
 						.map((a) => ({ id: a, ...BANNER_ANIM_BUTTONS[a], sample: (run: number) => <BannerSample anim={a} run={run} /> }))}
 					value={anim}
 					onPick={(a) => update(b.id, { anim: a })}
 				>
 					{now.roll && <span className="text-[11px] text-foreground/60">It travels for as long as it shows: make it longer to go slower.</span>}
+					{now.unroll && <span className="text-[11px] text-foreground/60">It opens in under a second, then stays. Rotate doesn&apos;t apply to it.</span>}
 				</AppearanceCard>
 				{now.roll ? (
 					<ToolGroup tone={1} title="Transition">
@@ -408,7 +410,7 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 				{swatches(b, "Text", "ink", b.ink ?? bannerInk(b.color ?? brand))}
 				{range(b, "Size", b.scale ?? 1, BANNER_SCALE.min, BANNER_SCALE.max, 0.05, `${Math.round((b.scale ?? 1) * 100)}%`, (n) => update(b.id, { scale: n }))}
 				{range(b, "Line gap", b.lineGap ?? 0, BANNER_LINE_GAP.min, BANNER_LINE_GAP.max, 2, String(b.lineGap ?? 0), (n) => update(b.id, { lineGap: n }))}
-				{!BANNER_ANIMS[b.anim ?? "fade"].roll && range(b, "Rotate", b.rotate ?? 0, BANNER_ROTATE.min, BANNER_ROTATE.max, 1, `${Math.round(b.rotate ?? 0)}°`, (n) => update(b.id, { rotate: n || undefined }))}
+				{!(BANNER_ANIMS[b.anim ?? "fade"].roll || BANNER_ANIMS[b.anim ?? "fade"].unroll) && range(b, "Rotate", b.rotate ?? 0, BANNER_ROTATE.min, BANNER_ROTATE.max, 1, `${Math.round(b.rotate ?? 0)}°`, (n) => update(b.id, { rotate: n || undefined }))}
 				<div className="flex items-center gap-2 text-xs text-foreground/70">
 					<span className="w-16 shrink-0">Align</span>
 					{(

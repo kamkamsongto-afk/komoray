@@ -360,6 +360,13 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 									</button>
 								</>
 							)}
+							{l.file && (
+								// The picture as a background (coach 3 Dec): blurred and dimmed, as layout_file_backdrop does in the video.
+								<>
+									{row("Blur", range(l.fileBlur ?? 0, LAYOUT.fileBlur.min, LAYOUT.fileBlur.max, 1, `${l.fileBlur ?? 0}px`, (fileBlur) => update(l.id, { fileBlur: fileBlur || undefined })), () => update(l.id, { fileBlur: undefined }))}
+									{row("Dark", range(l.fileDark ?? 0, LAYOUT.fileDark.min, LAYOUT.fileDark.max, 0.05, percent(l.fileDark ?? 0), (fileDark) => update(l.id, { fileDark: fileDark || undefined })), () => update(l.id, { fileDark: undefined }))}
+								</>
+							)}
 							{l.file && l.media === "video" && (
 								<div className="flex items-center gap-2 text-xs text-foreground/70">
 									<span className="w-16 shrink-0">Sound</span>

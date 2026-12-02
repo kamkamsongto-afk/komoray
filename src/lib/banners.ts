@@ -54,9 +54,10 @@ export type Banner = {
 } & Fades & SubtitlePlace; // Fade in / Fade out switches (lib/fades.ts). Added 20 Nov
 
 // How a banner arrives. Same keyframes as BANNER_ANIMS in render.py, which writes them as ASS tags.
-export type BannerAnim = "fade" | "pop" | "bounce" | "slideUp" | "slideSide" | "pulse" | "rollUp";
+export type BannerAnim = "fade" | "pop" | "bounce" | "slideUp" | "slideSide" | "pulse" | "rollUp" | "unroll";
 // roll: it travels up the whole screen for as long as it shows, as a film's closing titles (bannerRoll; coach 24 Nov).
-export const BANNER_ANIMS: Record<BannerAnim, { name: string; keys?: [number, number][]; fadeIn: boolean; slide?: [number, number]; roll?: true }> = {
+// unroll: its box and words come out from the left edge, as a scroll opens, behind a small roll at the cut (bannerReveal; coach 3 Dec).
+export const BANNER_ANIMS: Record<BannerAnim, { name: string; keys?: [number, number][]; fadeIn: boolean; slide?: [number, number]; roll?: true; unroll?: true }> = {
 	fade: { name: "Fade in", fadeIn: true },
 	pop: { name: "Pop", fadeIn: false, keys: [[0, 60], [140, 112], [260, 100]] },
 	bounce: { name: "Bounce", fadeIn: false, keys: [[0, 30], [180, 118], [300, 92], [420, 104], [520, 100]] },
@@ -64,7 +65,12 @@ export const BANNER_ANIMS: Record<BannerAnim, { name: string; keys?: [number, nu
 	slideSide: { name: "Slide in from the side", fadeIn: true, slide: [-300, 0] },
 	pulse: { name: "Pulse", fadeIn: true },
 	rollUp: { name: "Roll up", fadeIn: false, roll: true }, // words only: an uploaded banner is not offered it
+	unroll: { name: "Unroll", fadeIn: false, unroll: true }, // words only too; not turned (rotate does not apply)
 };
+// Unroll: seconds it takes (shorter if the banner is), and px past the box that the cut starts and ends at (more with a line round the letters). Same as UNROLL in render.py.
+export const UNROLL = { seconds: 0.7, margin: 16 };
+// How far Unroll has the banner opened at final-video second t, 0..1, evenly. The roll's width and height are those of Topics' Unroll (a share of the box's height).
+export const bannerReveal = (b: Pick<Banner, "start" | "end">, t: number) => Math.min(1, Math.max(0, (t - b.start) / Math.min(UNROLL.seconds, b.end - b.start)));
 const SLIDE_MS = 320;
 const PULSE_MS = 450; // up to 108% and back, again and again
 const scaleOn = (keys: [number, number][], ms: number) => {

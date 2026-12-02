@@ -1,7 +1,7 @@
 "use client";
 
 // The small moving pictures in the Appearance cards, moved by the very formulas the preview uses for the item.
-import { BANNER_ANIMS, type Banner, type BannerAnim, bannerMotion, bannerRoll } from "@/lib/banners";
+import { BANNER_ANIMS, type Banner, type BannerAnim, bannerMotion, bannerReveal, bannerRoll } from "@/lib/banners";
 import { type BehindFx, type BehindSpeed, behindMotion, type BehindText, runText } from "@/lib/behind";
 import { LAYOUT, type LayoutEnter } from "@/lib/layout";
 import { useSampleClock } from "./AppearanceCard";
@@ -14,6 +14,26 @@ export function BannerSample({ anim, run }: { anim: BannerAnim; run: number }) {
 	const move = bannerMotion(b, at);
 	// A box 60 x 26 at rest in a 100 x 100 stage; bannerMotion's px are those of a 1080 wide video.
 	const y = BANNER_ANIMS[anim].roll ? 37 + bannerRoll(b, at, 100, 37, 26) : 37 + move.y * 0.15;
+	if (BANNER_ANIMS[anim].unroll) {
+		// Opened from the left, a small roll at the cut (the sample holds a second, then starts again).
+		const open = bannerReveal(b, at);
+		return (
+			<svg viewBox="0 0 100 100" className="aspect-square w-full">
+				<defs>
+					<clipPath id="unroll-sample">
+						<rect x={20} y={20} width={60 * open} height={60} />
+					</clipPath>
+				</defs>
+				<g transform="translate(50 50)" clipPath="url(#unroll-sample)">
+					<g transform="translate(-50 -50)">
+						<rect x={20} y={37} width={60} height={26} rx={6} fill="currentColor" opacity={0.25} />
+						<rect x={30} y={47} width={40} height={6} rx={3} fill="currentColor" />
+					</g>
+				</g>
+				{open < 1 && <rect x={20 + 60 * open - 1.5} y={35} width={3} height={30} rx={1.5} fill="currentColor" />}
+			</svg>
+		);
+	}
 	return (
 		<svg viewBox="0 0 100 100" className="aspect-square w-full">
 			<g transform={`translate(${50 + move.x * 0.15} ${y + 13}) scale(${move.scale})`} opacity={move.opacity}>
