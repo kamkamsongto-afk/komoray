@@ -6,7 +6,9 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 type MailEnv = { BREVO_API_KEY?: string };
 export type MailResult = "sent" | "not set up" | "failed";
 
-const FROM = { name: "Komoray", email: "hello@komoray.com" };
+// The sender and where replies go (coach 2 Dec): info@, a name for customers, kept apart from hello@, which Polar and the
+// accounts know. Both reach the same inbox through Cloudflare Email Routing. Verified in Brevo, with DKIM and DMARC.
+const FROM = { name: "Komoray", email: "info@komoray.com" };
 
 export async function sendMail(to: string, subject: string, text: string, html: string): Promise<MailResult> {
 	const key = (getCloudflareContext().env as unknown as MailEnv).BREVO_API_KEY;
