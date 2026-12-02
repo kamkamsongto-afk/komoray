@@ -269,16 +269,18 @@ cases.draws = many(112, (k) => {
 
 // Topics lists (2 Dec): every look and movement, 1 to 10 points, some said and some not, frame by frame while they come
 // in and after. What is on each frame: every shape's corners, colour and strength, every bit of text's place and size.
-cases.topics = many(96, (k) => {
-	const layouts = Object.keys(topicsLib.TOPIC_LAYOUTS);
+// Second round (2 Dec): the eight movements, Plain / Tag (and the old names they replaced), corners, numbers, the
+// Pyramid's order, Still show all.
+cases.topics = many(160, (k) => {
+	const layouts = [...Object.keys(topicsLib.TOPIC_LAYOUTS), "bars", "ring"];
 	const [width, height] = pick(SIZES);
 	const start = ms(between(0, 6));
 	const end = ms(start + between(1, 20));
 	const n = 1 + Math.floor(random() * 10);
 	const topics = many(n, (i) => pick(["Hook", "ข้อแรก สำคัญที่สุด", "Price {x}", "  ", "A much longer point to read", `Point ${i + 1}`]));
 	const reveals = random() < 0.3 ? undefined : many(n, (i) => ms(start + ((end - start) * (i + random() * 0.5)) / (n + 1)));
-	const g = { id: "t", kind: "topics", start, end, layout: layouts[k % layouts.length], motion: pick(["pop", "slide", "rise"]), topics, x: ms(between(0.1, 0.9)), y: ms(between(0.1, 0.9)), size: pick([0.4, 0.7, 1]), text: pick([24, 46, 90]), color: "#FFFFFF", ink: "#111111", accent: pick(["#FFE600", "#FF4D8D"]), dim: random() < 0.7, ...(random() < 0.3 && { fadeIn: false }), ...(random() < 0.3 && { fadeOut: false }), ...(reveals && { reveals }) };
-	const frames = [...many(8, (i) => Math.floor((start + ((end - start) * i) / 7) * FPS)), ...(reveals ?? []).flatMap((r) => [Math.ceil(r * FPS), Math.ceil(r * FPS) + 3, Math.ceil(r * FPS) + 9])];
+	const g = { id: "t", kind: "topics", start, end, layout: layouts[k % layouts.length], motion: pick(Object.keys(topicsLib.TOPIC_MOTIONS)), topics, round: pick([0, 0.35, 1, undefined]), numbers: random() < 0.6, order: pick(["top", "bottom"]), when: pick(["said", "all", "even", "word"]), x: ms(between(0.1, 0.9)), y: ms(between(0.1, 0.9)), size: pick([0.4, 0.7, 1]), text: pick([24, 46, 90, 140]), color: "#FFFFFF", ink: "#111111", accent: pick(["#FFE600", "#FF4D8D"]), dim: random() < 0.7, ...(random() < 0.3 && { fadeIn: false }), ...(random() < 0.3 && { fadeOut: false }), ...(reveals && { reveals }) };
+	const frames = [...many(8, (i) => Math.floor((start + ((end - start) * i) / 7) * FPS)), ...(reveals ?? []).flatMap((r) => [Math.ceil(r * FPS), Math.ceil(r * FPS) + 1, Math.ceil(r * FPS) + 3, Math.ceil(r * FPS) + 5, Math.ceil(r * FPS) + 9, Math.ceil(r * FPS) + 17])];
 	return { graphic: g, width, height, frames };
 });
 

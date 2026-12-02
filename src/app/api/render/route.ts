@@ -35,7 +35,7 @@ import { watermarkOn } from "@/lib/watermark-on";
 const LINK_SECONDS = 3600;
 // Part of every video's fingerprint (below). Change it whenever render.py makes the same edits look different
 // (a fix or a new look): else a press that changed nothing hands back the video made before the fix.
-const RENDER_REV = "2026-12-02a"; // p (2 Dec): the Tight pace cuts from 0.2 s, and a retyped word over a pause that long is timed on its longest stretch of speech; o (29 Nov): an added clip at 24, 25 or 50 fps is blended to 30 instead of repeating or dropping frames; n (29 Nov): every part of a video carries the same colour label (Facebook froze where it changed); m (28 Nov): letters sit where the preview draws them (each font's own heights), the Box look's box is the preview's size, Russian two rows a line apart; l (28 Nov): the preview makes the subtitle lines, each fitting one row; close rows of Two lines keep their order; k (28 Nov): a long banner row or channel name with spaces is never broken in two by itself; j (28 Nov): the opening pieces' sound stays with the picture when a phone's sound starts after it; i (26 Nov): "บาท" stays on the line of a long number that takes longer to say than a line may last; h (25 Nov): a Highlight line never starts before itself (it showed over the line before) and Bounce words stay inside their line; g (25 Nov): a background zoomed smaller than its space shows its colour round it, not its own edge smeared; f (24 Nov): banners (20 lines shrunk to fit, stroke, rotate, padding), background movement, Layout zoom/line-break fallback; e (22-23 Nov): subtitle lines never end on a leaning word or split a number from its unit, and "บาท" never starts one (coach 22-23 Nov); Layout zoom (meZoom) is new, old layouts unchanged. a: English lines never end on a word that leads on ("I", "the"), break at , . or a pause. b: two spaces typed = a new line; retyped English words keep their times. c: an English line ended by a pause gives a leading word ("I") to the next. d: a word half cut by hand still shows in the subtitles
+const RENDER_REV = "2026-12-02b"; // q (2 Dec): Topics in eight movements, Plain / Tag / a Pyramid to its tip / a Funnel with its spout, each list in its own font; p (2 Dec): the Tight pace cuts from 0.2 s, and a retyped word over a pause that long is timed on its longest stretch of speech; o (29 Nov): an added clip at 24, 25 or 50 fps is blended to 30 instead of repeating or dropping frames; n (29 Nov): every part of a video carries the same colour label (Facebook froze where it changed); m (28 Nov): letters sit where the preview draws them (each font's own heights), the Box look's box is the preview's size, Russian two rows a line apart; l (28 Nov): the preview makes the subtitle lines, each fitting one row; close rows of Two lines keep their order; k (28 Nov): a long banner row or channel name with spaces is never broken in two by itself; j (28 Nov): the opening pieces' sound stays with the picture when a phone's sound starts after it; i (26 Nov): "บาท" stays on the line of a long number that takes longer to say than a line may last; h (25 Nov): a Highlight line never starts before itself (it showed over the line before) and Bounce words stay inside their line; g (25 Nov): a background zoomed smaller than its space shows its colour round it, not its own edge smeared; f (24 Nov): banners (20 lines shrunk to fit, stroke, rotate, padding), background movement, Layout zoom/line-break fallback; e (22-23 Nov): subtitle lines never end on a leaning word or split a number from its unit, and "บาท" never starts one (coach 22-23 Nov); Layout zoom (meZoom) is new, old layouts unchanged. a: English lines never end on a word that leads on ("I", "the"), break at , . or a pause. b: two spaces typed = a new line; retyped English words keep their times. c: an English line ended by a pause gives a leading word ("I") to the next. d: a word half cut by hand still shows in the subtitles
 
 async function fingerprintOf(parts: unknown) {
 	const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(parts)));
@@ -80,6 +80,7 @@ export async function POST(request: Request) {
 		frames?: FrameMe[];
 		layouts?: VideoLayout[];
 		graphics?: Graphic[];
+		language?: string; // what it was listened in: Topics hears its numbers in it (lib/topics.ts)
 	} & HandEdits>(
 		siblingKey(key, "edit.json"),
 	);
@@ -111,7 +112,7 @@ export async function POST(request: Request) {
 	// never another font in its place, as for the logo.
 	const subtitleStyle = readStyle(edit.style);
 	// Subtitles, each banner and each of Cutout's texts.
-	const ownFonts = [subtitleStyle.font === "own" ? subtitleStyle.ownFont : undefined, ...[...(edit.banners ?? []), ...(edit.cutout?.texts ?? [])].map((b) => (b.font === "own" ? b.ownFont : undefined))];
+	const ownFonts = [subtitleStyle.font === "own" ? subtitleStyle.ownFont : undefined, ...[...(edit.banners ?? []), ...(edit.cutout?.texts ?? [])].map((b) => (b.font === "own" ? b.ownFont : undefined)), ...(edit.graphics ?? []).map((g) => (g.kind === "topics" && g.font === "own" ? g.ownFont : undefined))];
 	const pinnedFonts = new Map(ownFonts.flatMap((f) => (!sound && f?.file && MY_FILE_ID.test(f.file) ? [[f.file, f.family] as const] : [])));
 	let fontFiles: Record<string, string> = {};
 	const lostFonts = new Set<string>(); // own fonts deleted from My files since this video pinned them
@@ -262,7 +263,7 @@ export async function POST(request: Request) {
 			// Modal just removes every cut, so hand it the deleted words and the timeline's hand cuts as cuts too,
 			// and the words already fixed: it only uses them for subtitles.
 			// faces: frame wide videos around the speaker, as the preview does (lib/framing.ts).
-			edit: { ...edit, ...(lines && { lines }), graphics: withTopicReveals(edit.graphics, fixedWords(edit.words, edit.fixes, undefined, edit.deleted), keepSegments(edit.duration, allCuts(edit))), cuts: allCuts(edit), words: fixedWords(edit.words, edit.fixes, cutThaiWords, edit.deleted), faces: await getJson<Faces>(siblingKey(key, "faces.json")), cutout, bannerFiles, frameFiles, ...(part && { part }), ...(sound && { soundOnly: true }) },
+			edit: { ...edit, ...(lines && { lines }), graphics: withTopicReveals(edit.graphics, fixedWords(edit.words, edit.fixes, undefined, edit.deleted), keepSegments(edit.duration, allCuts(edit)), edit.language), cuts: allCuts(edit), words: fixedWords(edit.words, edit.fixes, cutThaiWords, edit.deleted), faces: await getJson<Faces>(siblingKey(key, "faces.json")), cutout, bannerFiles, frameFiles, ...(part && { part }), ...(sound && { soundOnly: true }) },
 			// How the subtitles look, from the editor (lib/subtitle-style.ts).
 			style,
 			// Modal only ever gets these one-file, time-limited links, never our R2 keys.

@@ -455,6 +455,21 @@ if (bugs.includes("`ALL_JOBS`")) {
 			["tight", "natural", 0.33, null, null, 2, 1, 0],
 		);
 	});
+	check("Topics: numbers heard in the video's language and English; \"one\" that is \"a\" needs a lead word (2 Dec)", () => {
+		const t = lib("src/lib/topics");
+		const seg = [{ from: 0, frames: 30 * 60, trim: 0 }];
+		const say = (...words) => words.map((text, i) => ({ text, start: 1 + i * 0.5, end: 1.3 + i * 0.5 }));
+		const list = (extra = {}) => ({ start: 0, end: 60, topics: ["a", "b", "c"], when: "said", cue: "", ...extra });
+		return same(
+			[
+				["nove", "tres", "Două", "ข้อ3", "three", "Number", "один"].map((w, i) => t.spokenNumber(w, ["it", "pt", "ro", "th", "es", "en", "ru"][i])),
+				t.topicHeard(list(), say("one", "of", "them", "two", "three"), seg),
+				t.topicHeard(list(), say("number", "one", "two", "three"), seg),
+				t.topicHeard(list({ when: "word", cue: "ข้อที่" }), say("ที่", "1", "ข้อ", "ที่", "1", "ข้อที่2", "สาม", "ข้อที่", "สาม"), seg),
+			],
+			[[9, 3, null, 3, 3, null, 1], [null, 2.5, 3], [1.5, 2, 2.5], [3, 3.5, 5]],
+		);
+	});
 }
 
 console.log(failed ? `\n${failed} rule check(s) failed.` : "\nAll rule checks pass.");

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Download, Redo2, Sparkles, Undo2, X } from "lucide-react";
+import { Check, Download, Redo2, Sparkles, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { HomeLogo } from "@/components/HomeLogo";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -25,6 +25,7 @@ import type { FrameMe } from "@/lib/frame-me";
 import type { VideoLayout } from "@/lib/layout";
 import type { RenderPart } from "@/lib/render-part";
 import { useCutout } from "@/lib/use-cutout";
+import { roomFrames } from "@/lib/topics";
 import type { Faces } from "@/lib/framing";
 import { type Pace, PADDING } from "@/lib/silences";
 import { ding } from "@/lib/ding";
@@ -745,9 +746,15 @@ export default function EditPage() {
 	const changeGraphics = useCallback(
 		(graphics: Graphic[]) => {
 			remember("graphics");
-			setAnalysis((a) => (a ? { ...a, graphics } : a));
+			// A Topics list's Make room frame keeps to the list's strip, and goes with it (roomFrames).
+			let frames: FrameMe[] | null = null;
+			setAnalysis((a) => {
+				if (!a) return a;
+				frames = roomFrames(a.frames ?? [], graphics);
+				return { ...a, graphics, ...(frames && { frames }) };
+			});
 			if (graphicsTimer.current) clearTimeout(graphicsTimer.current);
-			graphicsTimer.current = setTimeout(() => save({ graphics }), STYLE_SAVE_DELAY_MS);
+			graphicsTimer.current = setTimeout(() => save({ graphics, ...(frames && { frames }) }), STYLE_SAVE_DELAY_MS);
 		},
 		[save, remember],
 	);
@@ -1377,6 +1384,7 @@ export default function EditPage() {
 				onTakesApplied={takesApplied}
 				suggested={badTakes.status === "failed" ? null : new Set(readTakes ? badWords : [])}
 				panelSlot={panelSlot}
+				language={analysis.language}
 			/>
 		</main>
 		</WatermarkSeed.Provider>

@@ -256,6 +256,7 @@ type Props = {
 	listen?: { seconds: number; original: boolean; ask: number } | null; // play from here; ask changes every time
 	// The place in the page's header for My files and Brand kit (coach 2 Dec: they left the side menu).
 	panelSlot?: HTMLElement | null;
+	language?: string; // what the video was listened in: Topics hears its numbers in it (and in English)
 };
 
 // What can be opened under the video. Nothing is open at first: the editor stays calm, and every
@@ -343,6 +344,7 @@ export function ScriptView({
 	suggested,
 	listen,
 	panelSlot,
+	language,
 }: Props) {
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const boxRef = useRef<HTMLDivElement>(null);
@@ -497,7 +499,7 @@ export function ScriptView({
 	}, [words, fixes, thaiCut, deleted, segments, subtitle, placedItems, fit]);
 	// Topics lists with when each point comes in, from the words as said (lib/topics.ts). Thai typed in is not cut into
 	// words here, as api/render doesn't either, so the preview and Make video find the same numbers.
-	const drawnGraphics = useMemo(() => withTopicReveals(graphics, fixedWords(words, fixes, undefined, deleted), segments), [graphics, words, fixes, deleted, segments]);
+	const drawnGraphics = useMemo(() => withTopicReveals(graphics, fixedWords(words, fixes, undefined, deleted), segments, language), [graphics, words, fixes, deleted, segments, language]);
 	// Where we are in the source video, so switching between Preview and Original keeps the spot.
 	const timeRef = useRef(0);
 	// A banner, picture or text picked in a box (or just added): the blue line goes to its start, and the
@@ -1857,7 +1859,9 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							onShow={(at) => {
 								if (!playing) jump(toSourceSeconds(Math.min(at, totalFrames(segments) / FPS), segments));
 							}}
-							heard={(g) => topicHeard(g, fixedWords(words, fixes, undefined, deleted), segments)}
+							heard={(g) => topicHeard(g, fixedWords(words, fixes, undefined, deleted), segments, language)}
+							frames={frames}
+							onFramesChange={onFramesChange}
 						/>
 					)}
 					{panel === "banners" && (

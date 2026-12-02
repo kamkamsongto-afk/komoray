@@ -6,7 +6,10 @@ import { svgPath } from "@/lib/graphic-shapes";
 import { type Graphic, GRAPHIC_SECONDS, isTopics, MAX_GRAPHICS } from "@/lib/graphics";
 import { duplicateOf, layerPlace, moveLayer } from "@/lib/layers";
 import { EDGE_COLORS, TEXT_COLORS } from "@/lib/subtitle-style";
-import { cleanTopic, newTopics, TOPIC_LAYOUTS, TOPIC_MOTIONS, type TopicLayout, type TopicMotion, TOPICS, type TopicsGraphic, topicsFrame } from "@/lib/topics";
+import { type FrameMe, FRAME, NEW_FRAME } from "@/lib/frame-me";
+import { fontChoice, ownValue, useMyFonts } from "@/lib/use-my-fonts";
+import { cleanTopic, newTopics, roomId, TOPIC_LAYOUTS, TOPIC_MOTIONS, type TopicLayout, type TopicMotion, TOPICS, type TopicsGraphic, type TopicTiming, topicsFrame } from "@/lib/topics";
+import { FontField } from "./FontField";
 import { AppearanceCard, useSampleClock } from "./AppearanceCard";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { Switch, TransitionCard } from "./FadeSwitches";
@@ -22,7 +25,17 @@ type Props = {
 	onReveal?: (id: string, start: number) => void;
 	onShow?: (seconds: number) => void; // put the (still) video at this second of the final video
 	heard: (g: TopicsGraphic) => (number | null)[]; // when each point's number is said in the video (topicHeard)
+	frames: FrameMe[]; // Frame Me items: Make room adds one that shrinks the speaker while a list shows (roomId)
+	onFramesChange: (frames: FrameMe[]) => void;
 };
+
+// Make room (coach 2 Dec): where the speaker goes, small, at the bottom, while the list shows big above.
+const ROOM_SPOTS = [
+	{ id: "left", name: "Left", x: 0.27 },
+	{ id: "middle", name: "Middle", x: 0.5 },
+	{ id: "right", name: "Right", x: 0.73 },
+] as const;
+const ROOM = { size: 0.44, y: 0.8, listY: 0.34, listSize: 0.92 };
 
 const round = (n: number) => Math.round(n * 10) / 10;
 const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
@@ -46,7 +59,9 @@ function MotionSample({ g, motion, run }: { g: TopicsGraphic; motion: TopicMotio
 }
 
 // The Topics box (coach 2 Dec): a list of up to 10 points in one of six looks, each point coming in as its number is said.
-export function TopicsControls({ graphics, onChange, now, total, focus, fresh, onReveal, onShow, heard }: Props) {
+export function TopicsControls({ graphics, onChange, now, total, focus, fresh, onReveal, onShow, heard, frames, onFramesChange }: Props) {
+	// Own fonts, as for a banner (lib/use-my-fonts.ts): a pick pins that very file in the list.
+	const myFonts = useMyFonts();
 	const lists = graphics.filter(isTopics);
 	const [open, setOpen] = useState<string | null>(focus);
 	const [removing, setRemoving] = useState<TopicsGraphic | null>(null);
@@ -70,6 +85,16 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 	const addList = () => {
 		const start = round(Math.min(now(), Math.max(0, total - 1)));
 		add(newTopics(start, round(Math.min(total, start + Math.max(GRAPHIC_SECONDS, 15)))));
+	};
+	// Make room: the Frame Me item made for this list (it keeps to the list's strip, roomFrames in lib/topics.ts).
+	const roomOf = (g: TopicsGraphic) => frames.find((f) => f.id === roomId(g));
+	const setRoom = (g: TopicsGraphic, x: number | null) => {
+		const had = roomOf(g);
+		if (x === null) return onFramesChange(frames.filter((f) => f.id !== roomId(g)));
+		if (had) return onFramesChange(frames.map((f) => (f.id === had.id ? { ...f, x } : f)));
+		onFramesChange([...frames, { ...NEW_FRAME(g.start, g.end, "rounded"), id: roomId(g), x, y: ROOM.y, size: ROOM.size }]);
+		// The list takes the room above.
+		update(g.id, { y: ROOM.listY, size: Math.max(g.size, ROOM.listSize) });
 	};
 	// Where all of it shows: just after its last point has come in.
 	const showAll = (g: TopicsGraphic) => {
@@ -113,7 +138,7 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 									title={look.note}
 									// A look comes with its own colours and movement (a template); both can be changed after.
 									onClick={() => {
-										update(g.id, { layout, color: look.color, ink: look.ink, accent: look.accent, motion: look.motion });
+										update(g.id, { layout, color: look.color, ink: look.ink, accent: look.accent, motion: look.motion, round: look.round });
 										showAll(g);
 									}}
 									className={`flex flex-col items-center gap-0.5 rounded-lg border bg-background px-0.5 pt-1.5 pb-1 text-[11px] leading-tight ${g.layout === layout ? PICKED : "border-foreground/20"}`}
@@ -142,7 +167,7 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 							<span className="w-5 shrink-0 text-right text-xs font-semibold tabular-nums text-foreground/60">{i + 1}</span>
 							<input value={t} maxLength={TOPICS.maxText} onChange={(e) => setTopic(i, e.target.value)} aria-label={`Point ${i + 1}`} className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
 							<span className="w-14 shrink-0 text-[10px] leading-tight tabular-nums text-foreground/55" title={times[i] === null ? "Its number isn't said in this part: it comes in between the ones beside it" : "Comes in as its number is said"}>
-								{g.when === "even" ? "" : times[i] === null ? "not said" : clock(times[i] as number)}
+								{g.when === "even" || g.when === "all" ? "" : times[i] === null ? "not said" : clock(times[i] as number)}
 							</span>
 							<button onClick={() => update(g.id, { topics: g.topics.filter((_, k) => k !== i) })} disabled={g.topics.length <= 1} aria-label={`Remove point ${i + 1}`} className="rounded p-0.5 text-foreground/50 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-30">
 								<X className="h-3.5 w-3.5" aria-hidden />
@@ -159,28 +184,99 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 				<ToolGroup tone={1} title="When each point shows">
 					<fieldset className="flex flex-col gap-1 text-xs text-foreground/70">
 						<legend className="sr-only">When each point shows</legend>
-						<label className="flex items-center gap-2">
-							<input type="radio" name={`when-${g.id}`} checked={g.when === "said"} onChange={() => update(g.id, { when: "said" })} className="accent-blue-600" />
-							When I say its number
-						</label>
-						<label className="flex items-center gap-2">
-							<input type="radio" name={`when-${g.id}`} checked={g.when === "even"} onChange={() => update(g.id, { when: "even" })} className="accent-blue-600" />
-							Evenly over its strip
-						</label>
+						{(
+							[
+								["all", "Still show all"],
+								["said", "When I say its number"],
+								["even", "Evenly over its strip"],
+								["word", "When I say"],
+							] as [TopicTiming, string][]
+						).map(([when, name]) => (
+							<label key={when} className="flex items-center gap-2">
+								<input type="radio" name={`when-${g.id}`} checked={g.when === when} onChange={() => update(g.id, { when })} className="accent-blue-600" />
+								{name}
+								{when === "word" && (
+									<input
+										value={g.cue}
+										maxLength={TOPICS.maxCue}
+										placeholder="ข้อที่ / Number"
+										onFocus={() => g.when !== "word" && update(g.id, { when: "word" })}
+										onChange={(e) => update(g.id, { when: "word", cue: e.target.value.replace(/[\n\r\t{}\\]/g, " ") })}
+										aria-label="The words said before each number"
+										className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm"
+									/>
+								)}
+							</label>
+						))}
 					</fieldset>
 					<span className="text-[11px] text-foreground/55">
-						{g.when === "said"
-							? `Say "ข้อ 1", "number one", "two", "3"… while its strip runs. A number not said comes in between the ones beside it. Fix a misheard number in the script and it counts.`
-							: "Drag its strip on the timeline to set when it starts and ends."}
+						{g.when === "all"
+							? "Every point comes in at the start, one right after another, and they all stay."
+							: g.when === "said"
+								? `Say "ข้อ 1", "number one", "two", "3"… while its strip runs. A number not said comes in between the ones beside it. Fix a misheard number in the script and it counts.`
+								: g.when === "word"
+									? "(Then a number: the AI shows the point with that number.) In the video's language, and numbers said in English count too."
+									: "Drag its strip on the timeline to set when it starts and ends."}
 					</span>
 				</ToolGroup>
 
 				<ToolGroup tone={2} title="Look">
 					{range("Width", g.size, TOPICS.size.min, TOPICS.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }))}
 					{range("Text size", g.text, TOPICS.text.min, TOPICS.text.max, 1, `${g.text}px`, (text) => update(g.id, { text }))}
+					{(g.layout === "cards" || g.layout === "plain") && range("Corners", g.round, 0, 1, 0.01, `${Math.round(g.round * 100)}%`, (r) => update(g.id, { round: r }))}
+					{(g.layout === "pyramid" || g.layout === "funnel") && (
+						<span className="text-xs text-foreground/70">
+							<Switch on={g.numbers} label="Numbers before the points" onChange={(numbers) => update(g.id, { numbers })} />
+						</span>
+					)}
+					{g.layout === "pyramid" && (
+						<div role="radiogroup" aria-label="Where point 1 is" className="flex items-center gap-2 text-xs text-foreground/70">
+							<span className="w-16 shrink-0">Point 1</span>
+							{(
+								[
+									["top", "At the tip"],
+									["bottom", "At the base"],
+								] as const
+							).map(([order, name]) => (
+								<button key={order} role="radio" aria-checked={g.order === order} onClick={() => update(g.id, { order })} className={`rounded-md border px-2 py-0.5 ${g.order === order ? PICKED : "border-foreground/20"}`}>
+									{name}
+								</button>
+							))}
+						</div>
+					)}
+					<FontField
+						key={g.id}
+						label="List font"
+						inherit="Kanit"
+						value={g.font === "own" ? ownValue(g.ownFont) : (g.font ?? "")}
+						current={g.font === "own" ? g.ownFont : undefined}
+						myFonts={myFonts}
+						onPick={(value) => {
+							const choice = fontChoice(value, g.ownFont, myFonts);
+							if (choice) update(g.id, { font: choice.font as TopicsGraphic["font"], ownFont: choice.ownFont });
+						}}
+						onUploaded={(font) => update(g.id, { font: "own", ownFont: font })}
+					/>
 					{swatches("Shapes", EDGE_COLORS, g.color, (color) => update(g.id, { color }))}
 					{swatches("Letters", EDGE_COLORS, g.ink, (ink) => update(g.id, { ink }))}
 					{swatches("Now", TEXT_COLORS, g.accent, (accent) => update(g.id, { accent }))}
+				</ToolGroup>
+
+				<ToolGroup tone={1} title="Make room">
+					<span className="text-[11px] text-foreground/55">You shrink to the bottom while this list shows, so the list can be big. You can change your frame in Frame Me.</span>
+					<div role="radiogroup" aria-label="Where you go" className="flex flex-wrap items-center gap-1 text-xs">
+						<button role="radio" aria-checked={!roomOf(g)} onClick={() => setRoom(g, null)} className={`rounded-md border px-2 py-0.5 ${!roomOf(g) ? PICKED : "border-foreground/20"}`}>
+							Off
+						</button>
+						{ROOM_SPOTS.map((spot) => {
+							const on = Math.abs((roomOf(g)?.x ?? -1) - spot.x) < 0.01;
+							return (
+								<button key={spot.id} role="radio" aria-checked={on} disabled={!roomOf(g) && frames.length >= FRAME.maxItems} onClick={() => setRoom(g, spot.x)} className={`rounded-md border px-2 py-0.5 disabled:opacity-40 ${on ? PICKED : "border-foreground/20"}`}>
+									Me {spot.name.toLowerCase()}
+								</button>
+							);
+						})}
+					</div>
 				</ToolGroup>
 
 				<ToolGroup tone={3} title="Position">
