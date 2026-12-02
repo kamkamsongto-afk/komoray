@@ -1,5 +1,6 @@
 /* The AI studio's look (coach 30 Nov, design "A3, clear glass"; 2 Dec: closer to the coach's reference, flat colours with
-   no gradients, light = a soft smoke white, dark = deep but not black, its ground darker than what sits on it).
+   no gradients, light = a soft smoke white, dark = deep but not black, its ground darker than what sits on it; later that day: what sinks sinks deeper, what stands
+   stands higher).
    Everything hangs on .glass-ui, so a page without it doesn't change, and nothing here reaches what is drawn on the
    video: the preview must keep looking like the final video.
    Depth comes from edges and shadows only: a bright rim on top, a fine outline, a soft shadow under. No backdrop blur:
@@ -26,14 +27,14 @@
 	--g-light: #ffffff;
 	/* the script (coach 2 Dec): brighter than the page, not as white as the timeline, sunk into it */
 	--g-script: #f3f3f1;
-	--g-script-sh: inset 0 5px 11px -4px rgba(var(--g-sh), 0.3), inset 0 1px 2px rgba(var(--g-sh), 0.2), inset 0 0 0 1px rgba(var(--g-sh), 0.17), 0 1px 0 #fff;
-	--g-btn-sh: inset 0 1px 0 var(--g-light), inset 0 0 0 1px rgba(255, 255, 255, 0.55), inset 0 -2px 4px rgba(var(--g-sh), 0.07), 0 0 0 1px var(--g-edge), 0 1px 2px rgba(var(--g-sh), 0.1), 0 5px 12px -5px rgba(var(--g-sh), 0.28);
-	--g-press-sh: inset 0 2px 4px rgba(var(--g-sh), 0.22), 0 0 0 1px var(--g-edge);
-	--g-sel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.35), inset 0 -3px 5px rgba(40, 80, 150, 0.16), 0 0 0 1px rgba(70, 110, 180, 0.36), 0 5px 12px -5px rgba(60, 100, 170, 0.45);
-	--g-main-sh: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 1px rgba(255, 255, 255, 0.3), inset 0 -3px 6px rgba(30, 70, 140, 0.2), 0 0 0 1px rgba(60, 100, 170, 0.42), 0 6px 14px -6px rgba(50, 90, 160, 0.55);
-	--g-card-sh: inset 0 1px 0 #fff, 0 0 0 1px rgba(var(--g-sh), 0.1), 0 8px 14px -12px rgba(var(--g-sh), 0.45);
-	--g-panel-sh: inset 0 1px 0 #fff, 0 0 0 1px rgba(var(--g-sh), 0.14), 0 2px 4px rgba(var(--g-sh), 0.08), 0 24px 40px -20px rgba(var(--g-sh), 0.45);
-	--g-groove: inset 0 1px 3px rgba(var(--g-sh), 0.28), 0 0 0 1px rgba(var(--g-sh), 0.12);
+	--g-script-sh: inset 0 8px 18px -6px rgba(var(--g-sh), 0.42), inset 0 2px 3px rgba(var(--g-sh), 0.24), inset 0 0 0 1px rgba(var(--g-sh), 0.2), 0 1px 0 #fff, 0 -1px 0 rgba(var(--g-sh), 0.06);
+	--g-btn-sh: inset 0 1px 0 var(--g-light), inset 0 0 0 1px rgba(255, 255, 255, 0.55), inset 0 -2px 4px rgba(var(--g-sh), 0.07), 0 0 0 1px var(--g-edge), 0 2px 3px rgba(var(--g-sh), 0.12), 0 9px 18px -7px rgba(var(--g-sh), 0.38);
+	--g-press-sh: inset 0 3px 6px rgba(var(--g-sh), 0.3), inset 0 1px 2px rgba(var(--g-sh), 0.18), 0 0 0 1px var(--g-edge);
+	--g-sel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.35), inset 0 -3px 5px rgba(40, 80, 150, 0.16), 0 0 0 1px rgba(70, 110, 180, 0.36), 0 2px 3px rgba(60, 100, 170, 0.18), 0 9px 18px -7px rgba(60, 100, 170, 0.55);
+	--g-main-sh: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 1px rgba(255, 255, 255, 0.3), inset 0 -3px 6px rgba(30, 70, 140, 0.2), 0 0 0 1px rgba(60, 100, 170, 0.42), 0 2px 4px rgba(50, 90, 160, 0.2), 0 11px 22px -8px rgba(50, 90, 160, 0.65);
+	--g-card-sh: inset 0 1px 0 #fff, 0 0 0 1px rgba(var(--g-sh), 0.11), 0 2px 3px rgba(var(--g-sh), 0.06), 0 12px 20px -12px rgba(var(--g-sh), 0.55);
+	--g-panel-sh: inset 0 1px 0 #fff, 0 0 0 1px rgba(var(--g-sh), 0.14), 0 3px 6px rgba(var(--g-sh), 0.1), 0 32px 54px -22px rgba(var(--g-sh), 0.55);
+	--g-groove: inset 0 2px 4px rgba(var(--g-sh), 0.36), 0 0 0 1px rgba(var(--g-sh), 0.13), 0 1px 0 #fff;
 	--g-knob-sh: inset 0 -2px 3px rgba(var(--g-sh), 0.12), 0 0 0 1px rgba(var(--g-sh), 0.18), 0 3px 6px rgba(var(--g-sh), 0.32);
 	color: var(--foreground);
 }
@@ -71,14 +72,14 @@
 		--g-edge: rgba(255, 255, 255, 0.13);
 		--g-light: rgba(255, 255, 255, 0.17);
 		--g-script: #20262f;
-		--g-script-sh: inset 0 5px 12px -4px #000, inset 0 1px 2px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 1px 0 rgba(255, 255, 255, 0.06);
-		--g-btn-sh: inset 0 1px 0 var(--g-light), inset 0 -2px 4px rgba(0, 0, 0, 0.25), 0 0 0 1px var(--g-edge), 0 1px 1px rgba(0, 0, 0, 0.5), 0 5px 12px -5px rgba(0, 0, 0, 0.8);
-		--g-press-sh: inset 0 2px 5px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--g-edge);
-		--g-sel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -3px 5px rgba(20, 50, 110, 0.3), 0 0 0 1px rgba(170, 200, 245, 0.55), 0 5px 12px -5px rgba(0, 0, 0, 0.8);
-		--g-main-sh: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -3px 6px rgba(20, 50, 110, 0.32), 0 0 0 1px rgba(170, 200, 245, 0.6), 0 6px 14px -6px rgba(0, 0, 0, 0.85);
-		--g-card-sh: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.07), 0 8px 14px -12px #000;
-		--g-panel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.09), 0 2px 4px rgba(0, 0, 0, 0.4), 0 24px 40px -20px #000;
-		--g-groove: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+		--g-script-sh: inset 0 9px 20px -6px #000, inset 0 2px 3px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 1px 0 rgba(255, 255, 255, 0.06);
+		--g-btn-sh: inset 0 1px 0 var(--g-light), inset 0 -2px 4px rgba(0, 0, 0, 0.25), 0 0 0 1px var(--g-edge), 0 2px 2px rgba(0, 0, 0, 0.55), 0 10px 20px -7px rgba(0, 0, 0, 0.9);
+		--g-press-sh: inset 0 3px 7px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--g-edge);
+		--g-sel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -3px 5px rgba(20, 50, 110, 0.3), 0 0 0 1px rgba(170, 200, 245, 0.55), 0 10px 20px -7px rgba(0, 0, 0, 0.9);
+		--g-main-sh: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -3px 6px rgba(20, 50, 110, 0.32), 0 0 0 1px rgba(170, 200, 245, 0.6), 0 12px 24px -8px rgba(0, 0, 0, 0.95);
+		--g-card-sh: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 20px -12px #000;
+		--g-panel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.09), 0 3px 6px rgba(0, 0, 0, 0.5), 0 32px 54px -22px #000;
+		--g-groove: inset 0 2px 5px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.08);
 		--g-knob-sh: inset 0 -2px 3px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.35), 0 3px 6px rgba(0, 0, 0, 0.6);
 	}
 }
@@ -102,14 +103,14 @@
 	--g-edge: rgba(255, 255, 255, 0.13);
 	--g-light: rgba(255, 255, 255, 0.17);
 	--g-script: #20262f;
-	--g-script-sh: inset 0 5px 12px -4px #000, inset 0 1px 2px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 1px 0 rgba(255, 255, 255, 0.06);
-	--g-btn-sh: inset 0 1px 0 var(--g-light), inset 0 -2px 4px rgba(0, 0, 0, 0.25), 0 0 0 1px var(--g-edge), 0 1px 1px rgba(0, 0, 0, 0.5), 0 5px 12px -5px rgba(0, 0, 0, 0.8);
-	--g-press-sh: inset 0 2px 5px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--g-edge);
-	--g-sel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -3px 5px rgba(20, 50, 110, 0.3), 0 0 0 1px rgba(170, 200, 245, 0.55), 0 5px 12px -5px rgba(0, 0, 0, 0.8);
-	--g-main-sh: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -3px 6px rgba(20, 50, 110, 0.32), 0 0 0 1px rgba(170, 200, 245, 0.6), 0 6px 14px -6px rgba(0, 0, 0, 0.85);
-	--g-card-sh: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.07), 0 8px 14px -12px #000;
-	--g-panel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.09), 0 2px 4px rgba(0, 0, 0, 0.4), 0 24px 40px -20px #000;
-	--g-groove: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+	--g-script-sh: inset 0 9px 20px -6px #000, inset 0 2px 3px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 1px 0 rgba(255, 255, 255, 0.06);
+	--g-btn-sh: inset 0 1px 0 var(--g-light), inset 0 -2px 4px rgba(0, 0, 0, 0.25), 0 0 0 1px var(--g-edge), 0 2px 2px rgba(0, 0, 0, 0.55), 0 10px 20px -7px rgba(0, 0, 0, 0.9);
+	--g-press-sh: inset 0 3px 7px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--g-edge);
+	--g-sel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -3px 5px rgba(20, 50, 110, 0.3), 0 0 0 1px rgba(170, 200, 245, 0.55), 0 10px 20px -7px rgba(0, 0, 0, 0.9);
+	--g-main-sh: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -3px 6px rgba(20, 50, 110, 0.32), 0 0 0 1px rgba(170, 200, 245, 0.6), 0 12px 24px -8px rgba(0, 0, 0, 0.95);
+	--g-card-sh: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 20px -12px #000;
+	--g-panel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.09), 0 3px 6px rgba(0, 0, 0, 0.5), 0 32px 54px -22px #000;
+	--g-groove: inset 0 2px 5px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.08);
 	--g-knob-sh: inset 0 -2px 3px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.35), 0 3px 6px rgba(0, 0, 0, 0.6);
 }
 

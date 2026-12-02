@@ -1,6 +1,6 @@
 "use client";
 
-import { AudioWaveform, Clapperboard, Copy, GripVertical, Pause, Play, Repeat2, RotateCcw, Rows3, Scissors, SkipBack, SkipForward, Undo2, X, ZoomIn } from "lucide-react";
+import { AudioWaveform, Clapperboard, Copy, Film, GripVertical, Pause, Play, Repeat2, RotateCcw, Rows3, Scissors, SkipBack, SkipForward, Undo2, X, ZoomIn } from "lucide-react";
 import { type PointerEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BANNER, type Banner } from "@/lib/banners";
 import { type Graphic, graphicName, MAX_GRAPHICS } from "@/lib/graphics";
@@ -75,6 +75,8 @@ type Props = {
 	rowMemo: RowMemo; // each strip's row, shared with the boxes so a typed time can't overlap the next strip (lib/lane-rows.ts)
 	rowsKey: string | null; // the video: rows are kept for it in this browser
 	rowsMost?: number; // how many rows of strips fit while leaving the script its room; the rest scroll
+	original?: boolean; // the Original (the upload before any cut) is showing
+	onOriginal?: () => void; // to the Original and back (coach 2 Dec: from the header to a small icon here)
 };
 
 // Things shown over the video, as strips under the waveform: banners first, then the Cutout layers, then Frame Me, then Layout, each in rows of their own.
@@ -225,6 +227,8 @@ export function Timeline({
 	rowMemo,
 	rowsKey,
 	rowsMost = LANE_MAX_ROWS,
+	original = false,
+	onOriginal,
 }: Props) {
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1263,6 +1267,19 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 					<button onClick={() => zoomTo(fit)} className="rounded border border-foreground/20 px-2 py-0.5 text-xs hover:bg-foreground/5" title="See the whole video">
 						Fit
 					</button>
+					{onOriginal && (
+						// In the Original it says how to get back, so it doesn't look like the edits are gone (coach, 6 Nov).
+						<button
+							onClick={onOriginal}
+							aria-pressed={original}
+							aria-label={original ? "Back to editing" : "Original"}
+							title={original ? "Back to the edited video: nothing was lost" : "Original: the video before any cuts"}
+							className={`inline-flex items-center gap-1 rounded p-1 text-xs ${original ? "bg-blue-600 px-2 font-medium text-white" : "text-foreground/50 hover:bg-foreground/5 hover:text-foreground"}`}
+						>
+							{original ? <Undo2 className="h-3.5 w-3.5" aria-hidden /> : <Film className="h-3.5 w-3.5" aria-hidden />}
+							{original && "Back to editing"}
+						</button>
+					)}
 					<button
 						onClick={toggleWave}
 						aria-pressed={!smallWave}

@@ -254,9 +254,8 @@ type Props = {
 	onTakesApplied?: (count: number, withoutTakes: number[]) => void;
 	suggested?: Set<number> | null; // words the AI suggests cutting (BadTakes); once there, they are the ones marked in the script
 	listen?: { seconds: number; original: boolean; ask: number } | null; // play from here; ask changes every time
-	// Places in the page's header for My files and Brand kit, and for Original (coach 2 Dec: they left the side menu).
+	// The place in the page's header for My files and Brand kit (coach 2 Dec: they left the side menu).
 	panelSlot?: HTMLElement | null;
-	viewSlot?: HTMLElement | null;
 };
 
 // What can be opened under the video. Nothing is open at first: the editor stays calm, and every
@@ -344,7 +343,6 @@ export function ScriptView({
 	suggested,
 	listen,
 	panelSlot,
-	viewSlot,
 }: Props) {
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const boxRef = useRef<HTMLDivElement>(null);
@@ -1411,23 +1409,6 @@ if (!panel) return;
 					}),
 					panelSlot,
 				)}
-			{viewSlot &&
-				createPortal(
-					<>
-						<button
-							onClick={() => setMode(mode === "preview" ? "original" : "preview")}
-							aria-pressed={mode === "original"}
-							title={mode === "preview" ? "See the original video, before any cuts" : "Back to the edited video: nothing was lost"}
-							className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm ${mode === "original" ? "border-blue-600 bg-blue-600 font-medium text-white" : "border-foreground/20 hover:bg-foreground/5"}`}
-						>
-							{/* In the Original, the same button says how to get back, so it doesn't look like the edits are gone (coach, 6 Nov). */}
-							{mode === "original" ? <Undo2 className="h-3.5 w-3.5" aria-hidden /> : <Film className="h-3.5 w-3.5" aria-hidden />}
-							{mode === "original" ? "Back to editing" : "Original"}
-						</button>
-						<span aria-hidden className="hidden h-6 w-px bg-foreground/20 sm:block" />
-					</>,
-					viewSlot,
-				)}
 			<div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_12px_var(--preview-w)] lg:items-start lg:gap-x-1" style={{ "--preview-w": `${previewWidth}px` } as CSSProperties}>
 				{/* Right on big screens (sticky while the script scrolls), on top on phones. */}
 				<div
@@ -2203,6 +2184,8 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 					rowMemo={rowMemo}
 					rowsKey={rowsKey}
 					rowsMost={rowsMost}
+					original={mode === "original"}
+					onOriginal={() => setMode(mode === "preview" ? "original" : "preview")}
 					onOpenCutout={(id) => {
 						setFocusCutout(id);
 						openPanel("cutout");

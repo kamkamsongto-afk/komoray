@@ -3,11 +3,13 @@
 import { Settings } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-export type MakeKind = "video" | "sound";
+export type MakeKind = "video" | "sound" | "both";
 
 const CHOICES: { id: MakeKind; name: string; note: string }[] = [
 	{ id: "video", name: "Video (MP4)", note: "The whole video, as the preview shows it" },
 	{ id: "sound", name: "Sound only (MP3)", note: "Just the sound of the final video: for a podcast or a voice post" },
+	// Coach 2 Dec: the video, then its sound (the MP3 counts as its small share); History opens with both to download.
+	{ id: "both", name: "Download both (MP4 + MP3)", note: "The video, then its sound. History opens with both" },
 ];
 
 // Make video, with its settings behind the gear inside it and History under it (coach 2 Dec; the Export button's
