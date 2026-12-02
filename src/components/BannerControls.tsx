@@ -1,7 +1,7 @@
 "use client";
 
-import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, ImagePlus, Plus, RefreshCw, Star, Trash2, Type, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, ImagePlus, Plus, RefreshCw, Trash2, Type, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { BANNER, BANNER_ANIMS, BANNER_FILE, BANNER_KINDS, BANNER_LINE_GAP, BANNER_OPACITY, BANNER_PADDING, BANNER_RADIUS, BANNER_ROTATE, BANNER_SCALE, BANNER_STROKE, BANNER_TOP, type Banner, type BannerAnim, type BannerKind, bannerFit, bannerInk, bannerPad, bannerTall, canBeBanner, cleanBannerText, keepBannerFile } from "@/lib/banners";
 import { fontChoice, ownValue, useMyFonts } from "@/lib/use-my-fonts";
 import { FontField } from "./FontField";
@@ -37,6 +37,27 @@ type Props = {
 
 // Two tabs (coach 23 Nov): Text (any words: Call to action, a price, a title; old Price and Follow banners show here too) and
 // Pic & Clip (an uploaded picture, GIF or clip). Price and Follow are no longer added, only kept.
+// A bookmark with a gold line that shades from light to deep (coach 2 Dec: it was a yellow star). `on`: filled softly.
+function GoldBookmark({ on, className }: { on: boolean; className?: string }) {
+	const id = useId();
+	return (
+		<svg viewBox="0 0 24 24" className={className} fill={on ? `url(#${id}f)` : "none"} stroke={`url(#${id}s)`} strokeWidth={2} strokeLinejoin="round" aria-hidden>
+			<defs>
+				<linearGradient id={`${id}s`} x1="0" y1="0" x2="1" y2="1">
+					<stop offset="0" stopColor="#fde68a" />
+					<stop offset="0.5" stopColor="#f59e0b" />
+					<stop offset="1" stopColor="#b45309" />
+				</linearGradient>
+				<linearGradient id={`${id}f`} x1="0" y1="0" x2="1" y2="1">
+					<stop offset="0" stopColor="#fef3c7" />
+					<stop offset="1" stopColor="#f59e0b" />
+				</linearGradient>
+			</defs>
+			<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" />
+		</svg>
+	);
+}
+
 type BannerTab = "text" | "file";
 const tabOf = (kind: BannerKind): BannerTab => (kind === "file" ? "file" : "text");
 // What the browser can show in the preview, and render.py can put on the final video (api/banner-file).
@@ -88,6 +109,7 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 	};
 	// The banner waiting for "yes, delete it" (coach, 11 Nov: the × is small and easy to hit).
 	const [removing, setRemoving] = useState<Banner | null>(null);
+	const [myOpen, setMyOpen] = useState(false); // My banners folded away until asked for (coach 2 Dec)
 
 	// Own fonts, as for the subtitles (lib/use-my-fonts.ts): a pick pins that very file in the banner.
 	const myFonts = useMyFonts();
@@ -222,7 +244,8 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 		</label>
 	);
 
-	const inTemplates = (b: Banner) => Boolean(master(b)) || templates.some((t) => t.text === cleanBannerText(b.text, BANNER.maxLines) && t.sub === b.sub);
+	// Active only while linked to a My banner; Separate cuts the link (coach 2 Dec).
+	const inTemplates = (b: Banner) => Boolean(master(b));
 
 	// The choices, as a pop-up (coach 23 Nov: not unrolled down the box), for a banner (it is changed) or for a new one.
 	const filePicker = (target: string | "new", current?: string) => (
@@ -278,7 +301,7 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 						aria-label="Save to My banners"
 						className="rounded p-1 text-foreground/50 hover:bg-foreground/10 hover:text-foreground disabled:opacity-30"
 					>
-						<Star className={`h-3.5 w-3.5 shrink-0 ${inTemplates(b) ? "fill-amber-400 text-amber-500" : ""}`} aria-hidden />
+						<GoldBookmark on={inTemplates(b)} className={`h-4 w-4 shrink-0 ${inTemplates(b) ? "" : "opacity-40 grayscale"}`} />
 					</button>
 				)}
 				<span className="shrink-0 text-[11px] text-foreground/60" title="Its layer among the things showing with it">
@@ -499,12 +522,13 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 					<>
 						{templates.length > 0 && (
 							<div className="flex flex-col gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2">
-								<p className="flex items-center gap-1 text-xs font-medium">
-									<Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500" aria-hidden />
+								<button onClick={() => setMyOpen(!myOpen)} aria-expanded={myOpen} className="flex items-center gap-1 text-left text-xs font-medium">
+									<GoldBookmark on className="h-4 w-4 shrink-0" />
 									My banners
-									<span className="font-normal text-foreground/60">· add your favorite banner</span>
-								</p>
-								<div className="flex flex-wrap items-center gap-1.5 text-sm">
+									<span className="font-normal text-foreground/60">· {templates.length} saved</span>
+									<ChevronDown className={`ml-auto h-3.5 w-3.5 shrink-0 transition-transform ${myOpen ? "" : "-rotate-90"}`} aria-hidden />
+								</button>
+								{myOpen && <div className="flex flex-col gap-1.5 text-sm">
 									{templates.map((t) =>
 										forgetting === t.id ? (
 											<span key={t.id} className="flex items-center gap-1.5 rounded-md border border-red-500/50 bg-background px-2 py-0.5 text-xs">
@@ -517,10 +541,9 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 												</button>
 											</span>
 										) : (
-											<span key={t.id} className="flex items-center overflow-hidden rounded-md border border-foreground/20 bg-background">
-												<button onClick={() => addTemplate(t)} disabled={banners.length >= BANNER.maxBanners} title="Add it where the video is now" className="flex max-w-44 items-center gap-1.5 px-2 py-0.5 hover:bg-foreground/5 disabled:opacity-40">
-													<span className="h-3 w-3 shrink-0 rounded-sm border border-foreground/20" style={{ background: t.color ?? brand }} aria-hidden />
-													<span className="truncate">{t.text.replace(/\n/g, " ")}</span>
+											<span key={t.id} className="flex w-full items-center overflow-hidden rounded-md border border-foreground/20 bg-background">
+												<button onClick={() => addTemplate(t)} disabled={banners.length >= BANNER.maxBanners} title="Add it where the video is now" className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1 text-left hover:bg-foreground/5 disabled:opacity-40">
+													<span className="min-w-0 flex-1 truncate">{t.text.replace(/\n/g, " ")}</span>
 													<Plus className="h-3 w-3 shrink-0 text-foreground/50" aria-hidden />
 												</button>
 												<button onClick={() => setForgetting(t.id)} aria-label={`Delete ${t.text} from My banners`} title="Delete from My banners" className="border-l border-foreground/10 px-1.5 py-1 text-foreground/50 hover:bg-red-500/10 hover:text-red-600">
@@ -529,7 +552,7 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 											</span>
 										),
 									)}
-								</div>
+								</div>}
 							</div>
 						)}
 						{shown.length === 0 && <p className="text-xs text-foreground/60">Any words on the video: a price, a link, a title. Press + on the Text tab: it is added where the video is now and shows on the timeline, where you can drag it to change when it appears.</p>}
@@ -550,9 +573,14 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 					<div key={b.id} className={`flex flex-col gap-2 rounded-md bg-foreground/5 p-1.5 text-sm ${open === b.id ? "ring-1 ring-blue-400" : ""}`}>
 						{bannerHeader(b)}
 						{b.kind !== "file" && changedFromMaster(b) && (
+							<div className="flex flex-wrap gap-1.5">
 							<button onClick={() => updateMaster(b)} title="Save these changes to My banners. Banners already on the timeline stay as they are." className="inline-flex items-center justify-center gap-1.5 rounded-md border border-amber-500/60 bg-amber-500/15 px-2 py-1 text-xs font-medium hover:bg-amber-500/25">
 								<RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden /> Update My banner
 							</button>
+							<button onClick={() => update(b.id, { templateId: undefined })} title="Keep this change on this banner only. It stops being linked to My banners, which stay as they are." className="inline-flex items-center justify-center gap-1.5 rounded-md border border-foreground/25 px-2 py-1 text-xs font-medium hover:bg-foreground/5">
+								Separate
+							</button>
+							</div>
 						)}
 						{open === b.id && (b.kind === "file" ? fileCards(b) : textCards(b))}
 					</div>

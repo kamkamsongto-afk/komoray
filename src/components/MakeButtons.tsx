@@ -4,10 +4,13 @@ import { Settings } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { BITRATES, EXPORT, type ExportSettings, FRAME_RATES, readExport, SAMPLE_RATES } from "@/lib/export-settings";
 
+// What a bitrate is good for, in words anyone knows (coach 2 Dec).
+const BITRATE_FOR: Record<number, string> = { 4: "720p HD", 8: "1080p Full HD", 12: "1440p 2K", 20: "2160p 4K", 40: "4K, very high" };
+
 export type MakeKind = "video" | "sound" | "both";
 
 const CHOICES: { id: MakeKind; name: string; note: string }[] = [
-	{ id: "video", name: "Video (MP4)", note: "The whole video, as the preview shows it" },
+	{ id: "video", name: "Video (MP4)", note: "H.264 · the whole video, as the preview shows it" },
 	{ id: "sound", name: "Sound only (MP3)", note: "Just the sound of the final video: for a podcast or a voice post" },
 	// Coach 2 Dec: the video, then its sound (the MP3 counts as its small share); History opens with both to download.
 	{ id: "both", name: "Download both (MP4 + MP3)", note: "The video, then its sound. History opens with both" },
@@ -161,8 +164,8 @@ export function MakeButtons({ kind, onKind, label, busy, onMake, onHistory, sett
 						<SettingRow
 							label="Bitrate"
 							value={settings.bitrate}
-							base="Auto: best for its size"
-							choices={BITRATES.map((b) => ({ value: b, name: `${b} Mbps` }))}
+							base="Auto (Standard): the best for its picture"
+							choices={BITRATES.map((b) => ({ value: b, name: `${b} Mbps${BITRATE_FOR[b] ? ` (${BITRATE_FOR[b]})` : ""}` }))}
 							unit="Mbps"
 							min={EXPORT.bitrate.min}
 							max={EXPORT.bitrate.max}

@@ -1062,7 +1062,6 @@ export function ScriptView({
 	const [kits, setKits] = useState<Kit[] | null>(null);
 	const [inUse, setInUse] = useState<string | null>(null);
 	const [brandSaved, setBrandSaved] = useState<"saving" | "saved" | "failed" | null>(null);
-	const [savedNew, setSavedNew] = useState(false); // which button the "Saved" goes after
 	const kitMemory = videoKey ? `komoray-kit-in-use:${videoKey}` : null;
 	const remember = (id: string) => {
 		setInUse(id);
@@ -1110,7 +1109,6 @@ export function ScriptView({
 		if (!fresh && !kitInUse) return;
 		const name = fresh ? window.prompt("Name the new Logo (a channel name, say):", `Logo ${(kits?.length ?? 0) + 1}`) : null;
 		if (fresh && name === null) return;
-		setSavedNew(fresh);
 		setBrandSaved("saving");
 		const res = await fetch("/api/brand", {
 			method: "PUT",

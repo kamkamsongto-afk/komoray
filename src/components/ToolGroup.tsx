@@ -60,7 +60,7 @@ export function TabGroup<T extends string>({ tone, tabs, value, onChange, childr
 									disabled={t.add.disabled}
 									aria-label={t.add.label}
 									title={t.add.label}
-									className={`g-tab-add absolute top-1/2 right-1.5 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-foreground/55 hover:bg-foreground/10 hover:text-foreground disabled:opacity-30 ${t.add.busy ? "animate-pulse" : ""}`}
+									className={`g-tab-add absolute top-1/2 right-1.5 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-foreground hover:bg-foreground/10 disabled:opacity-30 ${t.add.busy ? "animate-pulse" : ""}`}
 								>
 									<CirclePlus className="h-[18px] w-[18px]" strokeWidth={1.6} aria-hidden />
 								</button>
