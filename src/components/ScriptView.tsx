@@ -1640,6 +1640,56 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 											<p className="text-xs text-foreground/60">How the whole video zooms. Nothing changes until you press Apply, which asks whether the parts with their own zoom change too.</p>
 										)}
 									</TabGroup>
+								) : panel === "brand" ? (
+									<div className="flex flex-col gap-2">
+										{kits && kits.length > 0 && (
+											<label className="flex flex-wrap items-center gap-2 text-sm">
+												<span className="text-foreground/70">Logo for this video</span>
+												<select value={inUse ?? ""} onChange={(e) => applyKit(e.target.value)} className="rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm">
+													{!inUse && (
+														<option value="" disabled>
+															Custom logo
+														</option>
+													)}
+													{kits.map((k) => (
+														<option key={k.id} value={k.id}>
+															{k.name}
+														</option>
+													))}
+												</select>
+												{kitChanged && <span className="text-xs font-medium text-amber-600">changed</span>}
+											</label>
+										)}
+										{/* Coach, 13 Nov: "Save to" the kit in use, "Saved" right after the button pressed, "Create new Logo" beside it (2 Dec: one row). */}
+										<div className="flex flex-wrap items-center gap-2 text-sm">
+											{kitInUse && (
+												<button
+													onClick={() => void saveBrand(false)}
+													disabled={brandSaved === "saving" || !kitChanged}
+													title={kitChanged ? `Your next videos with "${kitInUse.name}" start with this logo` : "Nothing changed yet"}
+													className="rounded-md border border-foreground/20 px-2.5 py-1 hover:bg-foreground/5 disabled:opacity-50"
+												>
+													Save to &ldquo;{kitInUse.name}&rdquo;
+												</button>
+											)}
+											<button
+												onClick={() => void saveBrand(true)}
+												disabled={brandSaved === "saving" || kits === null}
+												className="rounded-md border border-foreground/20 px-2.5 py-1 hover:bg-foreground/5 disabled:opacity-50"
+											>
+												Create new Logo
+											</button>
+											{brandSaved === "saved" && <span className="text-xs font-medium text-green-600">Saved</span>}
+											{brandSaved === "failed" && <span className="text-xs text-red-600">Could not save, try again</span>}
+										</div>
+										<p className="text-xs text-foreground/60">
+											Logos are kept on the{" "}
+											<a href="/brand" className="underline">
+												Logos page
+											</a>
+											.
+										</p>
+									</div>
 								) : undefined
 							}
 							footer={
@@ -1697,60 +1747,6 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 												</div>
 											</div>
 										)}
-									</div>
-								) : panel === "brand" ? (
-									<div className="flex flex-col gap-2">
-										{kits && kits.length > 0 && (
-											<label className="flex flex-wrap items-center gap-2 text-sm">
-												<span className="text-foreground/70">Logo for this video</span>
-												<select value={inUse ?? ""} onChange={(e) => applyKit(e.target.value)} className="rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm">
-													{!inUse && (
-														<option value="" disabled>
-															Custom logo
-														</option>
-													)}
-													{kits.map((k) => (
-														<option key={k.id} value={k.id}>
-															{k.name}
-														</option>
-													))}
-												</select>
-												{kitChanged && <span className="text-xs font-medium text-amber-600">changed</span>}
-											</label>
-										)}
-										{/* Coach, 13 Nov: "Save to" the kit in use, "Saved" right after the button pressed, "Create New Brand Kit" below. */}
-										{kitInUse && (
-											<div className="flex flex-wrap items-center gap-2 text-sm">
-												<button
-													onClick={() => void saveBrand(false)}
-													disabled={brandSaved === "saving" || !kitChanged}
-													title={kitChanged ? `Your next videos with "${kitInUse.name}" start with this logo` : "Nothing changed yet"}
-													className="rounded-md border border-foreground/20 px-2.5 py-1 hover:bg-foreground/5 disabled:opacity-50"
-												>
-													Save to &ldquo;{kitInUse.name}&rdquo;
-												</button>
-												{!savedNew && brandSaved === "saved" && <span className="text-xs font-medium text-green-600">Saved</span>}
-												{!savedNew && brandSaved === "failed" && <span className="text-xs text-red-600">Could not save, try again</span>}
-											</div>
-										)}
-										<div className="flex flex-wrap items-center gap-2 text-sm">
-											<button
-												onClick={() => void saveBrand(true)}
-												disabled={brandSaved === "saving" || kits === null}
-												className="rounded-md border border-foreground/20 px-2.5 py-1 hover:bg-foreground/5 disabled:opacity-50"
-											>
-												Create new Logo
-											</button>
-											{savedNew && brandSaved === "saved" && <span className="text-xs font-medium text-green-600">Saved</span>}
-											{savedNew && brandSaved === "failed" && <span className="text-xs text-red-600">Could not save, try again</span>}
-										</div>
-										{/* Coach, 6 Nov: does a saved logo stay? 13 Nov: one per channel. 2 Dec: a Logo is only the logo. */}
-										<p className="text-xs text-foreground/60">
-											A Logo is your channel&apos;s logo, where it shows, how big and how clear. New videos start with the starred one, or the one you pick
-											when uploading. Here you save only into the logo this video uses, or a new one; change the others on the Logos page. Subtitle look, Banners
-											and the rest are kept in a Template. Videos you already made keep their own logo, but your logo picture is one picture: Change picture
-											uses the new one everywhere.
-										</p>
 									</div>
 								) : undefined
 							}

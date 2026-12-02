@@ -21,7 +21,6 @@ import {
 	type LogoCorner,
 	type Look,
 	LOOKS,
-	MAX_LOGO_LENGTH,
 	type SubtitleStyle,
 	type Zoom,
 	ZOOM_SPEEDS,
@@ -255,33 +254,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 			<p className="text-xs text-foreground/60">Drag the subtitles on the video to move them up or down.</p>
 			</Zone>}
 			{on("brand") && <Zone on={!section} title="Brand & logo" tint="amber">
-			{card(1, "Colour and name", <>
-			{colours("Brand color", "color", COLORS, "Used by the Highlight style and banners")}
-			<label className="flex items-center gap-3 text-sm text-foreground/70">
-				<span className="w-24 shrink-0">Channel name</span>
-				<input
-					value={style.logo}
-					maxLength={MAX_LOGO_LENGTH}
-					onChange={(e) => onChange({ ...style, logo: e.target.value })}
-					placeholder="e.g. @yourchannel"
-					className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-1 text-foreground"
-				/>
-				<select
-					value={style.logoAt}
-					onChange={(e) => onChange({ ...style, logoAt: e.target.value as LogoCorner })}
-					aria-label="Logo corner"
-					disabled={!style.logo && !style.logoImage}
-					className="rounded-md border border-foreground/20 bg-background px-1 py-1 text-foreground disabled:opacity-40"
-				>
-					{(Object.keys(LOGO_CORNERS) as LogoCorner[]).map((c) => (
-						<option key={c} value={c}>
-							{LOGO_CORNERS[c]}
-						</option>
-					))}
-				</select>
-			</label>
-			</>)}
-			{card(2, "Logo", <>
+			{card(1, "Logo", <>
 			<div className="flex items-center gap-3 text-sm text-foreground/70">
 				<span className="w-24 shrink-0">Logo</span>
 				<div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs">
@@ -326,6 +299,21 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 			</div>
 			{style.logoImage && (
 				<>
+					<label className="flex items-center gap-3 text-sm text-foreground/70">
+						<span className="w-24 shrink-0">Corner</span>
+						<select
+							value={style.logoAt}
+							onChange={(e) => onChange({ ...style, logoAt: e.target.value as LogoCorner })}
+							aria-label="Logo corner"
+							className="rounded-md border border-foreground/20 bg-background px-1 py-1 text-foreground"
+						>
+							{(Object.keys(LOGO_CORNERS) as LogoCorner[]).map((c) => (
+								<option key={c} value={c}>
+									{LOGO_CORNERS[c]}
+								</option>
+							))}
+						</select>
+					</label>
 					<label className="flex items-center gap-3 text-sm text-foreground/70">
 						<span className="w-24 shrink-0">Logo size</span>
 						<input
