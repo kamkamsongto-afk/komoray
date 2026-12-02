@@ -44,13 +44,13 @@ function GoldBookmark({ on, className }: { on: boolean; className?: string }) {
 		<svg viewBox="0 0 24 24" className={className} fill={on ? `url(#${id}f)` : "none"} stroke={`url(#${id}s)`} strokeWidth={2} strokeLinejoin="round" aria-hidden>
 			<defs>
 				<linearGradient id={`${id}s`} x1="0" y1="0" x2="1" y2="1">
-					<stop offset="0" stopColor="#fde68a" />
-					<stop offset="0.5" stopColor="#f59e0b" />
-					<stop offset="1" stopColor="#b45309" />
+					<stop offset="0" stopColor="#fcd34d" />
+					<stop offset="0.5" stopColor="#d97706" />
+					<stop offset="1" stopColor="#92400e" />
 				</linearGradient>
 				<linearGradient id={`${id}f`} x1="0" y1="0" x2="1" y2="1">
-					<stop offset="0" stopColor="#fef3c7" />
-					<stop offset="1" stopColor="#f59e0b" />
+					<stop offset="0" stopColor="#fbbf24" />
+					<stop offset="1" stopColor="#d97706" />
 				</linearGradient>
 			</defs>
 			<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" />
@@ -572,9 +572,9 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 				{shown.map((b) => (
 					<div key={b.id} className={`flex flex-col gap-2 rounded-md bg-foreground/5 p-1.5 text-sm ${open === b.id ? "ring-1 ring-blue-400" : ""}`}>
 						{bannerHeader(b)}
-						{b.kind !== "file" && changedFromMaster(b) && (
+						{b.kind !== "file" && open === b.id && inTemplates(b) && (
 							<div className="flex flex-wrap gap-1.5">
-							<button onClick={() => updateMaster(b)} title="Save these changes to My banners. Banners already on the timeline stay as they are." className="inline-flex items-center justify-center gap-1.5 rounded-md border border-amber-500/60 bg-amber-500/15 px-2 py-1 text-xs font-medium hover:bg-amber-500/25">
+							<button onClick={() => updateMaster(b)} disabled={!changedFromMaster(b)} title={changedFromMaster(b) ? "Save these changes to My banners. Banners already on the timeline stay as they are." : "Nothing changed yet"} className="inline-flex items-center justify-center gap-1.5 rounded-md border border-amber-500/60 bg-amber-500/15 px-2 py-1 text-xs font-medium hover:bg-amber-500/25 disabled:opacity-40">
 								<RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden /> Update My banner
 							</button>
 							<button onClick={() => update(b.id, { templateId: undefined })} title="Keep this change on this banner only. It stops being linked to My banners, which stay as they are." className="inline-flex items-center justify-center gap-1.5 rounded-md border border-foreground/25 px-2 py-1 text-xs font-medium hover:bg-foreground/5">

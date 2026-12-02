@@ -180,7 +180,7 @@
 	border-style: solid;
 	border-radius: 999px;
 	box-shadow: var(--g-main-sh);
-	color: var(--g-main-ink);
+	color: var(--g-main-ink) !important; /* over the pill rule above, which names more (coach 3 Dec: dark ink on the light blue) */
 	font-weight: 600;
 }
 /* Whatever sits inside a light-blue button (a label, an icon, a number) takes the button's dark ink, not white or faded text
@@ -451,11 +451,11 @@
 	box-shadow: var(--g-btn-sh);
 	color: var(--foreground);
 }
-.glass-ui.g-page :is(a, button).bg-blue-600 {
+.glass-ui.g-page :is(a, button, label).bg-blue-600 {
 	background-color: var(--g-main);
 	border-radius: 999px;
 	box-shadow: var(--g-main-sh);
-	color: var(--g-main-ink);
+	color: var(--g-main-ink) !important;
 	font-weight: 600;
 }
 .glass-ui.g-page :is(select, textarea, input[type="text"], input[type="number"], input[type="search"], input[type="email"], input:not([type])) {
@@ -495,4 +495,9 @@
 }
 .glass-ui .g-groove > div.bg-blue-600 {
 	background: var(--g-fill);
+}
+
+/* Dark ink on every light-blue button of the pages for your things too (coach 3 Dec: + Upload was unreadable). */
+.glass-ui.g-page :is(a, button, label).bg-blue-600 * {
+	color: inherit !important;
 }
