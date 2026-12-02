@@ -1672,7 +1672,7 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
             current = i
     lit = -1 if every else current  # Still show all: none lit up, none faded back
     cx, cy, wide, ts = g["x"] * width, g["y"] * height, g["size"] * width, g["text"]
-    rh = ts * 1.9
+    rh = ts * 1.6  # a row (coach 3 Dec: 1.9 left the letters loose in their card), as rh in topics.ts
     gap = rh * 0.22
     left = cx - wide / 2
 
@@ -1734,16 +1734,21 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
     if layout in ("pyramid", "funnel"):
         band = rh
         step = band + rh * 0.12
-        total = n * band + (n - 1) * (step - band)
+        pyramid = layout == "pyramid"
+        cap = 1 if pyramid else 0  # Pyramid: its tip is a band of its own with no words (as cap in topics.ts)
+        total = (n + cap) * band + (n + cap - 1) * (step - band)
         top = cy - total / 2
         narrow = 0.34
-        pyramid = layout == "pyramid"
 
         def width_at(y):
             f = min(1.0, max(0.0, (y - top) / total))
             return wide * (f if pyramid else 1 - (1 - narrow) * f)
 
-        if not pyramid:
+        if pyramid:
+            nxt = n - 1 if g["order"] == "bottom" else 0  # the tip shows once the point next to it has come
+            w = width_at(top + band)
+            shape("tip", [(cx, top), (cx + w / 2, top + band), (cx - w / 2, top + band)], g["color"], whole * (1 if reveals[nxt] <= at + 1e-9 else 0))
+        else:
             y0 = top + total + rh * 0.12
             w0, w1 = wide * narrow * 0.5, wide * narrow * 0.4
             done = reveals[n - 1] <= at + 1e-9
@@ -1753,7 +1758,7 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
             if not a:
                 continue
             b = n - 1 - i if pyramid and g["order"] == "bottom" else i
-            y0 = top + b * step
+            y0 = top + (b + cap) * step
             y1 = y0 + band
             w0, w1 = width_at(y0), width_at(y1)
             y = (y0 + y1) / 2

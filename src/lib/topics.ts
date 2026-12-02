@@ -439,7 +439,7 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 	const cy = g.y * height;
 	const wide = g.size * width;
 	const ts = g.text;
-	const rh = ts * 1.9; // a row
+	const rh = ts * 1.6; // a row (coach 3 Dec: 1.9 left the letters loose in their card; 1.6 still has room for Thai vowels and tone marks)
 	const gap = rh * 0.22;
 	const left = cx - wide / 2;
 	const pose = (i: number) => {
@@ -488,16 +488,23 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 	if (g.layout === "pyramid" || g.layout === "funnel") {
 		const band = rh;
 		const step = band + rh * 0.12;
-		const total = n * band + (n - 1) * (step - band);
+		const pyramid = g.layout === "pyramid";
+		// Pyramid: its tip is a band of its own with no words (coach 3 Dec: a point at the very tip was too narrow for letters).
+		const cap = pyramid ? 1 : 0;
+		const total = (n + cap) * band + (n + cap - 1) * (step - band);
 		const top = cy - total / 2;
 		const narrow = 0.34;
-		const pyramid = g.layout === "pyramid";
 		// Pyramid from its very tip (coach 2 Dec); Funnel down to its spout.
 		const widthAt = (y: number) => {
 			const f = clamp((y - top) / total, 0, 1);
 			return wide * (pyramid ? f : 1 - (1 - narrow) * f);
 		};
-		if (!pyramid) {
+		if (pyramid) {
+			// The tip shows once the point next to it has come (the first, or the last when the first is at the base).
+			const next = g.order === "bottom" ? n - 1 : 0;
+			const w = widthAt(top + band);
+			shape("tip", [[cx, top], [cx + w / 2, top + band], [cx - w / 2, top + band]], g.color, whole * (reveals[next] <= at + 1e-9 ? 1 : 0));
+		} else {
 			const y0 = top + total + rh * 0.12;
 			const [w0, w1] = [wide * narrow * 0.5, wide * narrow * 0.4];
 			const done = reveals[n - 1] <= at + 1e-9;
@@ -507,7 +514,7 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 			const a = pose(i);
 			if (!a) continue;
 			const b = pyramid && g.order === "bottom" ? n - 1 - i : i;
-			const y0 = top + b * step;
+			const y0 = top + (b + cap) * step;
 			const y1 = y0 + band;
 			const [w0, w1] = [widthAt(y0), widthAt(y1)];
 			const y = (y0 + y1) / 2;
