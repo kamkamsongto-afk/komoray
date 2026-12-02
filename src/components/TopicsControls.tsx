@@ -6,7 +6,8 @@ import { svgPath } from "@/lib/graphic-shapes";
 import { type Graphic, GRAPHIC_SECONDS, isTopics, MAX_GRAPHICS } from "@/lib/graphics";
 import { duplicateOf, layerPlace, moveLayer } from "@/lib/layers";
 import { EDGE_COLORS, TEXT_COLORS } from "@/lib/subtitle-style";
-import { type FrameMe, FRAME, NEW_FRAME } from "@/lib/frame-me";
+import { BACKDROP, BEHIND, type BehindText, type CutoutLayers, INSERT } from "@/lib/behind";
+import { BORDER_COLORS, type FrameMe, FRAME, FRAME_SHAPES, NEW_FRAME } from "@/lib/frame-me";
 import { fontChoice, ownValue, useMyFonts } from "@/lib/use-my-fonts";
 import { cleanTopic, newTopics, roomId, TOPIC_LAYOUTS, TOPIC_MOTIONS, type TopicLayout, type TopicMotion, TOPICS, type TopicsGraphic, type TopicTiming, topicsFrame } from "@/lib/topics";
 import { FontField } from "./FontField";
@@ -25,8 +26,12 @@ type Props = {
 	onReveal?: (id: string, start: number) => void;
 	onShow?: (seconds: number) => void; // put the (still) video at this second of the final video
 	heard: (g: TopicsGraphic) => (number | null)[]; // when each point's number is said in the video (topicHeard)
-	frames: FrameMe[]; // Frame Me items: Make room adds one that shrinks the speaker while a list shows (roomId)
+	// Make room adds a Frame Me item or a Cutout one (no words, the speaker smaller) carrying the list's id (roomId): its
+	// strip on the timeline is the same item, so both places change the same values.
+	frames: FrameMe[];
 	onFramesChange: (frames: FrameMe[]) => void;
+	cutout: CutoutLayers;
+	onCutoutChange: (layers: CutoutLayers) => void;
 };
 
 // Make room (coach 2 Dec): where the speaker goes, small, at the bottom, while the list shows big above.
@@ -35,7 +40,8 @@ const ROOM_SPOTS = [
 	{ id: "middle", name: "Middle", x: 0.5 },
 	{ id: "right", name: "Right", x: 0.73 },
 ] as const;
-const ROOM = { size: 0.44, y: 0.8, listY: 0.34, listSize: 0.92 };
+const ROOM = { size: 0.44, y: 0.8, listY: 0.34, listSize: 0.92, cut: 0.5, dim: 0.35 };
+type RoomKind = "frame" | "cutout";
 
 const round = (n: number) => Math.round(n * 10) / 10;
 const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
@@ -59,7 +65,7 @@ function MotionSample({ g, motion, run }: { g: TopicsGraphic; motion: TopicMotio
 }
 
 // The Topics box (coach 2 Dec): a list of up to 10 points in one of six looks, each point coming in as its number is said.
-export function TopicsControls({ graphics, onChange, now, total, focus, fresh, onReveal, onShow, heard, frames, onFramesChange }: Props) {
+export function TopicsControls({ graphics, onChange, now, total, focus, fresh, onReveal, onShow, heard, frames, onFramesChange, cutout, onCutoutChange }: Props) {
 	// Own fonts, as for a banner (lib/use-my-fonts.ts): a pick pins that very file in the list.
 	const myFonts = useMyFonts();
 	const lists = graphics.filter(isTopics);
@@ -86,16 +92,31 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 		const start = round(Math.min(now(), Math.max(0, total - 1)));
 		add(newTopics(start, round(Math.min(total, start + Math.max(GRAPHIC_SECONDS, 15)))));
 	};
-	// Make room: the Frame Me item made for this list (it keeps to the list's strip, roomFrames in lib/topics.ts).
-	const roomOf = (g: TopicsGraphic) => frames.find((f) => f.id === roomId(g));
-	const setRoom = (g: TopicsGraphic, x: number | null) => {
-		const had = roomOf(g);
-		if (x === null) return onFramesChange(frames.filter((f) => f.id !== roomId(g)));
-		if (had) return onFramesChange(frames.map((f) => (f.id === had.id ? { ...f, x } : f)));
-		onFramesChange([...frames, { ...NEW_FRAME(g.start, g.end, "rounded"), id: roomId(g), x, y: ROOM.y, size: ROOM.size }]);
-		// The list takes the room above.
-		update(g.id, { y: ROOM.listY, size: Math.max(g.size, ROOM.listSize) });
+	// Make room (coach 2 Dec): Frame Me or Cut me out, one or the other, on the list's strip (roomFrames in lib/topics.ts).
+	const roomFrame = (g: TopicsGraphic) => frames.find((f) => f.id === roomId(g));
+	const roomCut = (g: TopicsGraphic) => cutout.texts.find((t) => t.id === roomId(g));
+	const roomKind = (g: TopicsGraphic): RoomKind | null => (roomFrame(g) ? "frame" : roomCut(g) ? "cutout" : null);
+	const roomX = (g: TopicsGraphic) => roomFrame(g)?.x ?? roomCut(g)?.speakerX ?? ROOM_SPOTS[2].x;
+	const setRoomKind = (g: TopicsGraphic, kind: RoomKind | null) => {
+		const id = roomId(g);
+		const was = roomKind(g);
+		if (was === kind) return;
+		const x = roomX(g);
+		if (was === "frame" || kind === "frame") {
+			const others = frames.filter((f) => f.id !== id);
+			onFramesChange(kind === "frame" ? [...others, { ...NEW_FRAME(g.start, g.end, "rounded"), id, x, y: ROOM.y, size: ROOM.size }] : others);
+		}
+		if (was === "cutout" || kind === "cutout") {
+			const others = cutout.texts.filter((t) => t.id !== id);
+			const room: BehindText = { id, text: "", start: g.start, end: g.end, font: "kanit", size: BEHIND.size.start, color: "#FFFFFF", stroke: 0, strokeColor: "#000000", fx: "fade", speed: "normal", y: BEHIND.y, speakerScale: ROOM.cut, speakerX: x, speakerLift: 0, dim: ROOM.dim };
+			onCutoutChange({ ...cutout, texts: kind === "cutout" ? [...others, room] : others });
+		}
+		// The list takes the room above, the first time.
+		if (!was && kind) update(g.id, { y: ROOM.listY, size: Math.max(g.size, ROOM.listSize) });
 	};
+	const changeFrame = (g: TopicsGraphic, patch: Partial<FrameMe>) => onFramesChange(frames.map((f) => (f.id === roomId(g) ? { ...f, ...patch } : f)));
+	const changeCut = (g: TopicsGraphic, patch: Partial<BehindText>) => onCutoutChange({ ...cutout, texts: cutout.texts.map((t) => (t.id === roomId(g) ? { ...t, ...patch } : t)) });
+	const moveRoom = (g: TopicsGraphic, x: number) => (roomKind(g) === "frame" ? changeFrame(g, { x }) : changeCut(g, { speakerX: x }));
 	// Where all of it shows: just after its last point has come in.
 	const showAll = (g: TopicsGraphic) => {
 		const last = g.reveals?.[g.reveals.length - 1] ?? g.start;
@@ -138,7 +159,7 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 									title={look.note}
 									// A look comes with its own colours and movement (a template); both can be changed after.
 									onClick={() => {
-										update(g.id, { layout, color: look.color, ink: look.ink, accent: look.accent, motion: look.motion, round: look.round });
+										update(g.id, { layout, color: look.color, ink: look.ink, accent: look.accent, motion: look.motion, round: look.round, numbers: look.numbers });
 										showAll(g);
 									}}
 									className={`flex flex-col items-center gap-0.5 rounded-lg border bg-background px-0.5 pt-1.5 pb-1 text-[11px] leading-tight ${g.layout === layout ? PICKED : "border-foreground/20"}`}
@@ -224,11 +245,9 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 					{range("Width", g.size, TOPICS.size.min, TOPICS.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }))}
 					{range("Text size", g.text, TOPICS.text.min, TOPICS.text.max, 1, `${g.text}px`, (text) => update(g.id, { text }))}
 					{(g.layout === "cards" || g.layout === "plain") && range("Corners", g.round, 0, 1, 0.01, `${Math.round(g.round * 100)}%`, (r) => update(g.id, { round: r }))}
-					{(g.layout === "pyramid" || g.layout === "funnel") && (
-						<span className="text-xs text-foreground/70">
-							<Switch on={g.numbers} label="Numbers before the points" onChange={(numbers) => update(g.id, { numbers })} />
-						</span>
-					)}
+					<span className="text-xs text-foreground/70">
+						<Switch on={g.numbers} label="Numbers" onChange={(numbers) => update(g.id, { numbers })} />
+					</span>
 					{g.layout === "pyramid" && (
 						<div role="radiogroup" aria-label="Where point 1 is" className="flex items-center gap-2 text-xs text-foreground/70">
 							<span className="w-16 shrink-0">Point 1</span>
@@ -263,20 +282,70 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 				</ToolGroup>
 
 				<ToolGroup tone={1} title="Make room">
-					<span className="text-[11px] text-foreground/55">You shrink to the bottom while this list shows, so the list can be big. You can change your frame in Frame Me.</span>
-					<div role="radiogroup" aria-label="Where you go" className="flex flex-wrap items-center gap-1 text-xs">
-						<button role="radio" aria-checked={!roomOf(g)} onClick={() => setRoom(g, null)} className={`rounded-md border px-2 py-0.5 ${!roomOf(g) ? PICKED : "border-foreground/20"}`}>
-							Off
-						</button>
-						{ROOM_SPOTS.map((spot) => {
-							const on = Math.abs((roomOf(g)?.x ?? -1) - spot.x) < 0.01;
-							return (
-								<button key={spot.id} role="radio" aria-checked={on} disabled={!roomOf(g) && frames.length >= FRAME.maxItems} onClick={() => setRoom(g, spot.x)} className={`rounded-md border px-2 py-0.5 disabled:opacity-40 ${on ? PICKED : "border-foreground/20"}`}>
-									Me {spot.name.toLowerCase()}
-								</button>
-							);
-						})}
+					<span className="text-[11px] text-foreground/55">You get smaller while this list shows, so the list can be big. It also shows on the timeline as its own strip.</span>
+					<div role="radiogroup" aria-label="How you get smaller" className="flex flex-wrap items-center gap-1 text-xs">
+						{(
+							[
+								[null, "Off"],
+								["frame", "Frame me"],
+								["cutout", "Cut me out"],
+							] as [RoomKind | null, string][]
+						).map(([kind, name]) => (
+							<button
+								key={name}
+								role="radio"
+								aria-checked={roomKind(g) === kind}
+								disabled={kind === "frame" && roomKind(g) !== "frame" && frames.length >= FRAME.maxItems}
+								onClick={() => setRoomKind(g, kind)}
+								className={`rounded-md border px-2 py-0.5 disabled:opacity-40 ${roomKind(g) === kind ? PICKED : "border-foreground/20"}`}
+							>
+								{name}
+							</button>
+						))}
 					</div>
+					{roomKind(g) && (
+						<div role="radiogroup" aria-label="Where you go" className="flex flex-wrap items-center gap-1 text-xs text-foreground/70">
+							<span className="w-16 shrink-0">Where</span>
+							{ROOM_SPOTS.map((spot) => {
+								const on = Math.abs(roomX(g) - spot.x) < 0.01;
+								return (
+									<button key={spot.id} role="radio" aria-checked={on} onClick={() => moveRoom(g, spot.x)} className={`rounded-md border px-2 py-0.5 ${on ? PICKED : "border-foreground/20"}`}>
+										{spot.name}
+									</button>
+								);
+							})}
+						</div>
+					)}
+					{(() => {
+						const f = roomFrame(g);
+						if (!f) return null;
+						return (
+							<>
+								{range("Size", f.size, FRAME.size.min, FRAME.size.max, 0.01, `${Math.round(f.size * 100)}%`, (size) => changeFrame(g, { size }))}
+								<div role="radiogroup" aria-label="Shape" className="flex flex-wrap items-center gap-1 text-xs text-foreground/70">
+									<span className="w-16 shrink-0">Shape</span>
+									{FRAME_SHAPES.map((shape) => (
+										<button key={shape.id} role="radio" aria-checked={f.shape === shape.id} onClick={() => changeFrame(g, { shape: shape.id })} className={`rounded-md border px-2 py-0.5 ${f.shape === shape.id ? PICKED : "border-foreground/20"}`}>
+											{shape.name}
+										</button>
+									))}
+								</div>
+								{range("Border", f.border, 0, FRAME.border.max, 1, `${f.border}px`, (border) => changeFrame(g, { border }))}
+								{f.border > 0 && swatches("Border colour", BORDER_COLORS, f.borderColor, (borderColor) => changeFrame(g, { borderColor }))}
+							</>
+						);
+					})()}
+					{(() => {
+						const c = roomCut(g);
+						if (!c) return null;
+						return (
+							<>
+								{range("Size", c.speakerScale ?? ROOM.cut, INSERT.scale.min, INSERT.scale.max, 0.01, `${Math.round((c.speakerScale ?? ROOM.cut) * 100)}%`, (speakerScale) => changeCut(g, { speakerScale }))}
+								{range("Darken", c.dim ?? 0, 0, BACKDROP.dim.max, 0.05, `${Math.round((c.dim ?? 0) * 100)}%`, (dim) => changeCut(g, { dim }))}
+								<span className="text-[11px] text-foreground/55">Press Cut me out in the Cutout box once, so you can be cut out here.</span>
+							</>
+						);
+					})()}
 				</ToolGroup>
 
 				<ToolGroup tone={3} title="Position">

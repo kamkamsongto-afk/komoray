@@ -1862,6 +1862,8 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							heard={(g) => topicHeard(g, fixedWords(words, fixes, undefined, deleted), segments, language)}
 							frames={frames}
 							onFramesChange={onFramesChange}
+							cutout={cutoutLayers}
+							onCutoutChange={onCutoutChange}
 						/>
 					)}
 					{panel === "banners" && (

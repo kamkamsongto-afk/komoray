@@ -356,7 +356,8 @@ export function readCutout(value: unknown): CutoutLayers | null {
 		const start = Number(t?.start);
 		const end = Number(t?.end);
 		const text = cleanBehindText(String(t?.text ?? ""));
-		if (!text || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) continue;
+		// No words: only a Topics list's Make room (coach 2 Dec), which makes the speaker smaller while the list shows.
+		if ((!text && t?.speakerScale === undefined) || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) continue;
 		texts.push({
 			id: id(t.id),
 			text,

@@ -802,14 +802,14 @@ MAX_GRAPHICS = 20
 # Topics lists (src/lib/topics.ts): over the banners, under the arrows and lines. Every list's shapes on one layer and
 # every list's letters on the next, as TopicsLayer draws them in the preview.
 TOPICS_LAYER = 44
-TOPICS = {"max": 10, "maxText": 40, "maxCue": 24, "size": (0.4, 1), "text": (24, 140), "enter": 0.4, "fade": 0.25, "all": 0.08, "jelly": 0.75, "strips": 6}
-TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, corners) each look starts with
-    "cards": ("#FFFFFF", "#111111", "#FFE600", "pop", 0.6),
-    "plain": ("#FFFFFF", "#111111", "#3FA7E1", "slide", 0.3),
-    "pyramid": ("#FFFFFF", "#111111", "#FF8A3D", "rise", 0),
-    "funnel": ("#FFFFFF", "#111111", "#4ADE80", "pop", 0),
-    "tag": ("#FFFFFF", "#111111", "#FF4D8D", "board", 0),
-    "path": ("#FFFFFF", "#111111", "#A78BFA", "slide", 0),
+TOPICS = {"max": 10, "maxText": 40, "maxCue": 24, "size": (0.4, 1), "text": (24, 140), "enter": 0.4, "fade": 0.25, "all": 0.08, "jelly": 0.75, "flash": 0.3, "shade": 0.7}
+TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, corners, numbers) each look starts with
+    "cards": ("#FFFFFF", "#111111", "#FFE600", "pop", 0.6, True),
+    "plain": ("#FFFFFF", "#111111", "#1F6FD1", "slide", 0.3, False),
+    "pyramid": ("#FFFFFF", "#111111", "#FF8A3D", "rise", 0, True),
+    "funnel": ("#FFFFFF", "#111111", "#4ADE80", "pop", 0, True),
+    "tag": ("#FFFFFF", "#111111", "#E0245E", "board", 0, False),
+    "path": ("#FFFFFF", "#111111", "#A78BFA", "slide", 0, True),
 }
 TOPIC_OLD_LAYOUTS = {"bars": "plain", "ring": "tag"}  # OLD_LAYOUTS in topics.ts: the looks' names before 2 Dec's second round
 TOPIC_MOTIONS = ("pop", "slide", "rise", "board", "turn", "unroll", "flash", "jelly")
@@ -1141,7 +1141,7 @@ def read_graphic(g) -> dict | None:
             return None
         named = TOPIC_OLD_LAYOUTS.get(g.get("layout"), g.get("layout")) if isinstance(g.get("layout"), str) else ""
         layout = named if named in TOPIC_LAYOUTS else "cards"
-        colour0, ink0, accent0, motion0, round0 = TOPIC_LAYOUTS[layout]
+        colour0, ink0, accent0, motion0, round0, numbers0 = TOPIC_LAYOUTS[layout]
         steps = lambda v, k: js_round(v * k) / k  # rounded as readGraphics / readTopics round them
         own = g.get("ownFont") if isinstance(g.get("ownFont"), dict) else None
         out = {
@@ -1153,7 +1153,7 @@ def read_graphic(g) -> dict | None:
             "color": colour("color", colour0).upper(), "ink": colour("ink", ink0).upper(), "accent": colour("accent", accent0).upper(),
             "when": g.get("when") if g.get("when") in ("all", "even", "word") else "said",
             "dim": g.get("dim") is not False, "round": steps(number("round", round0, 0, 1), 100),
-            "numbers": g.get("numbers") is not False, "order": "bottom" if g.get("order") == "bottom" else "top",
+            "numbers": g.get("numbers") if isinstance(g.get("numbers"), bool) else numbers0, "order": "bottom" if g.get("order") == "bottom" else "top",
             # topicsFont: a built-in font by its id, else its own one (Kanit where its file isn't here, topics_events).
             "font": g.get("font") if g.get("font") in FONTS else "own" if g.get("font") == "own" and own else "kanit", "ownFont": own,
             "fadeIn": g.get("fadeIn"), "fadeOut": g.get("fadeOut"),
@@ -1631,7 +1631,7 @@ def _topic_arrival(motion: str, since: float, width: int, height: int) -> dict:
     p = clamp(since / TOPICS["enter"])
     q = 1 - (1 - p) ** 3
     quick = clamp(since / 0.05)
-    pose = {"sx": 1, "sy": 1, "dx": 0, "dy": 0, "opacity": quick, "grow": q, "roll": 1}
+    pose = {"sx": 1, "sy": 1, "dx": 0, "dy": 0, "opacity": quick, "grow": q, "roll": 1, "flash": 0}
     if motion == "pop":
         s = 0.5 + 0.5 * (1 + 2.70158 * (p - 1) ** 3 + 1.70158 * (p - 1) ** 2)
         return {**pose, "sx": s, "sy": s, "opacity": clamp(since / 0.12)}
@@ -1643,9 +1643,8 @@ def _topic_arrival(motion: str, since: float, width: int, height: int) -> dict:
         return {**pose, "sx": math.sin((math.pi / 2) * q)}
     if motion == "unroll":
         return {**pose, "roll": q}
-    if motion == "flash":
-        on = since >= TOPICS["enter"] or math.floor(since * FPS + 1e-6) % 4 < 2
-        return {**pose, "opacity": 1 if on else 0.15}
+    if motion == "flash":  # once, bright white, fading to its own colours
+        return {**pose, "flash": 1 - clamp(since / TOPICS["flash"])}
     if motion == "jelly":
         pj = clamp(since / TOPICS["jelly"])
         base = clamp(since / 0.1)
@@ -1701,6 +1700,11 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
         """A point drawn whole, then (Unroll) cut back to how far it has unrolled, with the roll standing at the cut."""
         s0, t0 = len(shapes), len(texts)
         draw()
+        if a["flash"] > 0:
+            for k in range(s0, len(shapes)):
+                shapes[k] = {**shapes[k], "color": mix_hex(shapes[k]["color"], "#FFFFFF", a["flash"])}
+            for k in range(t0, len(texts)):
+                texts[k] = {**texts[k], "color": mix_hex(texts[k]["color"], "#FFFFFF", a["flash"])}
         mine = shapes[s0:]
         if a["roll"] >= 1 or not mine:
             return
@@ -1713,6 +1717,13 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
             texts[k] = {**texts[k], "clip": (x0, cut)}
         tall = y1 - y0
         shape(f"roll{i}", _round_rect(cut, (y0 + y1) / 2, max(4, tall * 0.14), tall * 1.1, max(2, tall * 0.07)), mine[0]["color"], a["opacity"])
+
+    def numbered(i):
+        return f"{i + 1}. {g['topics'][i]}" if g["numbers"] else g["topics"][i]
+
+    def bar_colour(i, on):
+        """barColor in topics.ts."""
+        return g["ink"] if on else mix_hex(g["accent"], g["color"], (TOPICS["shade"] * i) / max(1, n - 1))
 
     def row_y(i, step, tall):
         return cy - (n * tall + (n - 1) * (step - tall)) / 2 + i * step + tall / 2
@@ -1748,7 +1759,7 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
 
             def draw(i=i, a=a, corners=corners, y=y):
                 shape(f"band{i}", move(corners, cx, y, a), g["accent"] if i == lit else g["color"], a["opacity"])
-                text(f"txt{i}", f"{i + 1}. {g['topics'][i]}" if g["numbers"] else g["topics"][i], cx, y, ts, g["ink"], a["opacity"], "center", cx, y, a)
+                text(f"txt{i}", numbered(i), cx, y, ts, g["ink"], a["opacity"], "center", cx, y, a)
 
             point(i, a, draw)
         return {"shapes": shapes, "texts": texts}
@@ -1775,28 +1786,29 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
         def draw(i=i, a=a, y=y, on=on):
             if path:
                 shape(f"dot{i}", move(_circle(node, y, rh * 0.3), node, y, a), g["accent"] if on else g["color"], a["opacity"])
-                text(f"num{i}", str(i + 1), node, y, ts * 0.8, g["ink"], a["opacity"], "center", node, y, a)
+                if g["numbers"]:
+                    text(f"num{i}", str(i + 1), node, y, ts * 0.8, g["ink"], a["opacity"], "center", node, y, a)
                 text(f"txt{i}", g["topics"][i], node + rh * 0.62, y, ts, g["color"], a["opacity"], "left", node, y, a)
             elif layout == "tag":
                 y0, y1 = y - rh / 2, y + rh / 2
                 shape(f"card{i}", move([(left, y0), (left + wide, y0), (left + wide - rh, y1), (left, y1)], cx, y, a), g["accent"] if on else g["color"], a["opacity"])
-                bar = max(6, rh * 0.12)
-                start, end = (g["ink"], mix_hex(g["ink"], g["color"], 0.45)) if on else (g["accent"], mix_hex(g["accent"], g["ink"], 0.5))
-                strips = TOPICS["strips"]
-                for k in range(strips):
-                    ya = y0 + (rh * k) / strips
-                    yb = y0 + (rh * (k + 1)) / strips + (0.5 if k < strips - 1 else 0)
-                    shape(f"bar{i}-{k}", move([(left, ya), (left + bar, ya), (left + bar, yb), (left, yb)], cx, y, a), mix_hex(start, end, k / (strips - 1)), a["opacity"])
-                text(f"txt{i}", g["topics"][i], left + bar + rh * 0.35, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
+                bar = max(8, rh * 0.16)
+                shape(f"bar{i}", move([(left, y0), (left + bar, y0), (left + bar, y1), (left, y1)], cx, y, a), bar_colour(i, on), a["opacity"])
+                text(f"txt{i}", numbered(i), left + bar + rh * 0.35, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
             else:
-                shape(f"card{i}", move(_round_rect(cx, y, wide, rh, rh * 0.5 * g["round"]), cx, y, a), g["accent"] if on else g["color"], a["opacity"])
+                card = _round_rect(cx, y, wide, rh, rh * 0.5 * g["round"])
+                shape(f"card{i}", move(card, cx, y, a), g["accent"] if on else g["color"], a["opacity"])
                 if layout == "plain":
-                    text(f"txt{i}", g["topics"][i], left + rh * 0.45, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
-                else:
+                    bar = max(8, rh * 0.16)
+                    shape(f"bar{i}", move(_left_of(card, left + bar), cx, y, a), bar_colour(i, on), a["opacity"])
+                    text(f"txt{i}", numbered(i), left + bar + rh * 0.35, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
+                elif g["numbers"]:
                     bx = left + rh * 0.5
                     shape(f"badge{i}", move(_circle(bx, y, rh * 0.34), cx, y, a), g["ink"], a["opacity"])
                     text(f"num{i}", str(i + 1), bx, y, ts * 0.8, g["accent"] if on else g["color"], a["opacity"], "center", cx, y, a)
                     text(f"txt{i}", g["topics"][i], left + rh * 0.95, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
+                else:
+                    text(f"txt{i}", g["topics"][i], left + rh * 0.45, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
 
         point(i, a, draw)
     return {"shapes": shapes, "texts": texts}

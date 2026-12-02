@@ -83,6 +83,9 @@ const SPEEDS: [BehindSpeed, string][] = [
 // The editor's Cutout box: big text behind the speaker, and pictures or clips behind a smaller speaker.
 // The speaker is cut out on a GPU only for the parts these cover, once they are where they should be
 // (Cut out the speaker); moving one outside those parts asks for it again.
+// A text with no words: a Topics list's Make room, the speaker made smaller while the list shows (TopicsControls).
+const ROOM_NAME = "You smaller for a Topics list";
+
 export function CutoutControls({ layers, onChange, cutout, segments, now, total, videoUrl, thai, focus, fresh, onReveal, onPickImported, onUploading, ruler = FINAL_CLOCK, subtitles }: Props) {
 	const [open, setOpen] = useState<string | null>(focus);
 	// A new layer clicked on the timeline opens here (set while drawing, not in an effect).
@@ -548,18 +551,18 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 					<button onClick={() => pick(t)} title="Open its settings" className="flex min-w-0 flex-1 items-center gap-1 text-left text-sm">
 						<ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
 						<Type className="h-3.5 w-3.5 shrink-0 text-foreground/50" aria-hidden />
-						<span className="truncate">{t.text.replace(/\n/g, " ")}</span>
+						<span className="truncate">{t.text.replace(/\n/g, " ") || ROOM_NAME}</span>
 						<span className="shrink-0 text-xs text-foreground/50 tabular-nums">
 							{rangeText(t.start, t.end, ruler)}
 						</span>
 					</button>
-					{trash(`"${t.text.replace(/\n/g, " ")}"`, () => setTexts(layers.texts.filter((x) => x.id !== t.id)))}
+					{trash(`"${t.text.replace(/\n/g, " ") || ROOM_NAME}"`, () => setTexts(layers.texts.filter((x) => x.id !== t.id)))}
 				</div>
 			))}
 
 			{openText && [openText].map((t) => (
 				<div key={t.id} className="flex flex-col gap-2">
-					{header("All texts", <Type className="h-4 w-4 shrink-0 text-foreground/50" aria-hidden />, t.text.replace(/\n/g, " "), `"${t.text.replace(/\n/g, " ")}"`, () => setTexts(layers.texts.filter((x) => x.id !== t.id)), layers.texts.length < BEHIND.maxItems ? () => {
+					{header("All texts", <Type className="h-4 w-4 shrink-0 text-foreground/50" aria-hidden />, t.text.replace(/\n/g, " ") || ROOM_NAME, `"${t.text.replace(/\n/g, " ") || ROOM_NAME}"`, () => setTexts(layers.texts.filter((x) => x.id !== t.id)), layers.texts.length < BEHIND.maxItems ? () => {
 						const copy = duplicateOf(t, total);
 						setTexts([...layers.texts, copy]);
 						pick(copy);
