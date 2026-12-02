@@ -1131,7 +1131,7 @@ export function Timeline({
 					<span className="text-foreground/40"> / {clockTenths(showCuts ? duration : total)}</span>
 				</span>
 				<label className="flex cursor-pointer items-center gap-2 select-none" title="Show the parts that will be cut">
-					<span className={`relative inline-block h-5 w-9 rounded-full transition-colors ${showCuts ? "bg-blue-600" : "bg-foreground/25"}`}>
+					<span className={`g-toggle relative inline-block h-5 w-9 rounded-full transition-colors ${showCuts ? "bg-blue-600" : "bg-foreground/25"}`}>
 						<input type="checkbox" checked={showCuts} onChange={(e) => toggleCuts(e.target.checked)} className="peer sr-only" />
 						<span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${showCuts ? "left-[18px]" : "left-0.5"}`} />
 					</span>

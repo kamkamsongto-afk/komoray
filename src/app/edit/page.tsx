@@ -763,15 +763,18 @@ export default function EditPage() {
 	const changeGraphics = useCallback(
 		(graphics: Graphic[]) => {
 			remember("graphics");
-			// A Topics list's Make room frame keeps to the list's strip, and goes with it (roomFrames).
+			// A Topics list's Make room (a Frame Me item or a Cutout one) keeps to the list's strip, and goes with it (roomFrames).
 			let frames: FrameMe[] | null = null;
+			let cutout: CutoutLayers | null = null;
 			setAnalysis((a) => {
 				if (!a) return a;
 				frames = roomFrames(a.frames ?? [], graphics);
-				return { ...a, graphics, ...(frames && { frames }) };
+				const texts = a.cutout ? roomFrames(a.cutout.texts, graphics) : null;
+				cutout = texts && a.cutout ? { ...a.cutout, texts } : null;
+				return { ...a, graphics, ...(frames && { frames }), ...(cutout && { cutout }) };
 			});
 			if (graphicsTimer.current) clearTimeout(graphicsTimer.current);
-			graphicsTimer.current = setTimeout(() => save({ graphics, ...(frames && { frames }) }), STYLE_SAVE_DELAY_MS);
+			graphicsTimer.current = setTimeout(() => save({ graphics, ...(frames && { frames }), ...(cutout && { cutout }) }), STYLE_SAVE_DELAY_MS);
 		},
 		[save, remember],
 	);
@@ -1329,7 +1332,7 @@ export default function EditPage() {
 												? "Bring every bad take back"
 												: "Cut every bad take the AI found. Press again to bring them back"
 								}
-								className="inline-flex items-center gap-1.5 rounded-lg border border-foreground/20 px-2.5 py-1 text-xs text-foreground/80 hover:bg-foreground/5 disabled:opacity-60"
+								className="g-link inline-flex items-center gap-1.5 rounded-lg px-1 py-1 text-xs text-foreground/60 hover:text-foreground disabled:opacity-50"
 							>
 								{badTakesCut ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <Sparkles className={`h-3.5 w-3.5 shrink-0 ${readTakes && badTakes.status === "checking" ? "animate-pulse" : ""}`} aria-hidden />}
 								{badTakes.status === "failed"
@@ -1348,6 +1351,8 @@ export default function EditPage() {
 								Wrong language?
 							</Link>
 						</div>
+						{/* As far from Cut Vibe as Cut Vibe is from the shapes (coach 2 Dec). */}
+						<span aria-hidden className="mx-2 hidden h-8 w-px self-center bg-foreground/15 sm:block" />
 						<div className="pt-1">
 							<CutVibe pace={analysis.pace ?? "natural"} busy={paceBusy} onChange={(pace) => void changePace(pace)} />
 						</div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AccountBar, SignInCard, useUser } from "@/components/Account";
+import { AccountBar, FeedbackLink, SignInCard, useUser } from "@/components/Account";
 import { PlayerFrame } from "@/components/PlayerFrame";
 import { SubtitleControls } from "@/components/SubtitleControls";
 import { LOGO_MOTION } from "@/lib/logo-motion";
@@ -257,6 +257,7 @@ export default function BrandPage() {
 					</div>
 				</div>
 			)}
+			<FeedbackLink />
 		</main>
 	);
 }

@@ -260,6 +260,26 @@
 .glass-ui :is(.g-bar, .g-time) span.bg-blue-600 {
 	background-color: var(--g-fill);
 }
+/* Show cuts (coach 2 Dec: deeper): its track sunk in, its knob standing up out of it */
+.glass-ui .g-toggle {
+	width: 2.75rem;
+	height: 1.5rem;
+	box-shadow: inset 0 2px 5px rgba(var(--g-sh), 0.45), inset 0 0 0 1px rgba(var(--g-sh), 0.18), 0 1px 0 var(--g-light);
+}
+.glass-ui .g-toggle:not(.bg-blue-600) {
+	background-color: var(--g-rest);
+}
+.glass-ui .g-toggle > span:last-child {
+	top: 0.1875rem;
+	left: 0.1875rem;
+	width: 1.125rem;
+	height: 1.125rem;
+	background: var(--g-knob);
+	box-shadow: var(--g-knob-sh), 0 4px 8px -2px rgba(var(--g-sh), 0.45);
+}
+.glass-ui .g-toggle.bg-blue-600 > span:last-child {
+	left: 1.4375rem;
+}
 
 /* sliders: RangeFill sets --v, how far along each one is */
 .glass-ui :is(.g-panel, .g-bar, .g-time, .g-play, .g-vibe) input[type="range"] {

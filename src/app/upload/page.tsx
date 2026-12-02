@@ -2,7 +2,7 @@
 
 import { Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccountBar, SignInCard, useUser } from "@/components/Account";
+import { AccountBar, FeedbackLink, SignInCard, useUser } from "@/components/Account";
 import { BetaWelcome } from "@/components/BetaWelcome";
 import { Confirm } from "@/components/ConfirmDelete";
 import { LanguagePicker } from "@/components/LanguagePicker";
@@ -352,7 +352,7 @@ export default function UploadPage() {
 	return (
 		// The studio's look (coach 2 Dec: "ช่วยปรับ UI หน้า upload ด้วย"), as My projects and the other pages (glass.css).
 		<main className="glass-ui g-page font-sans mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-6 p-4 sm:p-8">
-			<AccountBar user={user} />
+			<AccountBar user={user} short />
 			<h1 className="text-3xl font-bold tracking-tight">Upload a video</h1>
 			<p className="rounded-2xl border border-foreground/15 px-4 py-3 text-sm text-foreground/70">
 				MP4 or MOV, up to {access?.maxGb ?? MAX_FILE_GB} GB{access && !access.unlimited && ` and ${access.perVideo} minutes`}.
@@ -510,6 +510,8 @@ export default function UploadPage() {
 
 				</div>
 			)}
+			{/* About two inches under Upload from your phone (coach 2 Dec). */}
+			<FeedbackLink className="mt-48" />
 		</main>
 	);
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Check, Info, Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { AccountBar, SignInCard, useUser } from "@/components/Account";
+import { AccountBar, FeedbackLink, SignInCard, useUser } from "@/components/Account";
 
 // use (lib/word-rules.ts): always = fixed in every new video; ai = only where the sentence fits; off = not used.
 type Word = { heard: string; fixed: string; uses: number; updated_at: string; use?: "always" | "ai" | "off" };
@@ -443,6 +443,7 @@ export default function WordsPage() {
 					</button>
 				</p>
 			)}
+			<FeedbackLink />
 		</main>
 	);
 }

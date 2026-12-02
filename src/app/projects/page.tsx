@@ -3,7 +3,7 @@
 import { Clapperboard, Copy, FileVideo, Folder, FolderPlus, LayoutGrid, List, type LucideIcon, MoreHorizontal, Scissors, Sparkles, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AccountBar, SignInCard, useUser } from "@/components/Account";
+import { AccountBar, FeedbackLink, SignInCard, useUser } from "@/components/Account";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
 type Project = { id: string; video_key: string; filename: string; size: number; created_at: string; folder_id?: string | null };
@@ -216,7 +216,7 @@ function StorageBar({ storage }: { storage: Storage }) {
 				<div className="flex items-center justify-between text-xs text-foreground/70">
 					<span>Storage</span>
 					<span>
-						{size(storage.used)} of {storage.storageGb} GB used
+						{size(storage.used)} used · {size(Math.max(0, storage.storageGb * GB - storage.used))} left of {storage.storageGb} GB
 					</span>
 				</div>
 				<div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} aria-label="Storage used">
@@ -588,6 +588,7 @@ export default function ProjectsPage() {
 			)}
 
 			{!capped && live.length > 0 && <p className="text-xs text-foreground/50">During the beta, videos are deleted automatically after {KEEP_DAYS} days.</p>}
+			<FeedbackLink />
 		</main>
 	);
 }
