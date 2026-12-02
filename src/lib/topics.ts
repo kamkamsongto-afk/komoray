@@ -23,10 +23,10 @@ export type TopicOrder = "top" | "bottom";
 // numbers: whether a look starts with each point's number (every look can switch it, coach 2 Dec).
 export const TOPIC_LAYOUTS: Record<TopicLayout, { name: string; note: string; color: string; ink: string; accent: string; motion: TopicMotion; round: number; numbers: boolean }> = {
 	cards: { name: "Cards", note: "A stack of cards with their numbers, the one being talked about lit up", color: "#FFFFFF", ink: "#111111", accent: "#FFE600", motion: "pop", round: 0.6, numbers: true },
-	plain: { name: "Plain", note: "Cards with a bar down the left, each a shade lighter, corners as round as you like", color: "#FFFFFF", ink: "#111111", accent: "#1F6FD1", motion: "slide", round: 0.3, numbers: false },
+	plain: { name: "Plain", note: "Cards with a bar down the left, each a shade lighter, corners as round as you like", color: "#FFFFFF", ink: "#111111", accent: "#2F80ED", motion: "slide", round: 0.3, numbers: false },
 	pyramid: { name: "Pyramid", note: "A triangle in steps, from its tip or from its base", color: "#FFFFFF", ink: "#111111", accent: "#FF8A3D", motion: "rise", round: 0, numbers: true },
 	funnel: { name: "Funnel", note: "Wide at the top, narrowing down to its spout", color: "#FFFFFF", ink: "#111111", accent: "#4ADE80", motion: "pop", round: 0, numbers: true },
-	tag: { name: "Tag", note: "Square cards, a bar down the left a shade lighter each time, the right end cut slanting", color: "#FFFFFF", ink: "#111111", accent: "#E0245E", motion: "board", round: 0, numbers: false },
+	tag: { name: "Tag", note: "Square cards, a bar down the left a shade lighter each time, the right end cut slanting", color: "#FFFFFF", ink: "#111111", accent: "#F2477E", motion: "board", round: 0, numbers: false },
 	path: { name: "Path", note: "A road of points, the line growing to each one", color: "#FFFFFF", ink: "#111111", accent: "#A78BFA", motion: "slide", round: 0, numbers: true },
 };
 export const TOPIC_MOTIONS: Record<TopicMotion, { name: string; note: string }> = {
@@ -42,8 +42,9 @@ export const TOPIC_MOTIONS: Record<TopicMotion, { name: string; note: string }> 
 
 // Same as TOPICS in render.py. enter: seconds a point takes to come in. lead: it starts this long before the number is
 // said, so it has landed as it is heard. text: px of the topic's letters (coach: up to 140). jelly: seconds it wobbles.
-// flash: seconds the white flash takes to fade. shade: how far toward the card's colour the last point's bar is.
-export const TOPICS = { max: 10, maxText: 40, maxCue: 24, size: { min: 0.4, max: 1 }, text: { min: 24, max: 140 }, enter: 0.4, fade: 0.25, lead: 0.1, all: 0.08, jelly: 0.75, flash: 0.3, shade: 0.7 };
+// flash: seconds the white flash takes to fade. shade: how far toward the card's colour the last point's bar is. tint:
+// how far toward it a lit Plain or Tag card is.
+export const TOPICS = { max: 10, maxText: 40, maxCue: 24, size: { min: 0.4, max: 1 }, text: { min: 24, max: 140 }, enter: 0.4, fade: 0.25, lead: 0.1, all: 0.08, jelly: 0.75, flash: 0.3, shade: 0.7, tint: 0.6 };
 
 // start / end: its strip. x / y: its middle, shares of the video. size: its width, share of the video's width.
 // color: the shapes; ink: letters on them; accent: the point being talked about. dim: the ones before it fade back.
@@ -71,6 +72,8 @@ export type TopicsGraphic = {
 	numbers: boolean;
 	order: TopicOrder;
 	cue: string;
+	cues?: string[]; // what is said for each point, typed in (coach 2 Dec: "First", then "Number two"); "" = found as usual
+	name?: string; // its own name, renamed (coach 2 Dec); none = the look's
 	font?: FontId | "own";
 	ownFont?: OwnFont;
 	reveals?: number[];
@@ -80,7 +83,8 @@ export const newTopics = (start: number, end: number, layout: TopicLayout = "car
 	const look = TOPIC_LAYOUTS[layout];
 	return { id: crypto.randomUUID(), kind: "topics", start, end, layout, motion: look.motion, topics: ["First point", "Second point", "Third point"], x: 0.5, y: 0.4, size: 0.86, text: 60, color: look.color, ink: look.ink, accent: look.accent, when: "said", dim: true, round: look.round, numbers: look.numbers, order: "top", cue: "" };
 };
-export const topicsName = (g: Pick<TopicsGraphic, "layout">) => `${(TOPIC_LAYOUTS[g.layout] ?? TOPIC_LAYOUTS[OLD_LAYOUTS[g.layout] ?? "cards"]).name} list`; // a look saved under its old name too
+export const topicsName = (g: Pick<TopicsGraphic, "layout"> & { name?: string }) => g.name?.trim() || topicsNameOf(g);
+const topicsNameOf = (g: Pick<TopicsGraphic, "layout">) => `${(TOPIC_LAYOUTS[g.layout] ?? TOPIC_LAYOUTS[OLD_LAYOUTS[g.layout] ?? "cards"]).name} list`; // a look saved under its old name too
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const within = (n: unknown, min: number, max: number, other: number, steps: number) => {
@@ -93,6 +97,10 @@ export const cleanTopic = (text: unknown) =>
 		.replace(/[{}\\]/g, "") // marks the subtitle file would read as its own
 		.slice(0, TOPICS.maxText);
 const OLD_LAYOUTS: Record<string, TopicLayout> = { bars: "plain", ring: "tag" };
+export const cleanCue = (cue: unknown) =>
+	String(cue ?? "")
+		.replace(/[\n\r\t{}\\]/g, " ")
+		.slice(0, TOPICS.maxCue);
 
 // One saved Topics graphic with every value inside its limits (start / end and id already checked by readGraphics).
 export function readTopics(raw: Record<string, unknown>, shared: { id: string; start: number; end: number; x: number; y: number }): TopicsGraphic | null {
@@ -123,9 +131,9 @@ export function readTopics(raw: Record<string, unknown>, shared: { id: string; s
 		round: within(raw.round, 0, 1, look.round, 100),
 		numbers: typeof raw.numbers === "boolean" ? raw.numbers : look.numbers,
 		order: raw.order === "bottom" ? "bottom" : "top",
-		cue: String(raw.cue ?? "")
-			.replace(/[\n\r\t{}\\]/g, " ")
-			.slice(0, TOPICS.maxCue),
+		cue: cleanCue(raw.cue),
+		...(Array.isArray(raw.cues) && { cues: topics.map((_, i) => cleanCue((raw.cues as unknown[])[i])) }),
+		...(typeof raw.name === "string" && raw.name.trim() && { name: raw.name.replace(/[\n\r\t]/g, " ").trim().slice(0, 40) }),
 		...(font && { font: font.font, ...(font.ownFont && { ownFont: font.ownFont }) }),
 		...readFades(raw),
 	};
@@ -210,7 +218,7 @@ type Said = { text: string; start: number; gone?: boolean };
 // first time its number is said after the one before came in.
 // When each point's number is first said (after the one before), or null where it never is. With `when` "word", only a
 // number right after the words of `cue` ("ข้อที่", "Number"), said apart or in one word with it.
-export function topicHeard(g: Pick<TopicsGraphic, "start" | "end" | "topics" | "when" | "cue">, words: Said[], segments: Segment[], language?: string): (number | null)[] {
+export function topicHeard(g: Pick<TopicsGraphic, "start" | "end" | "topics" | "when" | "cue" | "cues">, words: Said[], segments: Segment[], language?: string): (number | null)[] {
 	const n = g.topics.length;
 	const kept = (t: number) => segments.some((s) => t * FPS >= s.trim && t * FPS < s.trim + s.frames);
 	const heard = words.filter((w) => !w.gone && kept(w.start));
@@ -237,6 +245,24 @@ export function topicHeard(g: Pick<TopicsGraphic, "start" | "end" | "topics" | "
 		const at = toOutSeconds(w.start, segments);
 		if (at >= g.start - 0.05 && at < g.end) said.push({ at, k });
 	});
+	// A point with what is said for it typed in: those words, said one after another (up to 6 words), and nothing else.
+	const own = (g.cues ?? []).map(plain);
+	for (let i = 0; i < n; i++) {
+		if (!own[i]) continue;
+		for (let k = said.length - 1; k >= 0; k--) if (said[k].k === i + 1) said.splice(k, 1);
+		heard.forEach((w, j) => {
+			let joined = "";
+			for (let m = j; m < Math.min(heard.length, j + 6); m++) {
+				joined += plain(heard[m].text);
+				if (joined === own[i]) {
+					const at = toOutSeconds(heard[m].start, segments);
+					if (at >= g.start - 0.05 && at < g.end) said.push({ at, k: i + 1 });
+					return;
+				}
+				if (!own[i].startsWith(joined)) return;
+			}
+		});
+	}
 	said.sort((a, b) => a.at - b.at);
 	const found: (number | null)[] = [];
 	let after = g.start - 0.05;
@@ -248,7 +274,7 @@ export function topicHeard(g: Pick<TopicsGraphic, "start" | "end" | "topics" | "
 	return found;
 }
 
-export function topicReveals(g: Pick<TopicsGraphic, "start" | "end" | "topics" | "when" | "cue">, words: Said[] | null, segments: Segment[], language?: string): number[] {
+export function topicReveals(g: Pick<TopicsGraphic, "start" | "end" | "topics" | "when" | "cue" | "cues">, words: Said[] | null, segments: Segment[], language?: string): number[] {
 	const n = g.topics.length;
 	if (g.when === "all") {
 		// Still show all (coach 2 Dec): one after another almost at once, then all of them stay.
@@ -453,8 +479,10 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 	};
 	const numbered = (i: number) => (g.numbers ? `${i + 1}. ${g.topics[i]}` : g.topics[i]);
 	// Plain and Tag: a solid bar down the card's left edge, darkest on the first point, each next one a shade nearer the
-	// card's colour (coach 2 Dec); the point being talked about, its card in the Now colour, has a bar in the letters' colour.
-	const barColor = (i: number, on: boolean) => (on ? g.ink : mixHex(g.accent, g.color, (TOPICS.shade * i) / Math.max(1, n - 1)));
+	// card's colour (coach 2 Dec). The point being talked about: its bar in the full Now colour (never black), its card a
+	// light tint of it, so the letters on it stay easy to read.
+	const barColor = (i: number, on: boolean) => (on ? g.accent : mixHex(g.accent, g.color, (TOPICS.shade * i) / Math.max(1, n - 1)));
+	const litCard = mixHex(g.accent, g.color, TOPICS.tint);
 	const rowY = (i: number, step: number, tall: number) => cy - (n * tall + (n - 1) * (step - tall)) / 2 + i * step + tall / 2;
 
 	if (g.layout === "pyramid" || g.layout === "funnel") {
@@ -519,13 +547,13 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 			} else if (g.layout === "tag") {
 				// Square, its right end cut at 45° (as far in as it is tall), a solid bar on its left edge.
 				const [y0, y1] = [y - rh / 2, y + rh / 2];
-				shape(`card${i}`, move([[left, y0], [left + wide, y0], [left + wide - rh, y1], [left, y1]], cx, y, a), on ? g.accent : g.color, a.opacity);
+				shape(`card${i}`, move([[left, y0], [left + wide, y0], [left + wide - rh, y1], [left, y1]], cx, y, a), on ? litCard : g.color, a.opacity);
 				const bar = Math.max(8, rh * 0.16);
 				shape(`bar${i}`, move([[left, y0], [left + bar, y0], [left + bar, y1], [left, y1]], cx, y, a), barColor(i, on), a.opacity);
 				text(`txt${i}`, numbered(i), left + bar + rh * 0.35, y, ts, g.ink, a.opacity, "left", cx, y, a);
 			} else {
 				const card = roundRect(cx, y, wide, rh, rh * 0.5 * g.round);
-				shape(`card${i}`, move(card, cx, y, a), on ? g.accent : g.color, a.opacity);
+				shape(`card${i}`, move(card, cx, y, a), on ? (g.layout === "plain" ? litCard : g.accent) : g.color, a.opacity);
 				if (g.layout === "plain") {
 					// The bar is the card's own left edge, so it follows the round corners.
 					const bar = Math.max(8, rh * 0.16);

@@ -173,7 +173,7 @@ def layouts(cases):
 
 
 def frames(cases):
-    return [{"rect": list(r.frame_rect(c["frame"], tuple(c["size"]))), "points": [list(p) for p in r.frame_points(c["frame"]["shape"])]} for c in cases]
+    return [{"rect": list(r.frame_rect(c["frame"], tuple(c["size"]))), "points": [list(p) for p in r.frame_points(c["frame"]["shape"], float(c["frame"].get("round") or r.FRAME_ROUND))]} for c in cases]
 
 
 def banners(cases):

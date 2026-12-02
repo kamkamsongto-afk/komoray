@@ -262,6 +262,8 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 							</div>
 							<span className="text-[11px] text-foreground/60">Pause, then drag the frame or its corner</span>
 							{row("Size", range(f.size, FRAME.size.min, FRAME.size.max, 0.01, percent(f.size), (size) => update(f.id, { size })))}
+								{/* Rounded: a little round to a pill (coach 2 Dec). */}
+								{f.shape === "rounded" && row("Corners", range(f.round ?? FRAME.round.start, FRAME.round.min, FRAME.round.max, 0.01, percent((f.round ?? FRAME.round.start) / FRAME.round.max), (round) => update(f.id, { round })))}
 						</ToolGroup>
 
 						<TabGroup

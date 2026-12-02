@@ -121,7 +121,7 @@ const cases = {
 		}
 		return { layouts: list, size: pick(SIZES), times: many(24, () => ms(between(0, at + 1))) };
 	}),
-	frames: many(80, () => ({ size: pick(SIZES), frame: { shape: pick(frame.FRAME_SHAPES).id, x: ms(between(-0.2, 1.2)), y: ms(between(-0.2, 1.2)), size: ms(between(0.15, 1.2)) } })),
+	frames: many(80, () => ({ size: pick(SIZES), frame: { shape: pick(frame.FRAME_SHAPES).id, x: ms(between(-0.2, 1.2)), y: ms(between(-0.2, 1.2)), size: ms(between(0.15, 1.2)), ...(random() < 0.6 && { round: pick([0.02, 0.1, 0.33, 0.5]) }) } })),
 	banners: many(120, () => {
 		const lines = Math.floor(between(1, 21));
 		const start = ms(between(0, 5));
@@ -369,7 +369,7 @@ const web = {
 			return { other: box(b.other), me: box(b.me), picture: [b.picture.x, b.picture.y], zoom: b.zoom, progress: c.times.map((t) => layout.layoutProgress(l, t, c.layouts)) };
 		});
 	},
-	frames: (c) => ({ rect: box(frame.frameRect(c.frame, ...c.size)), points: frame.framePoints(c.frame.shape) }),
+	frames: (c) => ({ rect: box(frame.frameRect(c.frame, ...c.size)), points: frame.framePoints(c.frame.shape, c.frame.round) }),
 	banners: (c) => ({
 		fit: banners.bannerFit(c.banner, c.height),
 		poses: c.times.map((t) => {

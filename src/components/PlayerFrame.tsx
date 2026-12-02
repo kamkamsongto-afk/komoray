@@ -417,7 +417,7 @@ function FrameEdge({ f, W, H, scale, box, onChange }: { f: FrameMe; W: number; H
 		<>
 			{f.border > 0 && (
 				<svg className="pointer-events-none absolute overflow-visible" style={{ left: x, top: y, width: w, height: h }} viewBox={`0 0 ${w} ${h}`}>
-					<polygon points={shapePolygon(f.shape, w, h)} fill="none" stroke={f.borderColor} strokeWidth={f.border * scale} strokeLinejoin="round" />
+					<polygon points={shapePolygon(f.shape, w, h, f.round)} fill="none" stroke={f.borderColor} strokeWidth={f.border * scale} strokeLinejoin="round" />
 				</svg>
 			)}
 			{onChange && (
@@ -919,7 +919,7 @@ mode === "move"
 	const fade = framed ? frameShown(framed, outTime) : 0;
 	const frameMask = (f: FrameMe): CSSProperties => {
 		const r = frameRect(f, W, H);
-		const [image, size, at] = [shapeMask(f.shape), `${r.w * scale}px ${r.h * scale}px`, `${r.x * scale}px ${r.y * scale}px`];
+		const [image, size, at] = [shapeMask(f.shape, f.round), `${r.w * scale}px ${r.h * scale}px`, `${r.x * scale}px ${r.y * scale}px`];
 		return { maskImage: image, maskSize: size, maskPosition: at, maskRepeat: "no-repeat", WebkitMaskImage: image, WebkitMaskSize: size, WebkitMaskPosition: at, WebkitMaskRepeat: "no-repeat" };
 	};
 	const framePlace = (f: FrameMe): CSSProperties => {

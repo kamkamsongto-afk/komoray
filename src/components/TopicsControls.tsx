@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, ExternalLink, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { svgPath } from "@/lib/graphic-shapes";
 import { type Graphic, GRAPHIC_SECONDS, isTopics, MAX_GRAPHICS } from "@/lib/graphics";
@@ -9,7 +9,7 @@ import { EDGE_COLORS, TEXT_COLORS } from "@/lib/subtitle-style";
 import { BACKDROP, BEHIND, type BehindText, type CutoutLayers, INSERT } from "@/lib/behind";
 import { BORDER_COLORS, type FrameMe, FRAME, FRAME_SHAPES, NEW_FRAME } from "@/lib/frame-me";
 import { fontChoice, ownValue, useMyFonts } from "@/lib/use-my-fonts";
-import { cleanTopic, newTopics, roomId, TOPIC_LAYOUTS, TOPIC_MOTIONS, type TopicLayout, type TopicMotion, TOPICS, type TopicsGraphic, type TopicTiming, topicsFrame } from "@/lib/topics";
+import { cleanCue, cleanTopic, newTopics, roomId, TOPIC_LAYOUTS, TOPIC_MOTIONS, type TopicLayout, type TopicMotion, TOPICS, type TopicsGraphic, type TopicTiming, topicsFrame } from "@/lib/topics";
 import { FontField } from "./FontField";
 import { AppearanceCard, useSampleClock } from "./AppearanceCard";
 import { ConfirmDelete } from "./ConfirmDelete";
@@ -32,6 +32,7 @@ type Props = {
 	onFramesChange: (frames: FrameMe[]) => void;
 	cutout: CutoutLayers;
 	onCutoutChange: (layers: CutoutLayers) => void;
+	onOpenRoom?: (box: "frame" | "cutout", id: string) => void; // to the Frame Me or Cutout box, on this list's item
 };
 
 // Make room (coach 2 Dec): where the speaker goes, small, at the bottom, while the list shows big above.
@@ -41,6 +42,8 @@ const ROOM_SPOTS = [
 	{ id: "right", name: "Right", x: 0.73 },
 ] as const;
 const ROOM = { size: 0.44, y: 0.8, listY: 0.34, listSize: 0.92, cut: 0.5, dim: 0.35 };
+// The shapes offered here (coach 2 Dec: triangle, star and heart left out for now; the Frame Me box still has them).
+const ROOM_SHAPES = FRAME_SHAPES.filter((x) => x.id !== "triangle" && x.id !== "star" && x.id !== "heart");
 type RoomKind = "frame" | "cutout";
 
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -65,7 +68,8 @@ function MotionSample({ g, motion, run }: { g: TopicsGraphic; motion: TopicMotio
 }
 
 // The Topics box (coach 2 Dec): a list of up to 10 points in one of six looks, each point coming in as its number is said.
-export function TopicsControls({ graphics, onChange, now, total, focus, fresh, onReveal, onShow, heard, frames, onFramesChange, cutout, onCutoutChange }: Props) {
+export function TopicsControls({ graphics, onChange, now, total, focus, fresh, onReveal, onShow, heard, frames, onFramesChange, cutout, onCutoutChange, onOpenRoom }: Props) {
+	const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
 	// Own fonts, as for a banner (lib/use-my-fonts.ts): a pick pins that very file in the list.
 	const myFonts = useMyFonts();
 	const lists = graphics.filter(isTopics);
@@ -104,7 +108,7 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 		const x = roomX(g);
 		if (was === "frame" || kind === "frame") {
 			const others = frames.filter((f) => f.id !== id);
-			onFramesChange(kind === "frame" ? [...others, { ...NEW_FRAME(g.start, g.end, "rounded"), id, x, y: ROOM.y, size: ROOM.size }] : others);
+			onFramesChange(kind === "frame" ? [...others, { ...NEW_FRAME(g.start, g.end, "rounded"), id, x, y: ROOM.y, size: ROOM.size, zoom: ROOM.size, meX: FRAME.me.x, meY: FRAME.me.y }] : others);
 		}
 		if (was === "cutout" || kind === "cutout") {
 			const others = cutout.texts.filter((t) => t.id !== id);
@@ -190,7 +194,18 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 							<span className="w-14 shrink-0 text-[10px] leading-tight tabular-nums text-foreground/55" title={times[i] === null ? "Its number isn't said in this part: it comes in between the ones beside it" : "Comes in as its number is said"}>
 								{g.when === "even" || g.when === "all" ? "" : times[i] === null ? "not said" : clock(times[i] as number)}
 							</span>
-							<button onClick={() => update(g.id, { topics: g.topics.filter((_, k) => k !== i) })} disabled={g.topics.length <= 1} aria-label={`Remove point ${i + 1}`} className="rounded p-0.5 text-foreground/50 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-30">
+							{g.cues && (g.when === "said" || g.when === "word") && (
+								<input
+									value={g.cues[i] ?? ""}
+									maxLength={TOPICS.maxCue}
+									placeholder={g.when === "word" && g.cue.trim() ? `${g.cue.trim()} ${i + 1}` : i === 0 ? "First" : `Number ${i + 1}`}
+									onChange={(e) => update(g.id, { cues: g.topics.map((_, k) => (k === i ? cleanCue(e.target.value) : (g.cues?.[k] ?? ""))) })}
+									aria-label={`What you say for point ${i + 1}`}
+									title="What you say for this point. Empty: found as usual"
+									className="w-24 shrink-0 rounded-md border border-foreground/20 bg-background px-1.5 py-0.5 text-xs"
+								/>
+							)}
+							<button onClick={() => update(g.id, { topics: g.topics.filter((_, k) => k !== i), ...(g.cues && { cues: g.cues.filter((_, k) => k !== i) }) })} disabled={g.topics.length <= 1} aria-label={`Remove point ${i + 1}`} className="rounded p-0.5 text-foreground/50 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-30">
 								<X className="h-3.5 w-3.5" aria-hidden />
 							</button>
 						</div>
@@ -230,11 +245,17 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 							</label>
 						))}
 					</fieldset>
+					{(g.when === "said" || g.when === "word") && (
+						// Coach 2 Dec: someone says "First", then "Number two": each point's words can be typed in, for sure.
+						<span className="text-xs text-foreground/70">
+							<Switch on={Boolean(g.cues)} label="Type what I say for each point" onChange={(on) => update(g.id, { cues: on ? g.topics.map(() => "") : undefined })} />
+						</span>
+					)}
 					<span className="text-[11px] text-foreground/55">
 						{g.when === "all"
 							? "Every point comes in at the start, one right after another, and they all stay."
 							: g.when === "said"
-								? `Say "ข้อ 1", "number one", "two", "3"… while its strip runs. A number not said comes in between the ones beside it. Fix a misheard number in the script and it counts.`
+								? `Say "ข้อ 1", "number one", "first", "two", "3"… (mixed is fine) while its strip runs. A number not said comes in between the ones beside it. Fix a misheard number in the script and it counts.`
 								: g.when === "word"
 									? "(Then a number: the AI shows the point with that number.) In the video's language, and numbers said in English count too."
 									: "Drag its strip on the timeline to set when it starts and ends."}
@@ -321,17 +342,24 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 						if (!f) return null;
 						return (
 							<>
-								{range("Size", f.size, FRAME.size.min, FRAME.size.max, 0.01, `${Math.round(f.size * 100)}%`, (size) => changeFrame(g, { size }))}
+								{/* You and the frame grow and shrink together (coach 2 Dec), you staying where you are in it. */}
+								{range("Size", f.size, FRAME.size.min, FRAME.size.max, 0.01, `${Math.round(f.size * 100)}%`, (size) => changeFrame(g, { size, zoom: Math.min(FRAME.zoom.max, Math.max(FRAME.zoom.min, Math.round(((f.zoom * size) / f.size) * 1000) / 1000)) }))}
 								<div role="radiogroup" aria-label="Shape" className="flex flex-wrap items-center gap-1 text-xs text-foreground/70">
 									<span className="w-16 shrink-0">Shape</span>
-									{FRAME_SHAPES.map((shape) => (
+									{ROOM_SHAPES.map((shape) => (
 										<button key={shape.id} role="radio" aria-checked={f.shape === shape.id} onClick={() => changeFrame(g, { shape: shape.id })} className={`rounded-md border px-2 py-0.5 ${f.shape === shape.id ? PICKED : "border-foreground/20"}`}>
 											{shape.name}
 										</button>
 									))}
 								</div>
+								{f.shape === "rounded" && range("Corners", f.round ?? FRAME.round.start, FRAME.round.min, FRAME.round.max, 0.01, `${Math.round(((f.round ?? FRAME.round.start) / FRAME.round.max) * 100)}%`, (round) => changeFrame(g, { round }))}
 								{range("Border", f.border, 0, FRAME.border.max, 1, `${f.border}px`, (border) => changeFrame(g, { border }))}
 								{f.border > 0 && swatches("Border colour", BORDER_COLORS, f.borderColor, (borderColor) => changeFrame(g, { borderColor }))}
+								{onOpenRoom && (
+									<button onClick={() => onOpenRoom("frame", f.id)} className={`${PLAIN_BUTTON} self-start`}>
+										<ExternalLink className="h-3 w-3" aria-hidden /> More in Frame Me
+									</button>
+								)}
 							</>
 						);
 					})()}
@@ -343,6 +371,11 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 								{range("Size", c.speakerScale ?? ROOM.cut, INSERT.scale.min, INSERT.scale.max, 0.01, `${Math.round((c.speakerScale ?? ROOM.cut) * 100)}%`, (speakerScale) => changeCut(g, { speakerScale }))}
 								{range("Darken", c.dim ?? 0, 0, BACKDROP.dim.max, 0.05, `${Math.round((c.dim ?? 0) * 100)}%`, (dim) => changeCut(g, { dim }))}
 								<span className="text-[11px] text-foreground/55">Press Cut me out in the Cutout box once, so you can be cut out here.</span>
+								{onOpenRoom && (
+									<button onClick={() => onOpenRoom("cutout", c.id)} className={`${PLAIN_BUTTON} self-start`}>
+										<ExternalLink className="h-3 w-3" aria-hidden /> Open in Cutout
+									</button>
+								)}
 							</>
 						);
 					})()}
@@ -362,6 +395,20 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 		const place = layerPlace(graphics, g.id);
 		const isOpen = open === g.id;
 		const icon = "rounded p-1 text-foreground/50 hover:bg-foreground/10 hover:text-foreground disabled:opacity-30";
+		if (renaming?.id === g.id)
+			return (
+				<form
+					className="flex items-center gap-1"
+					onSubmit={(e) => {
+						e.preventDefault();
+						update(g.id, { name: renaming.name.replace(/[\n\r\t]/g, " ").trim().slice(0, 40) || undefined });
+						setRenaming(null);
+					}}
+				>
+					<input autoFocus value={renaming.name} maxLength={40} placeholder={`${TOPIC_LAYOUTS[g.layout].name}: ${g.topics[0] || "…"}`} onChange={(e) => setRenaming({ id: g.id, name: e.target.value })} onKeyDown={(e) => e.key === "Escape" && setRenaming(null)} aria-label="List name" className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
+					<button className={`${PLAIN_BUTTON}`}>Save</button>
+				</form>
+			);
 		return (
 			<div className="flex items-center gap-1">
 				<button
@@ -373,9 +420,10 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 					className="flex min-w-0 flex-1 items-center gap-1 rounded p-1 text-left text-sm font-medium hover:bg-foreground/5"
 				>
 					{isOpen ? <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />}
-					<span className="truncate">
-						{TOPIC_LAYOUTS[g.layout].name}: {g.topics[0] || "…"}
-					</span>
+					<span className="truncate">{g.name?.trim() || `${TOPIC_LAYOUTS[g.layout].name}: ${g.topics[0] || "…"}`}</span>
+				</button>
+				<button onClick={() => setRenaming({ id: g.id, name: g.name ?? "" })} title="Rename" aria-label="Rename list" className={icon}>
+					<Pencil className="h-3.5 w-3.5" aria-hidden />
 				</button>
 				<span className="shrink-0 text-[11px] text-foreground/60">{place ? `${place.at}/${place.of}` : "1/1"}</span>
 				<button onClick={() => onChange(moveLayer(graphics, g.id, true))} disabled={!place || place.at === place.of} title="Bring forward" aria-label="Bring forward" className={icon}>
@@ -411,7 +459,7 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 				))}
 			{removing && (
 				<ConfirmDelete
-					name={`this ${TOPIC_LAYOUTS[removing.layout].name} list`}
+					name={removing.name?.trim() ? `"${removing.name.trim()}"` : `this ${TOPIC_LAYOUTS[removing.layout].name} list`}
 					onCancel={() => setRemoving(null)}
 					onConfirm={() => {
 						onChange(graphics.filter((g) => g.id !== removing.id));

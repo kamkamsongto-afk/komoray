@@ -63,7 +63,7 @@ function survives(name, file, type, full, read, elsewhere = []) {
 
 survives("Frame Me", "src/lib/frame-me.ts", "FrameMe", {
 	id: "a", start: 1, end: 3, shape: "heart", x: 0.4, y: 0.3, size: 0.8, zoom: 0.9, meX: 0.4, meY: 0.6, border: 12, borderColor: "#FFE600", back: "file", backColor: "#FF2D95", dim: 0.4, blur: 20,
-	file: "media-abc.mp4", media: "video", ...CLIP, backMotion: "panLeft", backAmount: 0.3, backSpeed: 3, backSize: 0.6, backX: 0.2, backY: -0.1, ...(frame.FRAME.back?.rotate && { backRotate: 25 }), name: "Mine", ...FADES,
+	file: "media-abc.mp4", media: "video", ...CLIP, backMotion: "panLeft", backAmount: 0.3, backSpeed: 3, backSize: 0.6, backX: 0.2, backY: -0.1, ...(frame.FRAME.back?.rotate && { backRotate: 25 }), name: "Mine", round: 0.33, ...FADES,
 }, (x) => frame.readFrames([x])?.[0]);
 
 survives("Layout", "src/lib/layout.ts", "VideoLayout", {
@@ -466,8 +466,10 @@ if (bugs.includes("`ALL_JOBS`")) {
 				t.topicHeard(list(), say("one", "of", "them", "two", "three"), seg),
 				t.topicHeard(list(), say("number", "one", "two", "three"), seg),
 				t.topicHeard(list({ when: "word", cue: "ข้อที่" }), say("ที่", "1", "ข้อ", "ที่", "1", "ข้อที่2", "สาม", "ข้อที่", "สาม"), seg),
+				// Typed in for each point (2 Dec): "First", then "Number two" said apart; the third found as usual.
+				t.topicHeard(list({ when: "said", cues: ["First", "Number two", ""] }), say("first", "x", "number", "two", "three"), seg),
 			],
-			[[9, 3, null, 3, 3, null, 1], [null, 2.5, 3], [1.5, 2, 2.5], [3, 3.5, 5]],
+			[[9, 3, null, 3, 3, null, 1], [null, 2.5, 3], [1.5, 2, 2.5], [3, 3.5, 5], [1, 2.5, 3]],
 		);
 	});
 }

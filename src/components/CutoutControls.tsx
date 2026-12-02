@@ -159,7 +159,7 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 		const start = startAt();
 		const text: BehindText = {
 			id: crypto.randomUUID(),
-			text: thai ? "ห้ามพลาด" : "DON'T MISS",
+			text: "HELLO", // every sample in English (coach 2 Dec)
 			start,
 			end: round(Math.min(total, start + BEHIND.seconds)),
 			font: thai ? "kanit" : "anton",

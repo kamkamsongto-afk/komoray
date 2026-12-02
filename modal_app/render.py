@@ -802,13 +802,13 @@ MAX_GRAPHICS = 20
 # Topics lists (src/lib/topics.ts): over the banners, under the arrows and lines. Every list's shapes on one layer and
 # every list's letters on the next, as TopicsLayer draws them in the preview.
 TOPICS_LAYER = 44
-TOPICS = {"max": 10, "maxText": 40, "maxCue": 24, "size": (0.4, 1), "text": (24, 140), "enter": 0.4, "fade": 0.25, "all": 0.08, "jelly": 0.75, "flash": 0.3, "shade": 0.7}
+TOPICS = {"max": 10, "maxText": 40, "maxCue": 24, "size": (0.4, 1), "text": (24, 140), "enter": 0.4, "fade": 0.25, "all": 0.08, "jelly": 0.75, "flash": 0.3, "shade": 0.7, "tint": 0.6}
 TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, corners, numbers) each look starts with
     "cards": ("#FFFFFF", "#111111", "#FFE600", "pop", 0.6, True),
-    "plain": ("#FFFFFF", "#111111", "#1F6FD1", "slide", 0.3, False),
+    "plain": ("#FFFFFF", "#111111", "#2F80ED", "slide", 0.3, False),
     "pyramid": ("#FFFFFF", "#111111", "#FF8A3D", "rise", 0, True),
     "funnel": ("#FFFFFF", "#111111", "#4ADE80", "pop", 0, True),
-    "tag": ("#FFFFFF", "#111111", "#E0245E", "board", 0, False),
+    "tag": ("#FFFFFF", "#111111", "#F2477E", "board", 0, False),
     "path": ("#FFFFFF", "#111111", "#A78BFA", "slide", 0, True),
 }
 TOPIC_OLD_LAYOUTS = {"bars": "plain", "ring": "tag"}  # OLD_LAYOUTS in topics.ts: the looks' names before 2 Dec's second round
@@ -1723,7 +1723,9 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
 
     def bar_colour(i, on):
         """barColor in topics.ts."""
-        return g["ink"] if on else mix_hex(g["accent"], g["color"], (TOPICS["shade"] * i) / max(1, n - 1))
+        return g["accent"] if on else mix_hex(g["accent"], g["color"], (TOPICS["shade"] * i) / max(1, n - 1))
+
+    lit_card = mix_hex(g["accent"], g["color"], TOPICS["tint"])  # litCard in topics.ts
 
     def row_y(i, step, tall):
         return cy - (n * tall + (n - 1) * (step - tall)) / 2 + i * step + tall / 2
@@ -1791,13 +1793,13 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
                 text(f"txt{i}", g["topics"][i], node + rh * 0.62, y, ts, g["color"], a["opacity"], "left", node, y, a)
             elif layout == "tag":
                 y0, y1 = y - rh / 2, y + rh / 2
-                shape(f"card{i}", move([(left, y0), (left + wide, y0), (left + wide - rh, y1), (left, y1)], cx, y, a), g["accent"] if on else g["color"], a["opacity"])
+                shape(f"card{i}", move([(left, y0), (left + wide, y0), (left + wide - rh, y1), (left, y1)], cx, y, a), lit_card if on else g["color"], a["opacity"])
                 bar = max(8, rh * 0.16)
                 shape(f"bar{i}", move([(left, y0), (left + bar, y0), (left + bar, y1), (left, y1)], cx, y, a), bar_colour(i, on), a["opacity"])
                 text(f"txt{i}", numbered(i), left + bar + rh * 0.35, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
             else:
                 card = _round_rect(cx, y, wide, rh, rh * 0.5 * g["round"])
-                shape(f"card{i}", move(card, cx, y, a), g["accent"] if on else g["color"], a["opacity"])
+                shape(f"card{i}", move(card, cx, y, a), (lit_card if layout == "plain" else g["accent"]) if on else g["color"], a["opacity"])
                 if layout == "plain":
                     bar = max(8, rh * 0.16)
                     shape(f"bar{i}", move(_left_of(card, left + bar), cx, y, a), bar_colour(i, on), a["opacity"])
@@ -2316,7 +2318,7 @@ def _fit(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
     return [((x - x0) / (x1 - x0) - 0.5, (y - y0) / (y1 - y0) - 0.5) for x, y in points]
 
 
-def frame_points(shape: str) -> list[tuple[float, float]]:
+def frame_points(shape: str, round_: float = FRAME_ROUND) -> list[tuple[float, float]]:
     """The shape's outline as points from -0.5 to 0.5 of its box, y down. Same numbers as framePoints in frame-me.ts."""
     ring = lambda n, at: [at(2 * math.pi * k / n) for k in range(n)]
     if shape in ("circle", "oval"):
@@ -2324,7 +2326,7 @@ def frame_points(shape: str) -> list[tuple[float, float]]:
     if shape == "square":
         return [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
     if shape == "rounded":
-        r = FRAME_ROUND
+        r = round_
         ry = r / FRAME_RATIO["rounded"]
         corners = [(0.5 - r, -0.5 + ry, -math.pi / 2), (0.5 - r, 0.5 - ry, 0), (-0.5 + r, 0.5 - ry, math.pi / 2), (-0.5 + r, -0.5 + ry, math.pi)]
         return [(cx + r * math.cos(a), cy + ry * math.sin(a)) for cx, cy, start in corners for a in (start + k / 8 * math.pi / 2 for k in range(9))]
@@ -2357,7 +2359,7 @@ def frame_art(f: dict, size: tuple[int, int], folder: Path, n: int) -> dict:
     S = FRAME_SUPERSAMPLE
     left, top, w, h = frame_rect(f, size)
     # Sixteenths of a pixel (shift=4): the shape lands where the preview puts it, not on the nearest pixel.
-    points = np.array([[[round((left + (x + 0.5) * w) * S * 16), round((top + (y + 0.5) * h) * S * 16)] for x, y in frame_points(f.get("shape", "circle"))]], dtype=np.int32)
+    points = np.array([[[round((left + (x + 0.5) * w) * S * 16), round((top + (y + 0.5) * h) * S * 16)] for x, y in frame_points(f.get("shape", "circle"), float(f.get("round") or FRAME_ROUND))]], dtype=np.int32)
     big = np.zeros((H * S, W * S), dtype=np.uint8)
     cv2.fillPoly(big, points, 255, lineType=cv2.LINE_8, shift=4)
     mask = folder / f"frame-mask-{n}.png"

@@ -1864,6 +1864,11 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							onFramesChange={onFramesChange}
 							cutout={cutoutLayers}
 							onCutoutChange={onCutoutChange}
+							onOpenRoom={(box, id) => {
+								if (box === "frame") setFocusFrame(id);
+								else setFocusCutout(id);
+								openPanel(box);
+							}}
 						/>
 					)}
 					{panel === "banners" && (

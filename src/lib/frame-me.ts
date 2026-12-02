@@ -60,6 +60,7 @@ export type FrameMe = {
 	backY?: number;
 	backRotate?: number; // degrees, clockwise (coach 24 Nov). Left out: 0
 	name?: string;
+	round?: number; // Rounded: its corners' radius, share of the shorter side (coach 2 Dec). Left out: FRAME.round.start
 } & SubtitlePlace & Fades; // Fade in / Fade out switches (lib/fades.ts). Added 20 Nov
 
 export const FRAME = {
@@ -77,7 +78,8 @@ export const FRAME = {
 	// shape with the background showing under the waist, so the shape works as a crop. Where the picture doesn't reach, the
 	// background shows (frame_filters in render.py has no limit of its own).
 	meRange: { min: -0.5, max: 1.5 },
-	back: { size: { min: 0.02, max: 3 }, move: 1, rotate: 180 }, // the background picture or clip: backSize, backX / backY, backRotate
+	back: { size: { min: 0.02, max: 3 }, move: 1, rotate: 180 },
+	round: { min: 0.02, max: 0.5, start: 0.18 }, // Rounded's corners (round): little round .. a pill // the background picture or clip: backSize, backX / backY, backRotate
 };
 
 export const BORDER_COLORS = ["#FFFFFF", "#000000", "#FFE600", "#FF3B30", "#FF2D95", "#34C759", "#0A84FF"];
@@ -159,8 +161,8 @@ export function frameRect(f: FrameMe, W: number, H: number) {
 export const framePicture = (f: FrameMe, W: number, H: number) => ({ x: f.x * W - f.zoom * f.meX * W, y: f.y * H - f.zoom * f.meY * H, scale: f.zoom });
 
 // The shape's outline, as points from -0.5 to 0.5 of its box (y down). Same numbers as frame_points in render.py.
-const ROUND = 0.18; // Rounded: the corners' radius, share of the shorter side
-export function framePoints(shape: FrameShape): [number, number][] {
+// round: Rounded's corners' radius, share of the shorter side (FRAME.round; FRAME_ROUND in render.py when left out).
+export function framePoints(shape: FrameShape, round = 0.18): [number, number][] {
 	const ring = (n: number, at: (a: number) => [number, number]) => Array.from({ length: n }, (_, k) => at((2 * Math.PI * k) / n));
 	switch (shape) {
 		case "circle":
@@ -170,7 +172,7 @@ export function framePoints(shape: FrameShape): [number, number][] {
 			return [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
 		case "rounded": {
 			// In the box's own units: a circle's corner looks round once the box is stretched to its ratio.
-			const r = ROUND;
+			const r = round;
 			const ratio = shapeRatio("rounded");
 			const ry = r / ratio;
 			const corners: [number, number, number][] = [[0.5 - r, -0.5 + ry, -Math.PI / 2], [0.5 - r, 0.5 - ry, 0], [-0.5 + r, 0.5 - ry, Math.PI / 2], [-0.5 + r, -0.5 + ry, Math.PI]];
@@ -204,11 +206,11 @@ function fit(points: [number, number][]): [number, number][] {
 }
 
 // The shape as an SVG polygon's points, in a w x h box (px).
-export const shapePolygon = (shape: FrameShape, w: number, h: number) => framePoints(shape).map(([x, y]) => `${((x + 0.5) * w).toFixed(2)},${((y + 0.5) * h).toFixed(2)}`).join(" ");
+export const shapePolygon = (shape: FrameShape, w: number, h: number, round?: number) => framePoints(shape, round).map(([x, y]) => `${((x + 0.5) * w).toFixed(2)},${((y + 0.5) * h).toFixed(2)}`).join(" ");
 
 // A mask the shape of the frame, stretched to whatever box it is put on (CSS mask-image).
-export function shapeMask(shape: FrameShape) {
-	const points = framePoints(shape).map(([x, y]) => `${(x + 0.5).toFixed(4)},${(y + 0.5).toFixed(4)}`).join(" ");
+export function shapeMask(shape: FrameShape, round?: number) {
+	const points = framePoints(shape, round).map(([x, y]) => `${(x + 0.5).toFixed(4)},${(y + 0.5).toFixed(4)}`).join(" ");
 	return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" preserveAspectRatio="none"><polygon points="${points}" fill="#fff"/></svg>`)}")`;
 }
 
@@ -262,6 +264,7 @@ export function readFrames(value: unknown): FrameMe[] | null {
 			...readFades(f),
 			...readSubAt(f),
 			...(typeof f.name === "string" && f.name.trim() && { name: f.name.replace(/[\n\r\t]/g, " ").trim().slice(0, 40) }),
+			...(f.round !== undefined && Number.isFinite(Number(f.round)) && { round: round(num(f.round, FRAME.round.min, FRAME.round.max, FRAME.round.start), 100) }),
 		});
 	}
 	return frames;
