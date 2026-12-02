@@ -110,7 +110,8 @@ export async function keepSubscription(record: SubRecord, claim: Record<string, 
 		return "unmatched";
 	}
 	const kept = await updateJson<SubRecord, string>(`${userRoot(user)}subs/${record.subscriptionId}.json`, (old) =>
-		old && old.occurredAt > record.occurredAt ? { result: "older" } : { next: record, result: "saved" },
+		// At the very same millisecond the end of a plan stays: a late "active" must not undo a cancel (agent review 2 Dec).
+		old && (old.occurredAt > record.occurredAt || (old.occurredAt === record.occurredAt && old.status === "canceled" && record.status !== "canceled")) ? { result: "older" } : { next: record, result: "saved" },
 	);
 	if (!kept) throw new Error("billing: the plan's file is too busy"); // a 500: the seller sends it again
 	if (kept.result === "saved") await remember(user, record.customerId, record.subscriptionId);
@@ -206,7 +207,9 @@ export async function planFor(email: string, strict = false): Promise<PlanNow> {
 	const extras = (await Promise.all(extraFiles.map((f) => soft(getJson<ExtraRecord>(f.key))))).filter((x): x is ExtraRecord => Boolean(x));
 	const extraMinutes = extras.reduce((sum, x) => sum + (x.until > now ? x.minutes : 0), 0);
 	// The end of the period they paid for: a scheduled cancel's date, else the period's end, else when the seller said so.
-	const unsure = !best && subs.some((s) => GIVES_ACCESS.includes(s.status));
+	// past_due counts too (agent review 2 Dec): a card waiting to be fixed is not a plan that ended, so no clock to delete files
+	// starts and no "your plan has ended" mail goes; Polar moves it on to canceled by itself if the card is never fixed.
+	const unsure = !best && subs.some((s) => GIVES_ACCESS.includes(s.status) || s.status === "past_due");
 	const ends = best || unsure ? [] : subs.map((s) => (s.scheduled?.action === "cancel" ? s.scheduled.at : null) ?? s.periodEnds ?? s.occurredAt).filter(Boolean);
 	const endedAt = ends.length ? ends.sort().at(-1)! : null;
 	const newest = (list: SubRecord[]) => [...list].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)).at(-1) ?? null;

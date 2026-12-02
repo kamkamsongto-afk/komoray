@@ -8,13 +8,19 @@ export type Seller = "polar" | "paddle";
 export type SellerEnv = "sandbox" | "production";
 export type PaddleEnv = SellerEnv;
 
-// Polar: one product for each plan and period. The sandbox ones were made on 27 Nov (tax added on top); live ones come
-// when selling starts.
+// Polar: one product for each plan and period. The sandbox ones were made on 27 Nov (tax added on top); the live ones are below.
 export type PlanProducts = Record<PaidPlan, { month: string; year: string }>;
 const POLAR_PRODUCTS: Partial<Record<SellerEnv, PlanProducts>> = {
 	sandbox: {
 		starter: { month: "85791d51-7b1a-452e-b037-f4da15628961", year: "1331f35c-1404-42d5-872d-9969daf672e0" },
 		pro: { month: "8201b590-1b67-4cd5-9937-abcd7936ab4a", year: "f337bbdc-29bb-4615-ac58-46c4a9229895" },
+	},
+	// The live shop's (polar.sh, org Komoray), read from its API on 2 Dec: $29 / $228 and $55 / $432, tax added on top
+	// (the organization's default tax behavior is Exclusive). Buying opens only when the live token is a Worker secret and
+	// BILLING_SELLER is not "paddle" (lib/payments/seller.ts); a product here that Polar doesn't know is just never sold.
+	production: {
+		starter: { month: "22eb0ee7-a547-4411-9b39-7710d2a166c2", year: "28a5da3b-6d3b-4eff-a808-d44e87777136" },
+		pro: { month: "b39777ee-c4da-47ce-a911-1bd727d4aa15", year: "6355339b-feea-4cbf-9af6-ffd96cf68ea5" },
 	},
 };
 export const polarProducts = (env: SellerEnv) => POLAR_PRODUCTS[env] ?? null;
