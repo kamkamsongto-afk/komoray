@@ -1,6 +1,8 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { type Fades, fadesOn } from "@/lib/fades";
+import { ToolGroup } from "./ToolGroup";
 
 // One on / off switch, like an iPhone's.
 export function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {
@@ -12,7 +14,7 @@ export function Switch({ on, label, onChange }: { on: boolean; label: string; on
 				aria-checked={on}
 				aria-label={label}
 				onClick={() => onChange(!on)}
-				className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-green-500" : "bg-foreground/25"}`}
+				className={`g-switch relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-green-500" : "bg-foreground/25"}`}
 			>
 				<span className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${on ? "translate-x-4" : ""}`} />
 			</button>
@@ -29,5 +31,16 @@ export function FadeSwitches({ item, onChange }: { item: Fades; onChange: (patch
 			<Switch on={on.in} label="Fade in" onChange={(v) => onChange({ fadeIn: v ? undefined : false })} />
 			<Switch on={on.out} label="Fade out" onChange={(v) => onChange({ fadeOut: v ? undefined : false })} />
 		</div>
+	);
+}
+
+// The Transition card, the same in every box (coach 30 Nov): Fade in and Fade out, nothing else. How an item shows
+// is the Appearance card's, right after it. children: a short note when a switch can't do anything for this item.
+export function TransitionCard({ item, onChange, children }: { item: Fades; onChange: (patch: Fades) => void; children?: ReactNode }) {
+	return (
+		<ToolGroup tone={1} title="Transition">
+			<FadeSwitches item={item} onChange={onChange} />
+			{children}
+		</ToolGroup>
 	);
 }

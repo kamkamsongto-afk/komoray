@@ -4,6 +4,8 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL, shareCard } from "@/lib/page-meta";
 import { IS_STAGING } from "@/lib/supabase/config";
 import "./globals.css";
+// The AI studio's glass look; only pages with .glass-ui take it (the studio, and the pages for your things).
+import "./glass.css";
 
 const geistSans = Geist({
 	variable: "--font-geist-sans",

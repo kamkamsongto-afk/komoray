@@ -2,14 +2,17 @@
 
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, ImagePlus, Plus, RefreshCw, Star, Trash2, Type, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { BANNER, BANNER_ANIMS, BANNER_FILE, BANNER_KINDS, BANNER_LINE_GAP, BANNER_OPACITY, BANNER_PADDING, BANNER_RADIUS, BANNER_ROTATE, BANNER_SCALE, BANNER_STROKE, type Banner, type BannerAnim, type BannerKind, bannerInk, canBeBanner, cleanBannerText, keepBannerFile } from "@/lib/banners";
+import { BANNER, BANNER_ANIMS, BANNER_FILE, BANNER_KINDS, BANNER_LINE_GAP, BANNER_OPACITY, BANNER_PADDING, BANNER_RADIUS, BANNER_ROTATE, BANNER_SCALE, BANNER_STROKE, BANNER_TOP, type Banner, type BannerAnim, type BannerKind, bannerFit, bannerInk, bannerPad, bannerTall, canBeBanner, cleanBannerText, keepBannerFile } from "@/lib/banners";
 import { fontChoice, ownValue, useMyFonts } from "@/lib/use-my-fonts";
 import { FontField } from "./FontField";
 import { EDGE_COLORS } from "@/lib/subtitle-style";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { ClipSound } from "./ClipSound";
 import { ClipTrim } from "./ClipTrim";
-import { FadeSwitches } from "./FadeSwitches";
+import { TransitionCard } from "./FadeSwitches";
+import { AppearanceCard } from "./AppearanceCard";
+import { BannerSample } from "./AppearanceSamples";
+import { type Format, FORMATS } from "@/lib/subtitle-style";
 import { SubtitlesCard, type SubtitlesHere } from "./SubtitlesCard";
 import { PICKED, TabGroup, ToolGroup } from "./ToolGroup";
 import { addToLibrary, clipLength, type LibraryItem } from "@/lib/media-library";
@@ -28,6 +31,7 @@ type Props = {
 	videoKey?: string; // the video, for uploading a banner of your own next to it
 	onUseFile?: (item: LibraryItem) => void; // a picture or clip uploaded before (Import's list): a banner again
 	onReveal?: (id: string, start: number) => void; // show it: the blue line to its start, its strip picked on the timeline
+	format?: Format; // the final video's shape, for where a banner never dragged sits
 	subtitles?: SubtitlesHere; // the subtitles' height while a banner shows (SubtitlesCard)
 };
 
@@ -53,7 +57,7 @@ const BANNER_ANIM_BUTTONS: Record<BannerAnim, { name: string; note: string }> = 
 
 // The editor's Banners box: add a price tag, a call to action or "follow me" at the spot the
 // preview is at, then change its words, place and when it shows.
-export function BannerControls({ banners, onChange, now, total, brand, focus, fresh, videoKey, onUseFile, onReveal, subtitles }: Props) {
+export function BannerControls({ banners, onChange, now, total, brand, focus, fresh, videoKey, onUseFile, onReveal, subtitles, format }: Props) {
 	// One banner open at a time, so the panel stays short and the timeline below it stays in reach.
 	const [open, setOpen] = useState<string | null>(focus);
 	const [tab, setTab] = useState<BannerTab>(() => tabOf(banners.find((b) => b.id === focus)?.kind ?? banners[0]?.kind ?? "cta"));
@@ -158,7 +162,7 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 	function saveAsTemplate(b: Banner) {
 		const seconds = round(Math.max(0.5, b.end - b.start));
 		const id = crypto.randomUUID();
-		saveTemplates([...templates, { ...b, id, templateId: undefined, start: 0, end: seconds }].slice(-BANNER.maxBanners));
+		saveTemplates([...templates, { ...b, id, templateId: undefined, subAt: undefined, start: 0, end: seconds }].slice(-BANNER.maxBanners));
 		update(b.id, { templateId: id }); // so Update My banner knows which one it is
 	}
 	// The banner's looks that My banners keeps; if they differ from the saved one, Update My banner shows (coach 23 Nov).
@@ -173,7 +177,7 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 	function updateMaster(b: Banner) {
 		const m = master(b);
 		if (!m) return;
-		saveTemplates(templates.map((t) => (t.id === m.id ? { ...b, id: m.id, templateId: undefined, start: 0, end: round(Math.max(0.5, b.end - b.start)) } : t)));
+		saveTemplates(templates.map((t) => (t.id === m.id ? { ...b, id: m.id, templateId: undefined, subAt: undefined, start: 0, end: round(Math.max(0.5, b.end - b.start)) } : t)));
 	}
 	// A copy of a banner, with every setting, right after it ends (or where the video is now if there's no
 	// room after it), to change only its words (coach, 11 Nov).
@@ -296,37 +300,52 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 		);
 	};
 
-	// How it arrives, as buttons with the fade switches under them (coach 26 Nov: a Transition card, like Layout's).
-	// "fade" is the plain arrival: what it does is the switches, so it is not called Fade in twice.
+	// Transition (the fades), then Appearance (how it arrives), as in every box (coach 30 Nov). "fade" is the plain
+	// arrival: what it does is the switches, so it is called Plain. Roll up goes past the screen's edges: no fades.
 	const transition = (b: Banner) => {
 		const anim = b.anim ?? "fade";
 		const now = BANNER_ANIMS[anim];
 		return (
-			<ToolGroup tone={2} title="Transition">
-				<div role="radiogroup" aria-label="How it arrives" className="grid grid-cols-3 gap-1 rounded-lg bg-foreground/5 p-0.5">
-					{(Object.keys(BANNER_ANIMS) as BannerAnim[])
-						.filter((a) => b.kind !== "file" || !BANNER_ANIMS[a].roll)
-						.map((a) => (
-							<button
-								key={a}
-								role="radio"
-								aria-checked={anim === a}
-								onClick={() => update(b.id, { anim: a })}
-								title={BANNER_ANIM_BUTTONS[a].note}
-								className={`rounded-md px-1.5 py-1 text-xs whitespace-nowrap ${anim === a ? PICKED : "text-foreground/70 hover:text-foreground"}`}
-							>
-								{BANNER_ANIM_BUTTONS[a].name}
-							</button>
-						))}
-				</div>
+			<>
 				{now.roll ? (
-					<span className="text-[11px] text-foreground/60">Travels from below the screen to above it for as long as it shows. Make it longer to go slower. Rotate and fades don&apos;t apply.</span>
+					<ToolGroup tone={1} title="Transition">
+						<span className="text-[11px] text-foreground/60">Roll up travels from below the screen to above it, so it has no fades. Rotate doesn&apos;t apply either.</span>
+					</ToolGroup>
 				) : (
-					<>
-						<FadeSwitches item={b} onChange={(patch) => update(b.id, patch)} />
+					<TransitionCard item={b} onChange={(patch) => update(b.id, patch)}>
 						{!now.fadeIn && <span className="text-[11px] text-foreground/60">{BANNER_ANIM_BUTTONS[anim].name} arrives its own way, so Fade in doesn&apos;t change it.</span>}
-					</>
+					</TransitionCard>
 				)}
+				<AppearanceCard
+					choices={(Object.keys(BANNER_ANIMS) as BannerAnim[])
+						.filter((a) => b.kind !== "file" || !BANNER_ANIMS[a].roll)
+						.map((a) => ({ id: a, ...BANNER_ANIM_BUTTONS[a], sample: (run: number) => <BannerSample anim={a} run={run} /> }))}
+					value={anim}
+					onPick={(a) => update(b.id, { anim: a })}
+				>
+					{now.roll && <span className="text-[11px] text-foreground/60">It travels for as long as it shows: make it longer to go slower.</span>}
+				</AppearanceCard>
+			</>
+		);
+	};
+
+	// Its middle, for the Position sliders. One never dragged sits at its place (top / middle / bottom): worked out as
+	// PlayerFrame draws it, so touching a slider doesn't make it jump.
+	const middleOf = (b: Banner) => {
+		if (b.x !== undefined && b.y !== undefined) return { x: b.x, y: b.y };
+		const shape = format ?? "9:16";
+		const high = FORMATS[shape].height;
+		const size = (b.scale ?? 1) * bannerFit(b, high);
+		return { x: 0.5, y: (Math.round(BANNER_TOP[shape][b.place] * high) - (bannerPad(b) / 2) * size + bannerTall(b, size) / 2) / high };
+	};
+	const position = (b: Banner) => {
+		const at = middleOf(b);
+		const move = (patch: { x?: number; y?: number }) => update(b.id, { x: Math.round((patch.x ?? at.x) * 1000) / 1000, y: Math.round((patch.y ?? at.y) * 1000) / 1000 });
+		return (
+			<ToolGroup tone={3} title="Position">
+				{range(b, "Left / right", at.x, 0.05, 0.95, 0.005, `${Math.round(at.x * 100)}%`, (x) => move({ x }))}
+				{range(b, "Up / down", at.y, 0.03, 0.97, 0.005, `${Math.round(at.y * 100)}%`, (y) => move({ y }))}
+				<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>
 			</ToolGroup>
 		);
 	};
@@ -348,8 +367,6 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 					<input value={b.sub} maxLength={BANNER.maxText} onChange={(e) => update(b.id, { sub: e.target.value })} placeholder="Small line under it (optional)" aria-label="Small line" className="rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
 				)}
 			</ToolGroup>
-
-			{transition(b)}
 
 			<ToolGroup tone={3} title="Font">
 				<FontField
@@ -408,6 +425,8 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 				{!b.noBox && range(b, "Corners", b.radius ?? 0, BANNER_RADIUS.min, BANNER_RADIUS.max, 2, String(b.radius ?? 0), (n) => update(b.id, { radius: n }))}
 				{!b.noBox && range(b, "Opacity", b.opacity ?? 1, BANNER_OPACITY.min, BANNER_OPACITY.max, 0.05, `${Math.round((b.opacity ?? 1) * 100)}%`, (n) => update(b.id, { opacity: n }))}
 			</ToolGroup>
+			{position(b)}
+			{transition(b)}
 			{subtitles && <SubtitlesCard item={b} subtitles={subtitles} tone={1} />}
 		</div>
 	);
@@ -424,12 +443,13 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 				{b.media === "video" && <ClipSound sound={b} onChange={(patch) => update(b.id, patch)} />}
 				{b.media === "video" && b.file && <ClipTrim id={b.id} file={b.file} start={b.start} end={b.end} clipFrom={b.clipFrom} total={total} onChange={(patch) => update(b.id, patch)} />}
 			</ToolGroup>
-			{transition(b)}
 			<ToolGroup tone={3} title="Size">
 				{range(b, "Size", b.scale ?? 1, BANNER_SCALE.min, BANNER_SCALE.max, 0.05, `${Math.round((b.scale ?? 1) * 100)}%`, (n) => update(b.id, { scale: n }))}
 				{range(b, "Opacity", b.opacity ?? 1, BANNER_OPACITY.min, BANNER_OPACITY.max, 0.05, `${Math.round((b.opacity ?? 1) * 100)}%`, (n) => update(b.id, { opacity: n }))}
 				{range(b, "Rotate", b.rotate ?? 0, BANNER_ROTATE.min, BANNER_ROTATE.max, 1, `${Math.round(b.rotate ?? 0)}°`, (n) => update(b.id, { rotate: n || undefined }))}
 			</ToolGroup>
+			{position(b)}
+			{transition(b)}
 			{subtitles && <SubtitlesCard item={b} subtitles={subtitles} tone={1} />}
 		</div>
 	);
@@ -439,17 +459,44 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 			<TabGroup
 				tone={3}
 				value={tab}
-				onChange={setTab}
+				onChange={(next) => {
+					setTab(next);
+					setPicking(null);
+				}}
+				// A tab shows the banners of its kind; the + on it makes a new one where the video is now (coach 2 Dec).
 				tabs={[
-					{ id: "text", label: "Text", icon: <Type className="h-5 w-5" aria-hidden /> },
-					{ id: "file", label: "Pic & Clip", icon: <ImagePlus className="h-5 w-5" aria-hidden /> },
+					{
+						id: "text",
+						label: "Text",
+						icon: <Type className="h-5 w-5" aria-hidden />,
+						add: {
+							label: "New text banner, where the video is now",
+							disabled: banners.length >= BANNER.maxBanners,
+							onClick: () => {
+								setTab("text");
+								setPicking(null);
+								add("cta");
+							},
+						},
+					},
+					{
+						id: "file",
+						label: "Pic & Clip",
+						icon: <ImagePlus className="h-5 w-5" aria-hidden />,
+						add: {
+							label: uploading ? "Uploading…" : "New picture or clip banner",
+							disabled: uploading || banners.length >= BANNER.maxBanners,
+							busy: uploading,
+							onClick: () => {
+								setTab("file");
+								setPicking(picking === "new" ? null : "new");
+							},
+						},
+					},
 				]}
 			>
 				{tab === "text" ? (
 					<>
-						<button onClick={() => add("cta")} disabled={banners.length >= BANNER.maxBanners} className="inline-flex items-center justify-center gap-1 rounded-md border border-dashed border-foreground/30 px-2 py-1 text-sm hover:bg-foreground/5 disabled:opacity-40">
-							<Plus className="h-3.5 w-3.5" aria-hidden /> Add a text
-						</button>
 						{templates.length > 0 && (
 							<div className="flex flex-col gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2">
 								<p className="flex items-center gap-1 text-xs font-medium">
@@ -485,18 +532,16 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 								</div>
 							</div>
 						)}
-						{shown.length === 0 && <p className="text-xs text-foreground/60">Any words on the video: a price, a link, a title. It is added where the video is now and shows on the timeline: drag it there to change when it appears.</p>}
+						{shown.length === 0 && <p className="text-xs text-foreground/60">Any words on the video: a price, a link, a title. Press + on the Text tab: it is added where the video is now and shows on the timeline, where you can drag it to change when it appears.</p>}
 					</>
 				) : (
 					<div className="relative flex flex-col gap-1.5">
-						<button onClick={() => setPicking(picking === "new" ? null : "new")} aria-expanded={picking === "new"} disabled={uploading || banners.length >= BANNER.maxBanners} className="inline-flex items-center justify-center gap-1 rounded-md border border-dashed border-foreground/30 px-2 py-1 text-sm hover:bg-foreground/5 disabled:opacity-40">
-							<Plus className="h-3.5 w-3.5" aria-hidden /> {uploading ? "Uploading…" : "Add a picture or clip"}
-						</button>
+						{uploading && <p className="text-xs text-foreground/60">Uploading…</p>}
 						{picking === "new" && filePicker("new")}
 						{picking === null && fileNote && <p className="text-xs text-red-500">{fileNote}</p>}
 						{shown.length === 0 && (
 							<p className="text-xs text-foreground/60">
-								Have a banner made already? JPG, PNG, WebP or GIF up to {BANNER_FILE.maxBytes.image / 1_000_000} MB, or an MP4 clip up to {BANNER_FILE.maxBytes.video / 1_000_000} MB (clips show without their sound). It goes over you, where the video is now.
+								Have a banner made already? Press + on the Pic &amp; Clip tab. JPG, PNG, WebP or GIF up to {BANNER_FILE.maxBytes.image / 1_000_000} MB, or an MP4 clip up to {BANNER_FILE.maxBytes.video / 1_000_000} MB (clips show without their sound). It goes over you, where the video is now.
 							</p>
 						)}
 					</div>

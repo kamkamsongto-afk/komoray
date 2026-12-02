@@ -63,7 +63,7 @@ function survives(name, file, type, full, read, elsewhere = []) {
 
 survives("Frame Me", "src/lib/frame-me.ts", "FrameMe", {
 	id: "a", start: 1, end: 3, shape: "heart", x: 0.4, y: 0.3, size: 0.8, zoom: 0.9, meX: 0.4, meY: 0.6, border: 12, borderColor: "#FFE600", back: "file", backColor: "#FF2D95", dim: 0.4, blur: 20,
-	file: "media-abc.mp4", media: "video", ...CLIP, backMotion: "panLeft", backAmount: 0.3, backSpeed: 3, backSize: 0.6, backX: 0.2, backY: -0.1, ...(frame.FRAME.back?.rotate && { backRotate: 25 }), name: "Mine", ...FADES,
+	file: "media-abc.mp4", media: "video", ...CLIP, backMotion: "panLeft", backAmount: 0.3, backSpeed: 3, backSize: 0.6, backX: 0.2, backY: -0.1, ...(frame.FRAME.back?.rotate && { backRotate: 25 }), name: "Mine", round: 0.33, ...FADES,
 }, (x) => frame.readFrames([x])?.[0]);
 
 survives("Layout", "src/lib/layout.ts", "VideoLayout", {
@@ -86,7 +86,7 @@ survives("Cutout picture or clip", "src/lib/behind.ts", "Insert", {
 }, (x) => behind.readCutout({ texts: [], inserts: [x] })?.inserts[0]);
 
 survives("Cutout text", "src/lib/behind.ts", "BehindText", {
-	id: "a", text: "WOW", start: 1, end: 4, font: "kanit", size: 200, color: "#FFE600", stroke: 6, strokeColor: "#FF3B30", fx: "pulse", speed: "fast", y: 0.4, lineGap: 10, dim: 0.3, blur: 8, speakerScale: 0.5, speakerX: 0.3, speakerLift: 0.1, soft: 0.1, front: "outline", frontStrength: 0.5, frontLine: 6, align: "left", ...FADES,
+	id: "a", text: "WOW", start: 1, end: 4, font: "kanit", size: 200, color: "#FFE600", stroke: 6, strokeColor: "#FF3B30", fx: "pulse", speed: "fast", y: 0.4, lineGap: 10, dim: 0.3, blur: 8, speakerScale: 0.5, speakerX: 0.3, speakerLift: 0.1, soft: 0.1, front: "outline", frontStrength: 0.5, frontLine: 6, align: "left", x: 0.25, ...FADES,
 }, (x) => behind.readCutout({ texts: [x], inserts: [] })?.texts[0], ["ownFont"]);
 
 // A text with a font of one's own (from 25 Nov, once the type has the field).
@@ -110,10 +110,17 @@ check("Subtitle style: reading it twice changes nothing", () => {
 
 // ---- motion graphics (docs/motion-graphics.md) ----
 survives(
-	"Graphic",
+	"Pointer arrow",
 	"src/lib/graphics.ts",
-	"Graphic",
+	"ArrowGraphic",
 	{ id: "g1", kind: "arrow", start: 1, end: 8, style: "hand", angle: 270, x: 0.2, y: 0.8, size: 0.6, color: "#22D3EE", edge: 12, edgeColor: "#FFFFFF", anim: "bounce", timing: { mode: "times", times: 3, show: 2.5, gap: 1 }, ...FADES },
+	(g) => lib("src/lib/graphics").readGraphics([g])?.[0],
+);
+survives(
+	"Highlight line",
+	"src/lib/graphics.ts",
+	"LineGraphic",
+	{ id: "l1", kind: "line", start: 1, end: 8, style: "dash-round", angle: 12.5, x: 0.2, y: 0.8, size: 0.9, thick: 40, color: "#22D3EE", opacity: 0.45, anim: "scribble", timing: { mode: "times", times: 3, show: 2.5, gap: 1 }, ...FADES },
 	(g) => lib("src/lib/graphics").readGraphics([g])?.[0],
 );
 check("Motion graphics: rounds stay inside the strip, a gap apart, as many as asked", () => {
@@ -392,6 +399,78 @@ if (bugs.includes("`agrees` ใน")) {
 		const right = left({ words: say("ยาย", "กิน", "ยาย", "มา"), fixes: [{ from: 0, to: 0, text: "ยา" }], ai: [] }, "ยาย");
 		const added = suggestWords([{ words: say("ผม", "ไป"), fixes: [{ from: 0, to: 1, text: "ผมจะไม่ได้ไป" }], ai: [] }], options).length;
 		return same([doubled, right, added], [1, 1, 0]);
+	});
+}
+
+if (bugs.includes("`withItemSpots`")) {
+	check("Subtitle heights: kept on the item, they move and go with it (2 Dec)", () => {
+		const t = lib("src/lib/timeline");
+		const segments = t.keepSegments(40, []);
+		const base = { splits: [30], spots: [{ start: 30, end: 40, position: 0.5 }] };
+		const at = (item) => t.withItemSpots(base, item ? [item] : [], segments);
+		const first = at({ id: "a", start: 5, end: 10, subAt: 0.8 });
+		const moved = at({ id: "a", start: 12, end: 17, subAt: 0.8 });
+		const gone = at(null);
+		const words = Array.from({ length: 80 }, (_, i) => ({ text: "word", start: i * 0.5, end: i * 0.5 + 0.4 }));
+		const made = at({ id: "a", start: 12, end: 17, subAt: 0.8 });
+		const high = t.subtitleLines(words, segments, "clean", 100, 0, made.splits, made.spots).filter((l) => l.position === 0.8);
+		const inside = high.length > 0 && high.every((l) => l.from >= 12 * 30 - 1 && l.to <= 17 * 30 + 1);
+		const owner = t.subtitleOwner([{ id: "a", start: 5, end: 10, subAt: 0.8 }, { id: "b", start: 7, end: 9, subAt: 0.2 }, { id: "c", start: 8, end: 12 }], 8.5)?.id;
+		const saved = [
+			banners.readBanners([{ id: "b", kind: "cta", text: "x", start: 0, end: 1, subAt: 0.7 }])[0].subAt,
+			frame.readFrames([{ id: "f", start: 0, end: 1, subAt: 0.7 }])[0].subAt,
+			layout.readLayouts([{ id: "l", start: 0, end: 1, subAt: 0.7 }])[0].subAt,
+			behind.readCutout({ texts: [{ id: "t", text: "x", start: 0, end: 1, subAt: 0.7 }], inserts: [] }).texts[0].subAt,
+		];
+		const source = (file) => readFileSync(join(repo, file), "utf8");
+		const both = ["src/app/api/render/route.ts", "src/app/edit/page.tsx", "src/components/ScriptView.tsx"].every((f) => source(f).includes("withItemSpots("));
+		return same(
+			[first.spots.map((s) => [s.start, s.end]), moved.spots.map((s) => [s.start, s.end]), gone, inside, owner, saved, both],
+			[[[30, 40], [5, 10]], [[30, 40], [12, 17]], base, true, "b", [0.7, 0.7, 0.7, 0.7], true],
+		);
+	});
+}
+
+if (bugs.includes("`ALL_JOBS`")) {
+	check("History: made files are never taken for uploads or copied, and the MP3 job counts as one (2 Dec)", () => {
+		const r = lib("src/lib/render-part");
+		const names = [r.madeName("video", 1764500000000), r.madeName("part", 1764500000000, { start: 10.04, end: 22.5 }), r.madeName("sound", 1764500000000)];
+		const back = names.map((n) => r.readMadeName(n)?.kind);
+		const source = (file) => readFileSync(join(repo, file), "utf8");
+		const notCopied = new RegExp(source("src/app/api/projects/route.ts").match(/const NOT_COPIED = \/(.*)\/;/)[1]);
+		const copied = [...names, "final.mp3", "sound.json", "sound-progress.json"].filter((n) => !notCopied.test(n));
+		const { isUpload } = lib("src/lib/admin-activity");
+		const asUpload = names.filter((name) => isUpload({ name }));
+		return same(
+			[back, r.readMadeName(names[1]).part, r.readMadeName("src-made.mp4"), copied, asUpload, r.ALL_JOBS.map((j) => j.out)],
+			[["video", "part", "sound"], { start: 10, end: 22.5 }, null, [], [], ["final.mp4", "part.mp4", "final.mp3"]],
+		);
+	});
+	check("Cut Vibe: any pause from Tight to Relaxed is saved and cut by (2 Dec)", () => {
+		const w = (start, end) => ({ text: "a", start, end });
+		const words = [w(0, 0.3), w(0.6, 0.9), w(1.5, 1.8)];
+		const cut = (pace) => silences.findSilences({ duration: 1.8, words }, pace).length;
+		return same(
+			[silences.readPace("tight"), silences.readPace(0.4), silences.readPace(0.33), silences.readPace(0.19), silences.readPace(0.81), cut(0.25), cut(0.45), cut("relaxed")],
+			["tight", "natural", 0.33, null, null, 2, 1, 0],
+		);
+	});
+	check("Topics: numbers heard in the video's language and English; \"one\" that is \"a\" needs a lead word (2 Dec)", () => {
+		const t = lib("src/lib/topics");
+		const seg = [{ from: 0, frames: 30 * 60, trim: 0 }];
+		const say = (...words) => words.map((text, i) => ({ text, start: 1 + i * 0.5, end: 1.3 + i * 0.5 }));
+		const list = (extra = {}) => ({ start: 0, end: 60, topics: ["a", "b", "c"], when: "said", cue: "", ...extra });
+		return same(
+			[
+				["nove", "tres", "Două", "ข้อ3", "three", "Number", "один"].map((w, i) => t.spokenNumber(w, ["it", "pt", "ro", "th", "es", "en", "ru"][i])),
+				t.topicHeard(list(), say("one", "of", "them", "two", "three"), seg),
+				t.topicHeard(list(), say("number", "one", "two", "three"), seg),
+				t.topicHeard(list({ when: "word", cue: "ข้อที่" }), say("ที่", "1", "ข้อ", "ที่", "1", "ข้อที่2", "สาม", "ข้อที่", "สาม"), seg),
+				// Typed in for each point (2 Dec): "First", then "Number two" said apart; the third found as usual.
+				t.topicHeard(list({ when: "said", cues: ["First", "Number two", ""] }), say("first", "x", "number", "two", "three"), seg),
+			],
+			[[9, 3, null, 3, 3, null, 1], [null, 2.5, 3], [1.5, 2, 2.5], [3, 3.5, 5], [1, 2.5, 3]],
+		);
 	});
 }
 

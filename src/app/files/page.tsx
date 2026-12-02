@@ -1,9 +1,9 @@
 "use client";
 
-import { Check, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { Check, LayoutGrid, List, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { AccountBar, SignInCard, useUser } from "@/components/Account";
-import { MY_FILE_SECTION, type MyFile, type MyFileKind, myClipUrl, myFileUrl } from "@/lib/my-files";
+import { AccountBar, FeedbackLink, SignInCard, useUser } from "@/components/Account";
+import { type MyFile, type MyFileKind, myClipUrl, myFileUrl } from "@/lib/my-files";
 import { kindForUpload, MY_FILES_ACCEPT, uploadToMyFiles } from "@/lib/my-files-upload";
 import { ClashNote } from "@/components/MyFilePickers";
 import { Confirm } from "@/components/ConfirmDelete";
@@ -22,15 +22,22 @@ const KINDS: Record<MyFileKind, { label: string; accept: string | null }> = {
 	font: { label: "Font", accept: ".ttf,.otf,font/ttf,font/otf" },
 	video: { label: "Clip", accept: null },
 };
-// The parts of My files (coach 21 Nov): Video, Audio (sound files, coming) and File (pictures and fonts).
+// The parts of My files (coach 21 Nov; 2 Dec: Pics | Video | Font, Audio hidden until sound files come).
 const SECTIONS = [
-	{ id: "file", title: "File" },
+	{ id: "pics", title: "Pics" },
 	{ id: "video", title: "Video" },
-	{ id: "audio", title: "Audio" },
+	{ id: "font", title: "Font" },
 ] as const;
+type Section = (typeof SECTIONS)[number]["id"];
+const sectionOf = (kind: MyFileKind): Section => (kind === "video" ? "video" : kind === "font" ? "font" : "pics");
+const sectionTitle = (kind: MyFileKind) => SECTIONS.find((x) => x.id === sectionOf(kind))!.title;
+// What kind of file it is, by its type (coach 2 Dec: pick PNG, JPG, MP4 … to find one).
+const TYPE_NAMES: Record<string, string> = { "image/png": "PNG", "image/jpeg": "JPG", "image/webp": "WebP", "image/gif": "GIF", "video/mp4": "MP4", "video/quicktime": "MOV", "font/ttf": "TTF", "font/otf": "OTF" };
+const typeOf = (f: MyFile) => (f.kind === "logo" ? "Logo" : (TYPE_NAMES[f.type] ?? (f.type.split("/")[1] ?? "").toUpperCase()) || KINDS[f.kind].label);
+const VIEW_KEY = "komoray-files-view"; // List or Thumbnails, in this browser
 // One file on its way up (coach 22 Nov: while it uploads people did not know what was running, where it would land, or
 // whether their click worked, and pressed Upload again).
-type Sending = { key: string; name: string; bytes: number; where: "Video" | "File"; percent: number | null; state: "waiting" | "uploading" | "saving" | "done" | "choose" | "error"; text: string };
+type Sending = { key: string; name: string; bytes: number; where: string; percent: number | null; state: "waiting" | "uploading" | "saving" | "done" | "choose" | "error"; text: string };
 const sendingKey = (file: File) => `${file.name}:${file.size}:${file.lastModified}`;
 const unused = (u?: Use) => !u || (u.kits.length === 0 && !u.templates?.length && !u.banners && u.projects === 0);
 const usedText = (u?: Use) => {
@@ -64,7 +71,21 @@ export default function FilesPage() {
 	const [files, setFiles] = useState<MyFile[] | null>(null);
 	const [use, setUse] = useState<Record<string, Use>>({});
 	const [storage, setStorage] = useState<Storage | null>(null);
-	const [tab, setTab] = useState<(typeof SECTIONS)[number]["id"]>("file");
+	const [tab, setTab] = useState<Section>("pics");
+	const [only, setOnly] = useState(""); // one type (PNG, MP4 …), "" = all
+	const [view, setView] = useState<"thumbs" | "list">(() => {
+		try {
+			return typeof window !== "undefined" && localStorage.getItem(VIEW_KEY) === "list" ? "list" : "thumbs";
+		} catch {
+			return "thumbs";
+		}
+	});
+	const changeView = (v: "thumbs" | "list") => {
+		setView(v);
+		try {
+			localStorage.setItem(VIEW_KEY, v);
+		} catch {}
+	};
 	const [clash, setClash] = useState<{ file: File; conflict: { name: string } } | null>(null);
 	const pickRef = useRef<HTMLInputElement>(null);
 	const [onlyUnused, setOnlyUnused] = useState(false);
@@ -103,10 +124,10 @@ export default function FilesPage() {
 		setFresh(new Set());
 		const seen = new Set<string>();
 		const files = picked.filter((f) => !seen.has(sendingKey(f)) && seen.add(sendingKey(f))); // the same file picked twice goes once
-		setSending(files.map((f) => ({ key: sendingKey(f), name: f.name, bytes: f.size, where: kindForUpload(f) === "video" ? "Video" : "File", percent: null, state: "waiting", text: "Waiting" })));
+		setSending(files.map((f) => ({ key: sendingKey(f), name: f.name, bytes: f.size, where: kindForUpload(f) === "video" ? "Video" : kindForUpload(f) === "font" ? "Font" : "Pics", percent: null, state: "waiting", text: "Waiting" })));
 		const failed: string[] = [];
 		const added = new Set<string>();
-		let landed: (typeof SECTIONS)[number]["id"] | null = null;
+		let landed: Section | null = null;
 		for (const file of files) {
 			const key = sendingKey(file);
 			change(key, { state: "uploading", percent: kindForUpload(file) === "video" ? 0 : null, text: "Uploading…" });
@@ -118,13 +139,16 @@ export default function FilesPage() {
 				failed.push(sent.error);
 				change(key, { state: "error", percent: null, text: sent.error.replace(`${file.name}: `, "") });
 			} else {
-				landed = MY_FILE_SECTION[sent.file.kind];
+				landed = sectionOf(sent.file.kind);
 				added.add(sent.file.id);
-				change(key, { state: "done", percent: 100, text: sent.same ? `Already in My files, so it was not uploaded again (${landed === "video" ? "Video" : "File"})` : `Saved in ${landed === "video" ? "Video" : "File"}` });
+				change(key, { state: "done", percent: 100, text: sent.same ? `Already in My files, so it was not uploaded again (${sectionTitle(sent.file.kind)})` : `Saved in ${sectionTitle(sent.file.kind)}` });
 			}
 		}
 		setBusy(null);
-		if (landed) setTab(landed);
+		if (landed) {
+			setTab(landed);
+			setOnly("");
+		}
 		setFresh(added);
 		if (failed.length) setNote(failed.join(" · "));
 		load();
@@ -188,11 +212,13 @@ export default function FilesPage() {
 		);
 	}
 
-	const shown = (files ?? []).filter((f) => MY_FILE_SECTION[f.kind] === tab && (!onlyUnused || unused(use[f.id])));
+	const inTab = (files ?? []).filter((f) => sectionOf(f.kind) === tab);
+	const types = [...new Set(inTab.map(typeOf))].sort();
+	const shown = inTab.filter((f) => (!only || typeOf(f) === only) && (!onlyUnused || unused(use[f.id])));
 	const unusedCount = (files ?? []).filter((f) => unused(use[f.id])).length;
 	const videos = storage ? storage.used - storage.files : 0;
 	return (
-		<main className="font-sans mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-4 sm:p-8">
+		<main className="glass-ui g-page font-sans mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-4 sm:p-8">
 			<AccountBar user={user} />
 			<div className="flex flex-col gap-1">
 				<h1 className="text-2xl font-semibold">My files</h1>
@@ -203,7 +229,7 @@ export default function FilesPage() {
 				<section className="flex flex-col gap-2 rounded-lg border border-foreground/15 p-3 text-sm">
 					<div className="flex items-baseline justify-between gap-3">
 						<span className="font-medium">Storage</span>
-						<span className="tabular-nums text-foreground/70">{storage.storageGb === null ? `${size(storage.used)} used · no limit during the beta` : `${size(storage.used)} of ${storage.storageGb} GB used`}</span>
+						<span className="tabular-nums text-foreground/70">{storage.storageGb === null ? `${size(storage.used)} used · no limit during the beta` : `${size(storage.used)} used · ${size(Math.max(0, storage.storageGb * GB - storage.used))} left of ${storage.storageGb} GB`}</span>
 					</div>
 					{storage.storageGb !== null && (
 						<div className="flex h-2 overflow-hidden rounded-full bg-foreground/10" role="progressbar" aria-label="Storage used" aria-valuenow={Math.round((storage.used / (storage.storageGb * GB)) * 100)}>
@@ -225,8 +251,15 @@ export default function FilesPage() {
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div className="flex gap-1 rounded-lg border border-foreground/20 p-0.5 text-sm" role="tablist">
 					{SECTIONS.map((k) => (
-						<button key={k.id} role="tab" aria-selected={tab === k.id} onClick={() => setTab(k.id)} className={`rounded-md px-3 py-1 ${tab === k.id ? "bg-foreground text-background" : "hover:bg-foreground/5"}`}>
-							{k.title} ({(files ?? []).filter((f) => MY_FILE_SECTION[f.kind] === k.id).length})
+						<button
+							key={k.id}
+							role="tab"
+							aria-selected={tab === k.id}
+							onClick={() => {
+								setTab(k.id);
+								setOnly("");
+							}} className={`rounded-md px-3 py-1 ${tab === k.id ? "bg-foreground text-background" : "hover:bg-foreground/5"}`}>
+							{k.title} ({(files ?? []).filter((f) => sectionOf(f.kind) === k.id).length})
 						</button>
 					))}
 				</div>
@@ -250,6 +283,29 @@ export default function FilesPage() {
 					<input type="checkbox" checked={onlyUnused} onChange={(e) => setOnlyUnused(e.target.checked)} />
 					Only files not used ({unusedCount})
 				</label>
+			</div>
+			{/* Coach 2 Dec: one type at a time, and the files as a list or as pictures. */}
+			<div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+				<select value={only} onChange={(e) => setOnly(e.target.value)} aria-label="Type of file" className="rounded-md border border-foreground/20 bg-background px-2 py-1">
+					<option value="">All types</option>
+					{types.map((t) => (
+						<option key={t} value={t}>
+							{t}
+						</option>
+					))}
+				</select>
+				<div className="flex gap-1" role="radiogroup" aria-label="Show as">
+					{(
+						[
+							["thumbs", "Thumbnails", LayoutGrid],
+							["list", "List", List],
+						] as const
+					).map(([id, name, Icon]) => (
+						<button key={id} role="radio" aria-checked={view === id} onClick={() => changeView(id)} title={name} aria-label={name} className={`rounded-md border p-1.5 ${view === id ? "border-blue-600 bg-blue-600/15" : "border-foreground/20 hover:bg-foreground/5"}`}>
+							<Icon size={14} />
+						</button>
+					))}
+				</div>
 			</div>
 
 			{sending.length > 0 && (
@@ -289,24 +345,23 @@ export default function FilesPage() {
 
 			{files === null ? (
 				<p className="text-sm text-foreground/60">Loading…</p>
-			) : tab === "audio" ? (
-				<p className="text-sm text-foreground/60">Music and sound effects to put under your videos are coming here soon.</p>
 			) : shown.length === 0 ? (
-				<p className="text-sm text-foreground/60">{onlyUnused ? "Nothing here." : tab === "video" ? "No clips yet. + Upload an MP4 (up to 150 MB)." : "No pictures or fonts yet. + Upload a JPG, PNG, WebP, GIF, TTF or OTF."}</p>
+				<p className="text-sm text-foreground/60">{onlyUnused || only ? "Nothing here." : tab === "video" ? "No clips yet. + Upload an MP4 (up to 150 MB)." : tab === "font" ? "No fonts yet. + Upload a TTF or OTF." : "No pictures yet. + Upload a JPG, PNG, WebP or GIF."}</p>
 			) : (
-				<ul className="grid gap-3 sm:grid-cols-2">
+				<ul className={view === "list" ? "flex flex-col gap-2" : "grid gap-3 sm:grid-cols-2"}>
 					{shown.map((f) => (
-						<li key={f.id} className={`flex flex-col gap-2 rounded-lg border p-3 ${fresh.has(f.id) ? "border-blue-600" : "border-foreground/15"} ${busy === f.id ? "opacity-50" : ""}`}>
-							<div className="flex h-20 items-center justify-center overflow-hidden rounded-md bg-[repeating-conic-gradient(rgba(127,127,127,0.18)_0%_25%,transparent_0%_50%)] bg-[length:16px_16px]">
+						<li key={f.id} className={`flex rounded-lg border ${view === "list" ? "flex-row flex-wrap items-center gap-3 p-2" : "flex-col gap-2 p-3"} ${fresh.has(f.id) ? "border-blue-600" : "border-foreground/15"} ${busy === f.id ? "opacity-50" : ""}`}>
+							<div className={`flex shrink-0 items-center justify-center overflow-hidden rounded-md bg-[repeating-conic-gradient(rgba(127,127,127,0.18)_0%_25%,transparent_0%_50%)] bg-[length:16px_16px] ${view === "list" ? "h-12 w-20" : "h-20"}`}>
 								{f.kind === "font" ? (
 									<FontSample file={f} />
 								) : f.kind === "video" ? (
-									<video src={`${myClipUrl(f.id)}#t=0.5`} muted playsInline preload="metadata" controls className="max-h-20 max-w-full" />
+									<video src={`${myClipUrl(f.id)}#t=0.5`} muted playsInline preload="metadata" controls={view !== "list"} className={view === "list" ? "max-h-12 max-w-full" : "max-h-20 max-w-full"} />
 								) : (
 									// eslint-disable-next-line @next/next/no-img-element -- the person's own picture, by its id
-									<img src={myFileUrl(f.id)} alt="" className="max-h-16 max-w-full object-contain" />
+									<img src={myFileUrl(f.id)} alt="" className={`${view === "list" ? "max-h-10" : "max-h-16"} max-w-full object-contain`} />
 								)}
 							</div>
+							<div className="flex min-w-0 flex-1 flex-col gap-1">
 							{renaming?.id === f.id ? (
 								<form
 									className="flex gap-2"
@@ -327,9 +382,10 @@ export default function FilesPage() {
 								</p>
 							)}
 							<p className="text-xs text-foreground/60">
-								{f.kind === "font" ? `Font · ${f.family ?? ""}` : f.kind === "video" && f.seconds ? `Clip · ${Math.round(f.seconds)}s` : KINDS[f.kind].label} · {size(f.size)} · {new Date(f.at).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}
+								{f.kind === "font" ? `${typeOf(f)} · ${f.family ?? ""}` : f.kind === "video" && f.seconds ? `${typeOf(f)} · ${Math.round(f.seconds)}s` : typeOf(f)} · {size(f.size)} · {new Date(f.at).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}
 							</p>
 							<p className={`text-xs ${unused(use[f.id]) ? "text-foreground/50" : "text-(--ok)"}`}>{usedText(use[f.id])}</p>
+							</div>
 							<div className="flex flex-wrap gap-2 text-xs">
 								<button onClick={() => setRenaming({ id: f.id, name: f.name })} disabled={!!busy} className="flex items-center gap-1 rounded-md border border-foreground/20 px-2 py-1 hover:bg-foreground/5">
 									<Pencil size={12} /> Rename
@@ -377,6 +433,7 @@ export default function FilesPage() {
 					}}
 				/>
 			)}
+			<FeedbackLink />
 		</main>
 	);
 }

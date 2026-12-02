@@ -3,7 +3,7 @@
 import { Clapperboard, Copy, FileVideo, Folder, FolderPlus, LayoutGrid, List, type LucideIcon, MoreHorizontal, Scissors, Sparkles, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AccountBar, SignInCard, useUser } from "@/components/Account";
+import { AccountBar, FeedbackLink, SignInCard, useUser } from "@/components/Account";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
 type Project = { id: string; video_key: string; filename: string; size: number; created_at: string; folder_id?: string | null };
@@ -216,7 +216,7 @@ function StorageBar({ storage }: { storage: Storage }) {
 				<div className="flex items-center justify-between text-xs text-foreground/70">
 					<span>Storage</span>
 					<span>
-						{size(storage.used)} of {storage.storageGb} GB used
+						{size(storage.used)} used · {size(Math.max(0, storage.storageGb * GB - storage.used))} left of {storage.storageGb} GB
 					</span>
 				</div>
 				<div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} aria-label="Storage used">
@@ -472,7 +472,7 @@ export default function ProjectsPage() {
 	const details = (p: Project) => `${new Date(p.created_at).toLocaleDateString()} · ${size(bytesOf(p))}${capped ? "" : ` · deleted in ${daysLeft(p.created_at)} days`}`;
 
 	return (
-		<main className="font-sans mx-auto flex min-h-screen max-w-5xl flex-col gap-6 p-4 sm:p-8">
+		<main className="glass-ui g-page font-sans mx-auto flex min-h-screen max-w-5xl flex-col gap-6 p-4 sm:p-8">
 			<AccountBar user={user} />
 			<div className="flex items-center justify-between gap-3">
 				<h1 className="text-3xl font-bold tracking-tight">My projects</h1>
@@ -588,6 +588,7 @@ export default function ProjectsPage() {
 			)}
 
 			{!capped && live.length > 0 && <p className="text-xs text-foreground/50">During the beta, videos are deleted automatically after {KEEP_DAYS} days.</p>}
+			<FeedbackLink />
 		</main>
 	);
 }

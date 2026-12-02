@@ -4,10 +4,10 @@ import type { ReactNode } from "react";
 import { LIMITS } from "@/lib/subtitle-style";
 import { PLAIN_BUTTON, ToolGroup } from "./ToolGroup";
 
-type Stretch = { start: number; end: number }; // seconds of the final video
+type Stretch = { id: string; start: number; end: number; subAt?: number }; // seconds of the final video
 
-// The subtitles' own height while one thing shows (ScriptView: placeStretch in lib/timeline.ts splits the subtitles at
-// its two ends and moves that piece, so nobody has to). at: the height set there, or null = as the rest.
+// The subtitles' own height while one thing shows, kept on that thing (subAt, lib/timeline.ts withItemSpots).
+// at: the height set there, or null = as the rest.
 export type SubtitlesHere = {
 	at: (item: Stretch) => number | null;
 	normal: number;
@@ -25,7 +25,7 @@ export function SubtitlesCard({ item, subtitles, tone, children }: { item: Stret
 				<input type="range" min={LIMITS.position.min} max={LIMITS.position.max} step={0.01} value={own ?? subtitles.normal} onChange={(e) => subtitles.set(item, Math.round(Number(e.target.value) * 1000) / 1000)} className="min-w-0 flex-1 accent-blue-600" />
 				<span className="w-12 tabular-nums">{own === null ? "As the rest" : `${Math.round(own * 100)}%`}</span>
 			</label>
-			<div className="flex flex-wrap gap-1" title="Only while this shows. Or pause on it and drag the subtitles. If you move it on the timeline later, set this again.">
+			<div className="flex flex-wrap gap-1" title="Only while this shows: it moves with this on the timeline. Once set, you can also drag the subtitles on the video while it shows.">
 				{children}
 				{own !== null && (
 					<button onClick={() => subtitles.set(item, null)} className={PLAIN_BUTTON}>

@@ -52,7 +52,7 @@ export async function POST(request: Request) {
 				wordBaseSeconds: WORD_BASE_SECONDS,
 				wordSecondsPerLetter: WORD_SECONDS_PER_LETTER,
 			},
-			// Silences unticked: nothing cut. Pace in the editor finds them if they change their mind.
+			// Silences unticked: nothing cut. Cut Vibe in the AI studio finds them if they change their mind.
 			cuts: options?.silences === false ? [] : findSilences({ duration: transcript.duration, words }),
 			words,
 			wordsJoined: true,

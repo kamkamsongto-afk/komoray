@@ -1,7 +1,9 @@
 "use client";
 
 import type { User } from "@supabase/supabase-js";
+import { BookA, FolderOpen, Images, MessageSquare, Palette, Plus } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { HomeLogo } from "@/components/HomeLogo";
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -52,33 +54,36 @@ export function SignInCard({ title = "Sign in to continue" }: { title?: string }
 	);
 }
 
-// Top bar on signed-in pages: who you are, your projects, sign out.
-export function AccountBar({ user }: { user: User }) {
+// Top bar on signed-in pages: who you are, your projects, sign out. Its links are pills with an icon, the page you are on
+// picked (coach 2 Dec: these pages in the same look as the AI studio, easy to read at a glance). Feedback is a link at
+// the bottom of each page instead (FeedbackLink). short: New video and My projects only (the upload page: less to look
+// at, the rest are a click away in My projects). The email opens Usage: findable, not in the way.
+const NAV = [
+	["/upload", "New video", Plus],
+	["/projects", "My projects", FolderOpen],
+	["/words", "My words", BookA],
+	["/brand", "Brand Kits", Palette],
+	["/files", "My files", Images],
+] as const;
+export function AccountBar({ user, short = false }: { user: User; short?: boolean }) {
+	const here = usePathname();
 	return (
-		<div className="flex flex-wrap items-center justify-between gap-2 text-sm text-foreground/70">
-			<div className="flex flex-wrap items-center gap-4">
-				<HomeLogo />
-				<Link href="/upload" className="hover:text-foreground">
-					New video
-				</Link>
-				<Link href="/projects" className="hover:text-foreground">
-					My projects
-				</Link>
-				<Link href="/words" className="hover:text-foreground">
-					My words
-				</Link>
-				<Link href="/brand" className="hover:text-foreground">
-					Brand Kit
-				</Link>
-				<Link href="/files" className="hover:text-foreground">
-					My files
-				</Link>
-				<Link href="/feedback" className="hover:text-foreground">
-					Feedback
-				</Link>
+		<div className="g-nav flex flex-wrap items-center justify-between gap-2 text-sm text-foreground/70">
+			<div className="flex flex-wrap items-center gap-2">
+				<span className="mr-2">
+					<HomeLogo />
+				</span>
+				{NAV.slice(0, short ? 2 : NAV.length).map(([href, name, Icon]) => (
+					<Link key={href} href={href} aria-current={here === href ? "page" : undefined} className={`g-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 hover:text-foreground ${here === href ? "font-semibold text-foreground" : ""}`}>
+						<Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+						{name}
+					</Link>
+				))}
 			</div>
 			<div className="flex items-center gap-3">
-				<span className="max-w-[12rem] truncate">{user.email}</span>
+				<Link href="/usage" title="Your usage: minutes and storage" className="max-w-[12rem] truncate hover:text-foreground hover:underline">
+					{user.email}
+				</Link>
 				<button
 					onClick={async () => {
 						await supabaseBrowser().auth.signOut();
@@ -90,5 +95,17 @@ export function AccountBar({ user }: { user: User }) {
 				</button>
 			</div>
 		</div>
+	);
+}
+
+// Feedback, at the foot of the signed-in pages (coach 2 Dec: out of the top bar).
+export function FeedbackLink({ className = "mt-16" }: { className?: string }) {
+	return (
+		<p className={`${className} text-center text-sm`}>
+			<Link href="/feedback" className="g-link inline-flex items-center gap-1.5 text-foreground/60 underline underline-offset-2 hover:text-foreground">
+				<MessageSquare className="h-3.5 w-3.5" aria-hidden />
+				Feedback
+			</Link>
+		</p>
 	);
 }

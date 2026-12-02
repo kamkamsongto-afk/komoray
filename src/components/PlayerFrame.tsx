@@ -7,6 +7,8 @@ import { BANNER_ANIMS, BANNER_FILE, BANNER_SCALE, BANNER_TOP, type Banner, banne
 import type { Graphic } from "@/lib/graphics";
 import { FrontOutline } from "./FrontOutline";
 import { GraphicLayer } from "./GraphicLayer";
+import { TopicsLayer } from "./TopicsLayer";
+import { type TopicsGraphic, topicsFont } from "@/lib/topics";
 import { backdropShown, behindMotion, type BehindText, type CutoutLayers, frontLook, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerLayer, speakerOnScreen, speakerTransform } from "@/lib/behind";
 import { bgStyle } from "@/lib/bg-motion";
 import { clipGain, soundOf } from "@/lib/clip-sound";
@@ -415,7 +417,7 @@ function FrameEdge({ f, W, H, scale, box, onChange }: { f: FrameMe; W: number; H
 		<>
 			{f.border > 0 && (
 				<svg className="pointer-events-none absolute overflow-visible" style={{ left: x, top: y, width: w, height: h }} viewBox={`0 0 ${w} ${h}`}>
-					<polygon points={shapePolygon(f.shape, w, h)} fill="none" stroke={f.borderColor} strokeWidth={f.border * scale} strokeLinejoin="round" />
+					<polygon points={shapePolygon(f.shape, w, h, f.round)} fill="none" stroke={f.borderColor} strokeWidth={f.border * scale} strokeLinejoin="round" />
 				</svg>
 			)}
 			{onChange && (
@@ -522,7 +524,7 @@ function LogoPicture({ src, place, opacity, look }: { src: string; place: CSSPro
 			<div
 				style={{ ...place, aspectRatio: "3 / 1", borderRadius: 16, background: "rgba(220,38,38,0.9)", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", color: "white", fontSize: 26, lineHeight: 1.2, fontFamily: "sans-serif", padding: 8 }}
 			>
-				Logo missing: upload it again in Brand
+				Logo missing: upload it again in Use Brand Kit
 			</div>
 		);
 	}
@@ -633,7 +635,7 @@ mode === "move"
 	}, [banners]);
 	const [boxWidth, setBoxWidth] = useState(324);
 	const [ratios, setRatios] = useState<Record<string, number>>({}); // each inserted picture or clip's width / height
-	const dragRef = useRef<{ y: number; position: number; piece?: [number, number] } | null>(null);
+	const dragRef = useRef<{ y: number; position: number; piece?: [number, number]; onMove?: (position: number) => void } | null>(null);
 	const pictureRef = useRef<HTMLDivElement>(null); // the picture, for Frame Me's Blur background
 	const speakerDrag = useRef<{ corner: boolean; x: number; y: number; ax: number; ay: number; from: number; scale: number; speakerX: number; lift: number } | null>(null);
 	const speakerMoved = useRef(false); // a drag that ends on the speaker must not also press play
@@ -649,7 +651,12 @@ mode === "move"
 		return () => observer.disconnect();
 	}, []);
 
-	const ownLook = useOwnFonts([subtitle.font === "own" ? subtitle.ownFont : undefined, ...banners.map((b) => (b.font === "own" ? b.ownFont : undefined)), ...(cutout?.layers.texts ?? []).map((t) => (t.font === "own" ? t.ownFont : undefined))]);
+	const ownLook = useOwnFonts([subtitle.font === "own" ? subtitle.ownFont : undefined, ...banners.map((b) => (b.font === "own" ? b.ownFont : undefined)), ...(cutout?.layers.texts ?? []).map((t) => (t.font === "own" ? t.ownFont : undefined)), ...(graphics ?? []).map((g) => (g.kind === "topics" && g.font === "own" ? g.ownFont : undefined))]);
+	// A Topics list's letters: its own font where it has one and it loads, else Kanit (topics_events in render.py).
+	const topicsFace = (g: TopicsGraphic) => {
+		const f = topicsFont(g);
+		return f === "own" ? ownLook(g.ownFont) : { ...FONT_FACES[f], em: FONTS[f].height };
+	};
 	// How the logo comes and goes at this moment of the final video (lib/logo-motion.ts, the same sums as render.py),
 	// grown or shrunk from its own corner.
 	const logoNow = logoLook(logoTime ?? outTime, subtitle.logoEffect, subtitle.logoSpeed, subtitle.logoEvery);
@@ -912,7 +919,7 @@ mode === "move"
 	const fade = framed ? frameShown(framed, outTime) : 0;
 	const frameMask = (f: FrameMe): CSSProperties => {
 		const r = frameRect(f, W, H);
-		const [image, size, at] = [shapeMask(f.shape), `${r.w * scale}px ${r.h * scale}px`, `${r.x * scale}px ${r.y * scale}px`];
+		const [image, size, at] = [shapeMask(f.shape, f.round), `${r.w * scale}px ${r.h * scale}px`, `${r.x * scale}px ${r.y * scale}px`];
 		return { maskImage: image, maskSize: size, maskPosition: at, maskRepeat: "no-repeat", WebkitMaskImage: image, WebkitMaskSize: size, WebkitMaskPosition: at, WebkitMaskRepeat: "no-repeat" };
 	};
 	const framePlace = (f: FrameMe): CSSProperties => {
@@ -1129,7 +1136,7 @@ mode === "move"
 							onPointerDown={(e) => {
 								e.stopPropagation();
 								e.currentTarget.setPointerCapture(e.pointerId);
-								dragRef.current = { y: e.clientY, position: line?.position ?? subtitle.position, piece: line?.piece };
+								dragRef.current = { y: e.clientY, position: line?.position ?? subtitle.position, piece: line?.piece, onMove: line?.onMove };
 							}}
 							onPointerMove={(e) => {
 								const drag = dragRef.current;
@@ -1138,7 +1145,9 @@ mode === "move"
 								const { min, max } = LIMITS.position;
 								const moved = drag.position - (e.clientY - drag.y) / box.clientHeight;
 								const position = Math.round(Math.min(max, Math.max(min, moved)) * 1000) / 1000;
-								// Once the video is Split, a drag moves only the piece this line is in (coach, 10 Nov).
+								// While something with its own subtitle height shows, that height moves (coach 2 Dec). Else, once the video
+								// is Split, a drag moves only the piece this line is in (coach, 10 Nov).
+								if (drag.onMove) return drag.onMove(position);
 								onSubtitleChange(drag.piece ? { ...subtitle, spots: setSpot(subtitle.spots, drag.piece[0], drag.piece[1], position) } : { ...subtitle, position });
 							}}
 							onPointerUp={() => (dragRef.current = null)}
@@ -1272,6 +1281,8 @@ lineHeight: `${row.size * size}px`,
 							</div>
 						);
 					})}
+					{/* Topics, each list in its font, as topics_events in render.py writes them. */}
+					<TopicsLayer graphics={graphics} time={outTime} width={W} height={H} face={topicsFace} />
 					<GraphicLayer graphics={graphics} time={outTime} width={W} height={H} onChange={playing ? undefined : onGraphicsChange} />
 					{subtitle.logoImage ? (
 						// The logo picture, logoSize px wide, in its corner (the overlay in render.py). Keyed by the picture,
@@ -1359,7 +1370,7 @@ lineHeight: `${row.size * size}px`,
 					)
 				)}
 			</div>
-			<div className={`flex items-center gap-2 text-xs text-foreground/70 ${bare ? "hidden" : ""}`}>
+			<div className={`g-play flex items-center gap-2 text-xs text-foreground/70 ${bare ? "hidden" : ""}`}>
 				<button onClick={onToggle} className="flex w-8 justify-center rounded border border-foreground/20 py-1 hover:bg-foreground/5" aria-label={playing ? "Pause" : "Play"}>
 					{playing ? <Pause className="h-3 w-3 fill-current" aria-hidden /> : <Play className="h-3 w-3 fill-current" aria-hidden />}
 				</button>

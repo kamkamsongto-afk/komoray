@@ -6,7 +6,7 @@ import { ALL_FEATURES, type Features, NO_FEATURES, readFeatures } from "@/lib/fe
 import { ADMIN_MAX_GB, BETA_MINUTES, OUT_OF_MINUTES } from "@/lib/limits";
 import { cycleAround, extraLeft, PLAN_LABEL, PLAN_RULES, type PlanName, type PlanRules, PLANS_LIVE, shortDate } from "@/lib/plans";
 import { planFor } from "@/lib/billing-store";
-import { type JobFiles, PART_JOB, WHOLE_JOB } from "./render-part";
+import { ALL_JOBS, type JobFiles } from "./render-part";
 import { videoDuration } from "@/lib/video-duration";
 import { hashEmail } from "@/lib/email-hash";
 
@@ -331,7 +331,8 @@ export async function refundBest(usageKey: string, seconds: number) {
 
 // A second render of the same video must wait for the first: each one is paid for.
 export async function renderRunning(key: string) {
-	// The whole video's job or a part's (Make this part): each has its own files (lib/render-part.ts). One at a time.
+	// The whole video's job, a part's (Make this part) or the sound's (MP3): each has its own files (lib/render-part.ts).
+	// One at a time.
 	const running = async (files: JobFiles) => {
 		const [started, done, failed] = await Promise.all([
 			getJson<{ startedAt?: string }>(siblingKey(key, files.job)),
@@ -340,8 +341,7 @@ export async function renderRunning(key: string) {
 		]);
 		return Boolean(started?.startedAt && !done && !failed && Date.now() - new Date(started.startedAt).getTime() < JOB_TOO_OLD_MS);
 	};
-	const [whole, part] = await Promise.all([running(WHOLE_JOB), running(PART_JOB)]);
-	return whole || part;
+	return (await Promise.all(ALL_JOBS.map(running))).some(Boolean);
 }
 
 // Changes from the admin page must come from our own site.

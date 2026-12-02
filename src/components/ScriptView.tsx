@@ -1,7 +1,8 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Columns2, Crop, Film, FolderInput, GripHorizontal, Layers, type LucideIcon, MoveUpRight, Palette, Pencil, Scissors, Search, Shapes, Sparkles, Tag, Trash2, Type, Undo2, X, ZoomIn } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, Film, FolderInput, GripHorizontal, Highlighter, Layers, ListOrdered, type LucideIcon, MoveUpRight, Palette, Pencil, Scissors, Search, Shapes, Sparkles, Tag, Trash2, Type, Undo2, X, ZoomIn } from "lucide-react";
 import { type CSSProperties, Fragment, memo, type PointerEvent as ReactPointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { KIND_NOTE, learnFromFix } from "@/lib/word-rules";
 import { fixesNeedThaiCut, loadThaiCut, useThaiCut } from "@/lib/thai-cut";
 import { addedSound, findAddedWords, wordsOf } from "@/lib/added-words";
@@ -15,7 +16,7 @@ import type { Faces } from "@/lib/framing";
 import { DEFAULT_STYLE, fontMetrics, outputSize, type SubtitleStyle, withVideoZoom } from "@/lib/subtitle-style";
 import { findRepeatedTakes, groupTakes, type TakeGroup } from "@/lib/takes";
 import { useSubtitleFit } from "@/components/PlayerFrame";
-import { FPS, keepSegments, placeStretch, stretchPlace, subtitleLines, toOutSeconds, toSourceSeconds, totalFrames } from "@/lib/timeline";
+import { FPS, keepSegments, pieceAt, stretchPlace, subtitleLines, subtitleOwner, toOutSeconds, toSourceSeconds, totalFrames, withItemSpots } from "@/lib/timeline";
 import { reportError } from "@/lib/report";
 import { studioSupported } from "@/lib/player/engine";
 import { type PreviewHandle, PreviewPlayer } from "./PreviewPlayer";
@@ -23,6 +24,7 @@ import { type StudioMedia, StudioPlayer } from "./StudioPlayer";
 import { type ControlSection, SubtitleControls } from "./SubtitleControls";
 import { BannerControls } from "./BannerControls";
 import { GraphicControls } from "./GraphicControls";
+import { LineControls } from "./LineControls";
 import { CutoutControls } from "./CutoutControls";
 import { FrameControls } from "./FrameControls";
 import type { FrameMe } from "@/lib/frame-me";
@@ -41,6 +43,9 @@ import { fitInRow, loadRows } from "@/lib/lane-rows";
 import { spotInside } from "@/lib/layers";
 import { logoPictureUrl } from "@/lib/logo";
 import { Timeline } from "./Timeline";
+import { topicHeard, withTopicReveals } from "@/lib/topics";
+import { TopicsControls } from "./TopicsControls";
+import { TabGroup, ToolGroup, MAIN_BUTTON, PICKED, PLAIN_BUTTON, mainStyle } from "./ToolGroup";
 import { PART_AMOUNT, PART_ZOOMS, type PartZoom, setZoomPart, ZOOM_NAMES, type ZoomPart } from "@/lib/zoom";
 
 type Word = { text: string; start: number; end: number };
@@ -249,24 +254,48 @@ type Props = {
 	onTakesApplied?: (count: number, withoutTakes: number[]) => void;
 	suggested?: Set<number> | null; // words the AI suggests cutting (BadTakes); once there, they are the ones marked in the script
 	listen?: { seconds: number; original: boolean; ask: number } | null; // play from here; ask changes every time
+	// The place in the page's header for My files and Brand kit (coach 2 Dec: they left the side menu).
+	panelSlot?: HTMLElement | null;
+	language?: string; // what the video was listened in: Topics hears its numbers in it (and in English)
 };
 
 // What can be opened under the video. Nothing is open at first: the editor stays calm, and every
 // setting is a click away (here, or by clicking its part of the timeline).
-type Panel = ControlSection | "banners" | "graphic" | "cutout" | "frame" | "layout" | "import";
+type Panel = ControlSection | "banners" | "graphic" | "highlight" | "topics" | "cutout" | "frame" | "layout" | "import";
 const SCRIPT_HEIGHT = "komoray.scriptHeight"; // the script box's dragged height, px
-const PANELS: { id: Panel; icon: LucideIcon; name: string }[] = [
+const SCRIPT_ROOM = 280; // px of script (about seven lines) kept before the timeline shows more rows of strips
+const AROUND_ROOM = 490; // px of what else is on the screen then: the header, the buttons over the script, the timeline without its rows
+// group "focus" (shown as Point Out): tools that draw the eye to something, folded under one button so the bar stays short (coach 30 Nov;
+// Circle joins them when it is built). They must stay next to each other here.
+const PANELS: { id: Panel; icon: LucideIcon; name: string; group?: "focus" }[] = [
+	// My files and Brand kit are buttons in the header (coach 2 Dec), not in the side menu: TOP_PANELS. Pictures and clips:
+	// My files (coach 21 Nov; was Import, Yoshi 12 Nov).
+	// Named for what they do to this video (coach 2 Dec: not mixed up with the My files and Brand Kits pages, where they
+	// are kept): verbs here, nouns there.
+	{ id: "import", icon: FolderInput, name: "Add media" },
 	{ id: "text", icon: Type, name: "Subtitles" },
 	{ id: "zoom", icon: ZoomIn, name: "Zoom" },
 	{ id: "banners", icon: Tag, name: "Banners" },
-	{ id: "graphic", icon: MoveUpRight, name: "Pointer" }, // arrows that point at things (coach 29 Nov)
+	{ id: "graphic", icon: MoveUpRight, name: "Pointer", group: "focus" }, // arrows that point at things (coach 29 Nov)
+	{ id: "highlight", icon: Highlighter, name: "Highlight", group: "focus" }, // lines under what matters (coach 30 Nov)
+	{ id: "topics", icon: ListOrdered, name: "Topics" }, // points that come in as their number is said (coach 2 Dec)
 	{ id: "cutout", icon: Layers, name: "Cutout" }, // only for people with Cutout on (/admin)
 	{ id: "frame", icon: Shapes, name: "Frame Me" }, // the speaker in a shape, nothing cut out (coach, 12 Nov)
 	{ id: "layout", icon: Columns2, name: "Layout" }, // the screen split: you and a picture or clip (coach, 14 Nov)
-	{ id: "import", icon: FolderInput, name: "My files" }, // pictures and clips: My files (coach 21 Nov; was Import, Yoshi 12 Nov)
-	{ id: "shape", icon: Crop, name: "Shape" },
-	{ id: "brand", icon: Palette, name: "Brand" },
+	{ id: "brand", icon: Palette, name: "Use Brand Kit" },
 ];
+const TOP_PANELS: Panel[] = ["import", "brand"];
+
+// Point Out: two rings and a dot, like a target being pointed out (coach 2 Dec).
+function PointOutIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className} aria-hidden>
+			<circle cx="12" cy="12" r="10" />
+			<circle cx="12" cy="12" r="5.5" />
+			<circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none" />
+		</svg>
+	);
+}
 
 const PREVIEW_PREF = "komoray.previewWidth"; // remembers how wide the video's side is, in this browser
 const PREVIEW_WIDTH = { start: 400, min: 280, screen: 0.6 }; // px; at most this part of the screen
@@ -314,6 +343,8 @@ export function ScriptView({
 	onTakesApplied,
 	suggested,
 	listen,
+	panelSlot,
+	language,
 }: Props) {
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const boxRef = useRef<HTMLDivElement>(null);
@@ -347,6 +378,8 @@ export function ScriptView({
 	const [panel, setPanel] = useState<Panel | null>(null);
 	const [focusBanner, setFocusBanner] = useState<string | null>(null);
 	const [focusGraphic, setFocusGraphic] = useState<string | null>(null);
+	const [focusOpen, setFocusOpen] = useState(false); // the Focus button's tools, folded out
+	const inFocus = PANELS.some((p) => p.id === panel && p.group === "focus");
 	const [focusCutout, setFocusCutout] = useState<string | null>(null);
 	const [focusFrame, setFocusFrame] = useState<string | null>(null);
 	const [focusLayout, setFocusLayout] = useState<string | null>(null);
@@ -359,6 +392,7 @@ export function ScriptView({
 		// (review 28 Nov).
 		(document.activeElement as HTMLElement | null)?.blur();
 		setFresh((n) => n + 1);
+		setFocusGraphic(null);
 		setFocusBanner(null);
 		setFocusCutout(null);
 		setFocusFrame(null);
@@ -383,7 +417,7 @@ export function ScriptView({
 	const onTimelinePick = useCallback((picked: { start: number; end: number } | null) => {
 		setTimelinePick(picked);
 		if (picked) setZoomTab("part");
-	}, [setZoomTab]);
+	}, []);
 	const playerRef = useRef<PreviewHandle>(null);
 	// Our own player (smooth on every browser) once the preview copy is ready and the browser can
 	// run it; else the <video> player. ?engine=old in the address forces the old one, to compare.
@@ -443,10 +477,29 @@ export function ScriptView({
 	// box: what a fix teaches needs it too, lib/thai-cut.ts).
 	const thaiCut = useThaiCut(fixesNeedThaiCut(editing ? [...fixes, { text: editing.before }] : fixes));
 	const fit = useSubtitleFit(subtitle); // lines hold what fits one row in the very font (the final video draws these)
-	const lines = useMemo(
-		() => subtitleLines(fixedWords(words, fixes, thaiCut, deleted), segments, subtitle.look, subtitle.size, subtitle.letterSpacing, subtitle.splits, subtitle.spots, fit),
-		[words, fixes, thaiCut, deleted, segments, subtitle.look, subtitle.size, subtitle.letterSpacing, subtitle.splits, subtitle.spots, fit],
+	// Banners, frames, layouts and Cutout layers can keep a subtitle height of their own (subAt): laid over the Splits and
+	// spots as they are now (withItemSpots). Make video does the same (api/render).
+	const placedItems = useMemo(
+		() => [...banners, ...frames, ...layouts, ...(cutout.on ? [...cutoutLayers.texts, ...cutoutLayers.inserts] : [])],
+		[banners, frames, layouts, cutout.on, cutoutLayers],
 	);
+	// Dragging a subtitle moves the height kept on that thing: through a ref, as the lists change while it is dragged.
+	const moveItemSubtitles = useRef<(id: string, position: number | undefined) => void>(() => {});
+	const lines = useMemo(() => {
+		const placed = withItemSpots(subtitle, placedItems, segments);
+		const made = subtitleLines(fixedWords(words, fixes, thaiCut, deleted), segments, subtitle.look, subtitle.size, subtitle.letterSpacing, placed.splits, placed.spots, fit);
+		const videoEnd = segments.reduce((end, s) => Math.max(end, (s.trim + s.frames) / FPS), 0);
+		return made.map((line) => {
+			const owner = subtitleOwner(placedItems, line.from / FPS + 0.01);
+			if (owner) return { ...line, piece: undefined, onMove: (position: number) => moveItemSubtitles.current(owner.id, position) };
+			// Elsewhere a drag moves the piece between the Splits made by hand only, never one an item's ends make.
+			const splits = subtitle.splits ?? [];
+			return { ...line, piece: line.piece && splits.length ? pieceAt(splits, toSourceSeconds(line.from / FPS, segments) + 0.01, videoEnd) : undefined };
+		});
+	}, [words, fixes, thaiCut, deleted, segments, subtitle, placedItems, fit]);
+	// Topics lists with when each point comes in, from the words as said (lib/topics.ts). Thai typed in is not cut into
+	// words here, as api/render doesn't either, so the preview and Make video find the same numbers.
+	const drawnGraphics = useMemo(() => withTopicReveals(graphics, fixedWords(words, fixes, undefined, deleted), segments, language), [graphics, words, fixes, deleted, segments, language]);
 	// Where we are in the source video, so switching between Preview and Original keeps the spot.
 	const timeRef = useRef(0);
 	// A banner, picture or text picked in a box (or just added): the blue line goes to its start, and the
@@ -814,9 +867,11 @@ export function ScriptView({
 		const kept = pick && segments.some((s) => Math.min(pick.end * FPS, s.trim + s.frames) - Math.max(pick.start * FPS, s.trim) > 1);
 		if (!pick || !kept)
 			return (
-				<p className="rounded-lg border border-dashed border-purple-500/50 p-2 text-xs text-foreground/70">
-					{pick ? "That part is cut from the video. Pick a part that stays." : "Pick a part: click a purple zoom part on the timeline, or drag across the timeline (or double-click a sentence). Then choose how it zooms here."}
-				</p>
+				<ToolGroup tone={1} title="This part">
+					<p className="text-xs text-foreground/70">
+						{pick ? "That part is cut from the video. Pick a part that stays." : "Pick a part: click a zoom part on the timeline, or drag across the timeline (or double-click a sentence). Then choose how it zooms here."}
+					</p>
+				</ToolGroup>
 			);
 		const own = (spans: { start: number; end: number }[]) => spans.some((n) => n.start <= pick.start + 0.001 && n.end >= pick.end - 0.001);
 		const now: PartZoom | "off" | null = own(noZoom) ? "off" : (PART_ZOOMS.find((z) => own(zoomParts.filter((n) => n.zoom === z))) ?? null);
@@ -826,9 +881,9 @@ export function ScriptView({
 		const whole = here?.whole; // Entire part, kept like the amount
 		const shown = amount ?? subtitle.zoomAmount;
 		return (
-			<div className="flex flex-col gap-1.5 rounded-lg border border-purple-500/40 p-2 text-xs">
-				<span className="text-foreground/70">
-					This part: <span className="font-medium text-foreground tabular-nums">{rangeText(toOutSeconds(pick.start, segments), toOutSeconds(pick.end, segments), ruler)}</span>
+			<ToolGroup tone={1} title="This part">
+				<span className="text-xs text-foreground/70">
+					<span className="font-medium text-foreground tabular-nums">{rangeText(toOutSeconds(pick.start, segments), toOutSeconds(pick.end, segments), ruler)}</span>
 					{now === null && " (zooms like the whole video now)"}
 				</span>
 				<div className="flex flex-wrap gap-1" role="radiogroup" aria-label="How this part zooms">
@@ -838,14 +893,14 @@ export function ScriptView({
 							role="radio"
 							aria-checked={now === z}
 							onClick={() => zoomRange(pick.start, pick.end, z, z === "off" ? undefined : amount, whole)}
-							className={`rounded-md border px-2 py-0.5 ${now === z ? "border-purple-600 bg-purple-600 text-white" : "border-foreground/20 hover:bg-purple-500/15"}`}
+							className={`rounded-md border px-2.5 py-0.5 text-sm ${now === z ? PICKED : "border-foreground/20 hover:bg-foreground/5"}`}
 						>
 							{z === "off" ? "No zoom" : ZOOM_NAMES[z]}
 						</button>
 					))}
 				</div>
 				{now !== null && now !== "off" && (
-					<label className="flex items-center gap-2 text-foreground/70">
+					<label className="flex items-center gap-2 text-xs text-foreground/70">
 						<span className="w-24 shrink-0">Zoom amount</span>
 						<input
 							type="range"
@@ -854,18 +909,18 @@ export function ScriptView({
 							step={0.01}
 							value={shown}
 							onChange={(e) => zoomRange(pick.start, pick.end, now, Number(e.target.value), whole)}
-							className="flex-1"
+							className="flex-1 accent-blue-600"
 						/>
 						<span className="w-8 text-right tabular-nums">{Math.round((shown - 1) * 100)}%</span>
 					</label>
 				)}
 				{(now === "in" || now === "out") && (
-					<label className="flex items-center gap-2 text-foreground/70" title="Ticked: moves evenly from the start of this part to its end. Not ticked: gets there quickly, then holds.">
-						<input type="checkbox" checked={Boolean(whole)} onChange={(e) => zoomRange(pick.start, pick.end, now, amount, e.target.checked)} className="accent-purple-600" />
+					<label className="flex items-center gap-2 text-xs text-foreground/70" title="Ticked: moves evenly from the start of this part to its end. Not ticked: gets there quickly, then holds.">
+						<input type="checkbox" checked={Boolean(whole)} onChange={(e) => zoomRange(pick.start, pick.end, now, amount, e.target.checked)} className="accent-blue-600" />
 						Entire part
 					</label>
 				)}
-			</div>
+			</ToolGroup>
 		);
 	}
 
@@ -1082,12 +1137,33 @@ export function ScriptView({
 	useEffect(() => setBrandSaved((s) => (s === "saved" ? null : s)), [subtitle]);
 
 	// The subtitles' height while one thing shows, for the Layout, Frame Me, Cutout and Banners boxes (SubtitlesCard).
-	// None to move while subtitles are off.
+	// None to move while subtitles are off. Kept on the thing itself; a height set before 2 Dec (a spot over exactly its
+	// stretch) is still shown, and goes when "Same as the rest" is pressed.
+	const spotOf = (item: { start: number; end: number }) => {
+		const [a, b] = [toSourceSeconds(item.start, segments), toSourceSeconds(item.end, segments)];
+		return subtitle.spots?.find((s) => Math.abs(s.start - a) < 0.05 && Math.abs(s.end - b) < 0.05);
+	};
+	const setSubAt = (id: string, subAt: number | undefined) => {
+		const set = <T extends { id: string; subAt?: number }>(list: T[]) => list.map((x) => (x.id === id ? { ...x, subAt } : x));
+		if (banners.some((x) => x.id === id)) onBannersChange(set(banners));
+		else if (frames.some((x) => x.id === id)) onFramesChange(set(frames));
+		else if (layouts.some((x) => x.id === id)) onLayoutsChange(set(layouts));
+		else onCutoutChange({ texts: set(cutoutLayers.texts), inserts: set(cutoutLayers.inserts) });
+	};
+	useEffect(() => {
+		moveItemSubtitles.current = setSubAt;
+	});
 	const subtitlesHere: SubtitlesHere | undefined = subtitle.subtitles
 		? {
-				at: (item) => stretchPlace(subtitle.spots, item.start, segments),
+				at: (item) => item.subAt ?? stretchPlace(subtitle.spots, item.start, segments),
 				normal: subtitle.position,
-				set: (item, position) => onSubtitleChange({ ...subtitle, ...placeStretch(subtitle, item.start, item.end, segments, position) }),
+				set: (item, position) => {
+					if (position === null) {
+						const old = spotOf(item);
+						if (old) onSubtitleChange({ ...subtitle, spots: subtitle.spots!.filter((s) => s !== old) });
+					}
+					setSubAt(item.id, position ?? undefined);
+				},
 			}
 		: undefined;
 
@@ -1124,6 +1200,20 @@ export function ScriptView({
 		window.addEventListener("pointercancel", stop);
 	}
 
+	// A tool's button, in the side menu or in the header: opens its box on its main view, or closes it.
+	const togglePanel = (id: Panel) => {
+		if (id === "cutout") markCutoutSeen();
+		if (id === "import") setImportNews(false);
+		startFresh();
+		if (id === "zoom") {
+			setZoomTab("part");
+			setZoomDraft(null);
+		}
+		// From the Original a box was out of sight: the press brings it back rather than closing it.
+		setPanel(panel === id && mode === "preview" ? null : id);
+		setMode("preview");
+	};
+
 	// The settings box closes with a click anywhere outside it (coach, 6 Nov: the X was too small to aim for),
 	// or Esc. Not on the video or the timeline: settings are changed while watching the video, and the zoom
 	// strip and banners on the timeline belong to the open box.
@@ -1138,7 +1228,7 @@ export function ScriptView({
 			if (!target || !document.contains(target)) return; // something that went away as it was clicked
 			if ([panelRef, tabsRef, playerAreaRef, timelineRef].some((r) => r.current?.contains(target))) return;
 			// A question it asks (ConfirmDelete) sits on the page itself, outside the box: answering it keeps the box open.
-			if (target instanceof Element && target.closest("[data-confirm]")) return;
+			if (target instanceof Element && target.closest("[data-confirm], [data-panel-opener]")) return;
 			setPanel(null);
 		};
 		const onKey = (e: KeyboardEvent) => {
@@ -1264,7 +1354,16 @@ window.addEventListener("pointermove", move);
 window.addEventListener("pointerup", stop);
 window.addEventListener("pointercancel", stop);
 }
-const [panelRoom, setPanelRoom] = useState<number | null>(null);
+	// How many rows of strips the timeline may show: as many as leave the script its room (coach 2 Dec: with every new
+	// row the script shrank to a few lines). SCRIPT_ROOM, or the height the script was dragged to.
+	const [rowsMost, setRowsMost] = useState(5);
+	useEffect(() => {
+		const measure = () => setRowsMost(Math.max(1, Math.floor((window.innerHeight - (scriptHeight ?? SCRIPT_ROOM) - AROUND_ROOM) / 28)));
+		measure();
+		window.addEventListener("resize", measure);
+		return () => window.removeEventListener("resize", measure);
+	}, [scriptHeight]);
+	const [panelRoom, setPanelRoom] = useState<number | null>(null);
 useEffect(() => {
 if (!panel) return;
 		const measure = () => {
@@ -1287,6 +1386,31 @@ if (!panel) return;
 
 	return (
 		<div className="flex flex-col gap-4">
+			{panelSlot &&
+				createPortal(
+					TOP_PANELS.map((id) => {
+						const p = PANELS.find((x) => x.id === id)!;
+						const on = panel === id && mode === "preview";
+						return (
+							<button
+								key={id}
+								data-panel-opener
+								aria-pressed={on}
+								onClick={() => togglePanel(id)}
+								title={id === "import" ? "Put a picture or clip from My files on this video, or upload one" : "Give this video the look of one of your Brand Kits: subtitles, channel name and logo"}
+								className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm ${on ? "border-blue-600 bg-blue-600/15 font-medium" : "border-foreground/20 hover:bg-foreground/5"}`}
+							>
+								<span className="relative">
+									<p.icon className="h-3.5 w-3.5" aria-hidden />
+									{id === "import" && importBusy > 0 && <span title="Uploading" className="absolute -top-1 -right-1 h-2 w-2 animate-pulse rounded-full bg-blue-500" />}
+									{id === "import" && importBusy === 0 && importNews && <span title="Your files are in" className="absolute -top-1.5 -right-1.5 h-3 w-3 animate-pulse rounded-full bg-green-500 ring-2 ring-background" />}
+								</span>
+								{p.name}
+							</button>
+						);
+					}),
+					panelSlot,
+				)}
 			<div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_12px_var(--preview-w)] lg:items-start lg:gap-x-1" style={{ "--preview-w": `${previewWidth}px` } as CSSProperties}>
 				{/* Right on big screens (sticky while the script scrolls), on top on phones. */}
 				<div
@@ -1319,7 +1443,7 @@ if (!panel) return;
 							onPlayingChange={setPlaying}
 							banners={banners}
 							onBannersChange={onBannersChange}
-							graphics={graphics}
+							graphics={drawnGraphics}
 							onGraphicsChange={onGraphicsChange}
 							frames={frames}
 							onFrameChange={panel === "frame" ? changeFrame : undefined}
@@ -1349,7 +1473,7 @@ if (!panel) return;
 							onPlayingChange={setPlaying}
 							banners={banners}
 							onBannersChange={onBannersChange}
-							graphics={graphics}
+							graphics={drawnGraphics}
 							onGraphicsChange={onGraphicsChange}
 							frames={frames}
 							onFrameChange={panel === "frame" ? changeFrame : undefined}
@@ -1386,50 +1510,59 @@ if (!panel) return;
 					)}
 					</div>
 					{/* Beside the video on big screens, so the tools never take height from it. */}
-					<div ref={tabsRef} className="flex shrink-0 flex-wrap justify-center gap-1 lg:flex-col" role="tablist" aria-label="Settings">
+					<div ref={tabsRef} className="g-rail flex shrink-0 flex-wrap justify-center gap-1 lg:flex-col" role="tablist" aria-label="Settings">
 						{mode === "preview" &&
-							PANELS.filter((p) => p.id !== "cutout" || cutout.on).map((p) => (
-								<button
-									key={p.id}
-									role="tab"
-									aria-selected={panel === p.id}
-									title={p.name}
-									onClick={() => {
-										if (p.id === "cutout") markCutoutSeen();
-										if (p.id === "import") setImportNews(false);
-										startFresh();
-										if (p.id === "zoom") {
-											setZoomTab("part");
-											setZoomDraft(null);
-										}
-										setPanel(panel === p.id ? null : p.id);
-									}}
-									className={`flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 ${
-										panel === p.id ? "bg-foreground text-background" : "text-foreground/70 hover:bg-foreground/5 hover:text-foreground"
-									}`}
-								>
-									<span className="relative">
-										<p.icon className="h-[18px] w-[18px]" aria-hidden />
-										{p.id === "cutout" && cutoutBusy && <span title="Cutting you out" className="absolute -top-1 -right-1 h-2 w-2 animate-pulse rounded-full bg-blue-500" />}
-										{p.id === "cutout" && cutoutNews && <span title="Your cutout is ready" className="absolute -top-1.5 -right-1.5 h-3 w-3 animate-pulse rounded-full bg-green-500 ring-2 ring-background" />}
-										{p.id === "import" && importBusy > 0 && <span title="Uploading" className="absolute -top-1 -right-1 h-2 w-2 animate-pulse rounded-full bg-blue-500" />}
-										{p.id === "import" && importBusy === 0 && importNews && <span title="Your files are in" className="absolute -top-1.5 -right-1.5 h-3 w-3 animate-pulse rounded-full bg-green-500 ring-2 ring-background" />}
-									</span>
-									{p.id === "cutout" && cutout.timeLeft !== null && cutout.timeLeft > 0 ? <span className="tabular-nums">{clock(cutout.timeLeft)}</span> : p.name}
-								</button>
-							))}
-						<button
-							onClick={() => setMode(mode === "preview" ? "original" : "preview")}
-							aria-pressed={mode === "original"}
-							title={mode === "preview" ? "See the original video, before any cuts" : "Back to the edited video: nothing was lost"}
-							className={`flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 ${
-								mode === "original" ? "bg-blue-600 text-white hover:bg-blue-700" : "text-foreground/70 hover:bg-foreground/5 hover:text-foreground"
-							}`}
-						>
-							{/* In the Original, the same button says how to get back, so it doesn't look like the edits are gone (coach, 6 Nov). */}
-							{mode === "original" ? <Undo2 className="h-[18px] w-[18px]" aria-hidden /> : <Film className="h-[18px] w-[18px]" aria-hidden />}
-							{mode === "original" ? "Back to editing" : "Original"}
-						</button>
+							PANELS.filter((p) => !TOP_PANELS.includes(p.id) && (p.id !== "cutout" || cutout.on)).map((p) => {
+								const toolButton = (p: (typeof PANELS)[number]) => (
+									<button
+										key={p.id}
+										role="tab"
+										aria-selected={panel === p.id}
+										title={p.name}
+										onClick={() => togglePanel(p.id)}
+										className={`flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 ${
+											panel === p.id
+												? p.group
+													? "bg-blue-600 font-semibold text-white"
+													: "bg-foreground text-background"
+												: "text-foreground/70 hover:bg-foreground/5 hover:text-foreground"
+										}`}
+									>
+										<span className="relative">
+											<p.icon className="h-[18px] w-[18px]" aria-hidden />
+											{p.id === "cutout" && cutoutBusy && <span title="Cutting you out" className="absolute -top-1 -right-1 h-2 w-2 animate-pulse rounded-full bg-blue-500" />}
+											{p.id === "cutout" && cutoutNews && <span title="Your cutout is ready" className="absolute -top-1.5 -right-1.5 h-3 w-3 animate-pulse rounded-full bg-green-500 ring-2 ring-background" />}
+										</span>
+										{p.id === "cutout" && cutout.timeLeft !== null && cutout.timeLeft > 0 ? <span className="tabular-nums">{clock(cutout.timeLeft)}</span> : p.name}
+									</button>
+								);
+								if (!p.group) return toolButton(p);
+								const tools = PANELS.filter((x) => x.group === p.group);
+								if (tools[0] !== p) return null; // drawn once, where the first of them stands
+								const out = focusOpen || inFocus;
+								// Open, a soft blue lies under the button and its tools, and the one in use is a solid blue (coach 30 Nov:
+								// the icons look alike, and which was picked, and that it sat under this button, was hard to see).
+								return (
+									<div key={p.group} className={`g-group flex gap-1 rounded-xl lg:flex-col ${out ? "g-open bg-sky-400/20 p-0.5 ring-1 ring-sky-500/50" : ""}`}>
+										<button
+											aria-expanded={out}
+											title={out ? "Fold these tools away" : "Point Out: open Pointer and Highlight"}
+											onClick={() => {
+												// Folding away also closes the box of the tool that was open in it.
+												if (inFocus) setPanel(null);
+												setFocusOpen(!out);
+											}}
+											className={`relative flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 hover:bg-sky-400/20 hover:text-foreground ${out ? "font-semibold text-foreground" : "text-foreground/70"}`}
+										>
+											<PointOutIcon className="h-[18px] w-[18px]" />
+											Point Out
+											{/* The corner mark: there is more behind this button. */}
+											<span aria-hidden className={`absolute top-1 right-1 h-0 w-0 border-b-[7px] border-l-[7px] border-b-current border-l-transparent transition-transform ${out ? "rotate-180" : ""}`} />
+										</button>
+										{out && tools.map(toolButton)}
+									</div>
+								);
+							})}
 					</div>
 					</div>
 					{mode === "preview" && <AudioControls style={subtitle} onChange={onSubtitleChange} />}
@@ -1439,7 +1572,9 @@ if (!panel) return;
 						<div
 							ref={panelRef}
 							onPointerDown={startPanelMove}
-							className={`relative flex flex-col surface-inverse rounded-lg border border-foreground/15 shadow-xl lg:cursor-grab lg:absolute lg:top-0 lg:right-full lg:z-30 lg:mr-3 lg:w-[26rem] lg:translate-x-[var(--move-x)] lg:translate-y-[var(--move-y)] ${panelHeight ? "" : "lg:max-h-[var(--panel-room,calc(100vh-26rem))]"}`}
+							// A slider or tick box used with the mouse lets the keyboard go, so ← and Space work the video (Timeline.tsx).
+							onPointerUp={(e) => (e.target as HTMLElement).closest<HTMLInputElement>("input[type='range'], input[type='checkbox'], input[type='radio']")?.blur()}
+							className={`g-panel relative flex flex-col rounded-lg border border-foreground/15 shadow-xl lg:cursor-grab lg:absolute lg:top-0 lg:right-full lg:z-30 lg:mr-3 lg:w-[26rem] lg:translate-x-[var(--move-x)] lg:translate-y-[var(--move-y)] ${panelHeight ? "" : "lg:max-h-[var(--panel-room,calc(100vh-26rem))]"}`}
 							style={{ ...(panelHeight && { "--panel-h": `${panelHeight}px` }), ...(panelRoom && { "--panel-room": `${panelRoom}px` }), "--move-x": `${panelMove.x}px`, "--move-y": `${panelMove.y}px` } as CSSProperties}
 						>
 						<div className={`flex min-h-0 flex-col gap-2 lg:overflow-y-auto ${folded ? "[&>*:not(:first-child)]:hidden" : panelHeight ? "lg:h-[min(var(--panel-h),calc(100vh-2rem))]" : "lg:flex-1"}`}>
@@ -1452,14 +1587,14 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 <GripHorizontal className="hidden h-4 w-4 text-foreground/40 lg:block" aria-hidden />
 {PANELS.find((p) => p.id === panel)?.name}
 </span>
-								<button onClick={() => setFolded((f) => !f)} aria-expanded={!folded} aria-label={folded ? "Open this box" : "Fold this box to its name"} title={folded ? "Open" : "Fold to the name"} className="rounded p-1 text-foreground/50 hover:bg-foreground/5 hover:text-foreground">
+								<button onClick={() => setFolded((f) => !f)} aria-expanded={!folded} aria-label={folded ? "Open this box" : "Fold this box to its name"} title={folded ? "Open" : "Fold to the name"} className="g-round mr-2 ml-auto rounded p-1 text-foreground/50 hover:bg-foreground/5 hover:text-foreground">
 									{folded ? <ChevronDown className="h-4 w-4" aria-hidden /> : <ChevronUp className="h-4 w-4" aria-hidden />}
 								</button>
-								<button onClick={() => setPanel(null)} aria-label="Close settings" title="Close (Esc, or click outside)" className="rounded p-1 text-foreground/50 hover:bg-foreground/5 hover:text-foreground">
+								<button onClick={() => setPanel(null)} aria-label="Close settings" title="Close (Esc, or click outside)" className="g-round rounded p-1 text-foreground/50 hover:bg-foreground/5 hover:text-foreground">
 									<X className="h-4 w-4" aria-hidden />
 								</button>
 							</div>
-					{panel !== "banners" && panel !== "graphic" && panel !== "cutout" && panel !== "frame" && panel !== "layout" && panel !== "import" && (
+					{panel !== "banners" && panel !== "graphic" && panel !== "highlight" && panel !== "topics" && panel !== "cutout" && panel !== "frame" && panel !== "layout" && panel !== "import" && (
 						<SubtitleControls
 							style={panel === "zoom" && zoomDraft ? zoomDraft : subtitle}
 							onChange={panel === "zoom" ? setZoomDraft : onSubtitleChange}
@@ -1468,59 +1603,47 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							bodyHidden={panel === "zoom" && zoomTab === "part"}
 							top={
 								panel === "zoom" ? (
-									<div className="flex flex-col gap-2">
-									<div role="tablist" aria-label="What to zoom" className="grid grid-cols-2 gap-1 rounded-lg bg-foreground/5 p-0.5">
-										{(
-											[
-												["part", "Edit zoom: this part"],
-												["whole", "Edit zoom: whole video"],
-											] as const
-										).map(([id, name]) => (
-											<button
-												key={id}
-												role="tab"
-												aria-selected={zoomTab === id}
-												onClick={() => {
-													setZoomTab(id);
-													setZoomDraft(null);
-												}}
-												className={`rounded-md px-2 py-1 text-xs whitespace-nowrap ${zoomTab === id ? "bg-purple-500/20 font-medium ring-1 ring-inset ring-purple-500" : "text-foreground/70 hover:text-foreground"}`}
-											>
-												{name}
-											</button>
-										))}
-									</div>
-									{zoomTab === "part" && zoomPartBox()}
-									{zoomTab === "part" && (
-									<div className="flex flex-col gap-1.5 rounded-lg border border-purple-500/40 bg-purple-500/10 p-2 text-xs">
-										<div className="flex flex-wrap items-center gap-2">
-											<button
-												onClick={onFindMoments}
-												disabled={moments === "finding"}
-												title={zoomParts.length ? "Puts back the zoom parts the AI picked, in place of these" : "The AI reads the script and zooms only where it adds something: a punchline, a key point, a strong feeling"}
-												className="inline-flex items-center gap-1 rounded-md bg-purple-600 px-2.5 py-1 text-sm font-medium text-white hover:bg-purple-700 disabled:opacity-60"
-											>
-												<Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden />
-												{moments === "finding" ? "Finding key moments…" : zoomParts.length ? "Find key moments again" : "Zoom on key moments"}
-											</button>
-											{zoomParts.length > 0 && (
-												<button onClick={() => onZoomChange({ noZoom, zoomParts: [] })} className="rounded-md border border-foreground/20 px-2 py-1 hover:bg-foreground/5">
-													Remove all {zoomParts.length} zoom parts
-												</button>
-											)}
-										</div>
-										<span className="text-foreground/70">
-											{moments === "failed"
-												? "Could not find the key moments. Please try again."
-												: zoomParts.length
-													? `${zoomParts.length} ${zoomParts.length === 1 ? "part zooms" : "parts zoom"} on its own (purple on the timeline). Click one there to change it.`
-													: "The AI picks the moments worth a zoom, and how each one zooms."}{" "}
-											Drag across the timeline to pick any part, then choose how it zooms.
-										</span>
-									</div>
-									)}
-									{zoomTab === "whole" && <p className="text-xs text-foreground/60">How the whole video zooms. Nothing changes until you press Apply, which asks whether the purple parts change too.</p>}
-									</div>
+									<TabGroup
+										tone={3}
+										value={zoomTab}
+										onChange={(id) => {
+											setZoomTab(id);
+											setZoomDraft(null);
+										}}
+										tabs={[
+											{ id: "part", label: "This part", icon: <Scissors className="h-4 w-4" aria-hidden /> },
+											{ id: "whole", label: "Whole video", icon: <Film className="h-4 w-4" aria-hidden /> },
+										]}
+									>
+										{zoomTab === "part" ? (
+											<>
+												{zoomPartBox()}
+												<ToolGroup tone={2} title="Key moments">
+													<div className="flex flex-wrap items-center gap-2">
+														<button onClick={onFindMoments} disabled={moments === "finding"} title={zoomParts.length ? "Puts back the zoom parts the AI picked, in place of these" : "The AI reads the script and zooms only where it adds something: a punchline, a key point, a strong feeling"} className={`${MAIN_BUTTON} disabled:opacity-60`} style={mainStyle(2)}>
+															<Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden />
+															{moments === "finding" ? "Finding key moments…" : zoomParts.length ? "Find key moments again" : "Zoom on key moments"}
+														</button>
+														{zoomParts.length > 0 && (
+															<button onClick={() => onZoomChange({ noZoom, zoomParts: [] })} className={PLAIN_BUTTON}>
+																Remove all {zoomParts.length} zoom parts
+															</button>
+														)}
+													</div>
+													<span className="text-xs text-foreground/70">
+														{moments === "failed"
+															? "Could not find the key moments. Please try again."
+															: zoomParts.length
+																? `${zoomParts.length} ${zoomParts.length === 1 ? "part zooms" : "parts zoom"} on its own (marked on the sound wave). Click one there to change it.`
+																: "The AI picks the moments worth a zoom, and how each one zooms."}{" "}
+														Drag across the timeline to pick any part, then choose how it zooms.
+													</span>
+												</ToolGroup>
+											</>
+										) : (
+											<p className="text-xs text-foreground/60">How the whole video zooms. Nothing changes until you press Apply, which asks whether the parts with their own zoom change too.</p>
+										)}
+									</TabGroup>
 								) : undefined
 							}
 							footer={
@@ -1529,7 +1652,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 										<button
 											onClick={() => setConfirmWhole(true)}
 											disabled={!zoomDraft}
-											className="rounded-md bg-purple-600 px-3 py-1 text-sm font-medium text-white hover:bg-purple-700 disabled:opacity-40"
+											className="g-main rounded-md bg-blue-600 px-3 py-1 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-40"
 										>
 											Apply
 										</button>
@@ -1542,8 +1665,8 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 											<div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setConfirmWhole(false)}>
 												<div onClick={(e) => e.stopPropagation()} className="flex max-w-sm flex-col gap-3 rounded-xl bg-background p-4 text-foreground shadow-xl">
 													<p className="font-medium">Change the zoom of the whole video?</p>
-													{/* With parts of their own (purple, or No zoom): everywhere clears them too (coach 20 Nov: None + Apply
-													    left the purple parts zooming), or only the rest, as before. */}
+													{/* With parts of their own (a zoom, or No zoom): everywhere clears them too (coach 20 Nov: None + Apply
+													    left those parts zooming), or only the rest, as before. */}
 													{(() => {
 														const own = zoomParts.length + noZoom.length;
 														const apply = (everywhere: boolean) => {
@@ -1556,7 +1679,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 															<>
 																<p className="text-sm text-foreground/70">
 																	{own
-																		? `This video has ${own} ${own === 1 ? "part" : "parts"} with a zoom of ${own === 1 ? "its" : "their"} own (purple on the timeline). Apply everywhere removes ${own === 1 ? "it" : "them"}.`
+																		? `This video has ${own} ${own === 1 ? "part" : "parts"} with a zoom of ${own === 1 ? "its" : "their"} own (marked on the timeline). Apply everywhere removes ${own === 1 ? "it" : "them"}.`
 																		: "The whole video zooms this way."}
 																</p>
 																<div className="flex flex-wrap justify-end gap-2">
@@ -1564,11 +1687,11 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 																		Cancel
 																	</button>
 																	{own > 0 && (
-																		<button onClick={() => apply(false)} className="rounded-md border border-purple-500/50 px-3 py-1 text-sm hover:bg-purple-500/10">
-																			Only where there is no purple part
+																		<button onClick={() => apply(false)} className="rounded-md border border-blue-600/50 px-3 py-1 text-sm hover:bg-blue-600/10">
+																			Only where a part has none of its own
 																		</button>
 																	)}
-																	<button onClick={() => apply(true)} className="rounded-md bg-purple-600 px-3 py-1 text-sm font-medium text-white hover:bg-purple-700">
+																	<button onClick={() => apply(true)} className="rounded-md bg-blue-600 px-3 py-1 text-sm font-medium text-white hover:bg-blue-700">
 																		{own ? "Apply everywhere" : "Apply to the whole video"}
 																	</button>
 																</div>
@@ -1710,9 +1833,48 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							}}
 						/>
 					)}
+					{panel === "highlight" && (
+						<LineControls
+							graphics={graphics}
+							onChange={onGraphicsChange}
+							now={() => toOutSeconds(timeRef.current, segments)}
+							total={totalFrames(segments) / FPS}
+							focus={focusGraphic}
+							fresh={fresh}
+							onReveal={reveal}
+							onShow={(at) => {
+								if (!playing) jump(toSourceSeconds(Math.min(at, totalFrames(segments) / FPS), segments));
+							}}
+						/>
+					)}
+					{panel === "topics" && (
+						<TopicsControls
+							graphics={drawnGraphics}
+							onChange={onGraphicsChange}
+							now={() => toOutSeconds(timeRef.current, segments)}
+							total={totalFrames(segments) / FPS}
+							focus={focusGraphic}
+							fresh={fresh}
+							onReveal={reveal}
+							onShow={(at) => {
+								if (!playing) jump(toSourceSeconds(Math.min(at, totalFrames(segments) / FPS), segments));
+							}}
+							heard={(g) => topicHeard(g, fixedWords(words, fixes, undefined, deleted), segments, language)}
+							frames={frames}
+							onFramesChange={onFramesChange}
+							cutout={cutoutLayers}
+							onCutoutChange={onCutoutChange}
+							onOpenRoom={(box, id) => {
+								if (box === "frame") setFocusFrame(id);
+								else setFocusCutout(id);
+								openPanel(box);
+							}}
+						/>
+					)}
 					{panel === "banners" && (
 						<BannerControls
 							subtitles={subtitlesHere}
+							format={subtitle.format}
 							banners={banners}
 							onChange={onBannersChange}
 							now={() => toOutSeconds(timeRef.current, segments)}
@@ -1763,9 +1925,6 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 				</div>
 
 				<div className="flex min-w-0 flex-col gap-3 lg:order-1">
-					<p className="text-xs text-foreground/60" title="On the timeline, drag across any part to cut it or keep it. Click a green sentence for subtitle settings.">
-						Click a word to jump there. Double-click to fix it. Drag across words to delete them.
-					</p>
 					{editing && (
 						<form
 							onSubmit={(e) => {
@@ -1936,10 +2095,15 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 								Restore all deleted words
 							</button>
 						)}
+						{!editing && !finding && !selected.length && (
+							<p className="ml-auto text-xs text-foreground/60" title="On the timeline, drag across any part to cut it or keep it. Click a green sentence for subtitle settings. Shift+S or ← goes back 3 seconds before what you are working on; Space plays.">
+								Click a word to jump there. Double-click to fix it. Drag across words to delete them.
+							</p>
+						)}
 					</div>
 					<div
 						ref={boxRef}
-						className={`relative overflow-y-auto rounded-lg bg-foreground/5 p-4 text-base leading-8 lg:text-lg lg:leading-9 ${scriptHeight ? "" : "max-h-[50vh] lg:max-h-[calc(100vh-29rem)]"}`}
+						className={`g-script relative overflow-y-auto rounded-lg bg-foreground/5 p-4 text-base leading-8 lg:text-lg lg:leading-9 ${scriptHeight ? "" : "max-h-[50vh] lg:max-h-[max(18rem,calc(100vh-29rem))]"}`}
 						style={scriptHeight ? { height: scriptHeight } : undefined}
 					>
 						{items.map((item, i) => {
@@ -2011,7 +2175,8 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 					onGraphicsChange={onGraphicsChange}
 					onOpenGraphics={(id) => {
 						setFocusGraphic(id);
-						openPanel("graphic");
+						const kind = graphics.find((g) => g.id === id)?.kind;
+						openPanel(kind === "line" ? "highlight" : kind === "topics" ? "topics" : "graphic");
 					}}
 					banners={banners}
 					onBannersChange={onBannersChange}
@@ -2029,6 +2194,9 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 					onShowCutsChange={setShowCuts}
 					rowMemo={rowMemo}
 					rowsKey={rowsKey}
+					rowsMost={rowsMost}
+					original={mode === "original"}
+					onOriginal={() => setMode(mode === "preview" ? "original" : "preview")}
 					onOpenCutout={(id) => {
 						setFocusCutout(id);
 						openPanel("cutout");

@@ -44,18 +44,33 @@ export function mendBackwardWords<W extends Word>(words: W[]): W[] {
 }
 
 // How tight the edit is: the shortest pause that gets cut and the room left around words.
-// "natural" is MIN_SILENCE / PADDING above. Picked in the editor, saved in edit.json as "pace".
-export type Pace = "tight" | "natural" | "relaxed";
-export const PACES: Record<Pace, { name: string; minSilence: number; padding: number }> = {
-	tight: { name: "Tight", minSilence: 0.25, padding: 0.05 },
+// "natural" is MIN_SILENCE / PADDING above. Picked on the Cut Vibe slider (coach 2 Dec): one of the three names, or a
+// number between them, the shortest pause cut in seconds. Saved in edit.json as "pace".
+export type PaceName = "tight" | "natural" | "relaxed";
+export type Pace = PaceName | number;
+export const PACES: Record<PaceName, { name: string; minSilence: number; padding: number }> = {
+	tight: { name: "Tight", minSilence: 0.2, padding: 0.05 },
 	natural: { name: "Natural", minSilence: MIN_SILENCE, padding: PADDING },
-	relaxed: { name: "Relaxed", minSilence: 0.7, padding: 0.15 },
+	relaxed: { name: "Relaxed", minSilence: 0.8, padding: 0.15 },
 };
-export const readPace = (value: unknown): Pace | null => (value === "tight" || value === "natural" || value === "relaxed" ? value : null);
+export const readPace = (value: unknown): Pace | null => {
+	if (value === "tight" || value === "natural" || value === "relaxed") return value;
+	if (typeof value !== "number" || !Number.isFinite(value) || value < PACES.tight.minSilence || value > PACES.relaxed.minSilence) return null;
+	const seconds = Math.round(value * 100) / 100;
+	// Exactly on a named stop: saved by its name.
+	return (Object.keys(PACES) as PaceName[]).find((name) => PACES[name].minSilence === seconds) ?? seconds;
+};
+export function paceSettings(pace: Pace) {
+	if (typeof pace === "string") return PACES[pace];
+	// Between two stops the room left around words goes evenly from one's to the other's.
+	const [a, b] = pace <= PACES.natural.minSilence ? [PACES.tight, PACES.natural] : [PACES.natural, PACES.relaxed];
+	const share = (pace - a.minSilence) / (b.minSilence - a.minSilence);
+	return { name: "Custom", minSilence: pace, padding: round(a.padding + (b.padding - a.padding) * share) };
+}
 
 export function findSilences({ duration, words }: Transcript, pace: Pace = "natural"): Cut[] {
 	if (words.length === 0) return [];
-	const { minSilence, padding } = PACES[pace];
+	const { minSilence, padding } = paceSettings(pace);
 
 	// Treat the start and end of the clip as "words" so leading/trailing silence is caught too.
 	// In time order, and a silence starts after the furthest any word so far reaches: speech-to-text can hand one word

@@ -1,14 +1,19 @@
 "use client";
 
-import { Check, Download, Redo2, Scissors, Sparkles, Undo2, X } from "lucide-react";
+import { Check, Download, Redo2, Sparkles, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { HomeLogo } from "@/components/HomeLogo";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SignInCard, useUser } from "@/components/Account";
 import type { BadTake } from "@/lib/bad-takes";
-import { HeaderMenu } from "@/components/HeaderMenu";
+import { CutVibe } from "@/components/CutVibe";
+import { HistoryBox } from "@/components/HistoryBox";
+import { type MakeKind, MakeButtons } from "@/components/MakeButtons";
+import { type Notice, NoticeBox } from "@/components/NoticeBox";
 import { RenderStatus } from "@/components/RenderStatus";
 import { ScriptView } from "@/components/ScriptView";
+import { RangeFill } from "@/components/RangeFill";
+import { ShapeButtons } from "@/components/ShapeButtons";
 import { TemplatesButton } from "@/components/TemplatesBox";
 import { VideoReady } from "@/components/VideoReady";
 import { WatermarkSeed } from "@/components/WatermarkContext";
@@ -20,8 +25,12 @@ import type { FrameMe } from "@/lib/frame-me";
 import type { VideoLayout } from "@/lib/layout";
 import type { RenderPart } from "@/lib/render-part";
 import { useCutout } from "@/lib/use-cutout";
+import { roomFrames } from "@/lib/topics";
+import { type ExportSettings, exportChanged, readExport } from "@/lib/export-settings";
+
+const EXPORT_KEY = "komoray-export"; // Make video's Settings, in this browser
 import type { Faces } from "@/lib/framing";
-import { type Pace, PACES, PADDING } from "@/lib/silences";
+import { type Pace, PADDING } from "@/lib/silences";
 import { ding } from "@/lib/ding";
 import { allCuts, cutSeconds, type Fix, fixedWords, type HandEdits, subtractSpans, type WordFix } from "@/lib/edit";
 import { fixesNeedThaiCut, loadThaiCut } from "@/lib/thai-cut";
@@ -30,7 +39,7 @@ import { reportError } from "@/lib/report";
 import { DEFAULT_STYLE, fontMetrics, FORMATS, readStyle, type SubtitleStyle, withVideoZoom } from "@/lib/subtitle-style";
 import { fitLook, leftOutText, type LeftOut, type TemplateLook } from "@/lib/templates";
 import { subtitleFit } from "@/components/PlayerFrame";
-import { FPS, keepSegments, linePlan, subtitleLines, toSrt, totalFrames } from "@/lib/timeline";
+import { FPS, keepSegments, linePlan, subtitleLines, toSrt, totalFrames, withItemSpots } from "@/lib/timeline";
 import type { UploadOptions } from "@/lib/upload-options";
 import { watermarkSeed } from "@/lib/watermark";
 import type { ZoomPart } from "@/lib/zoom";
@@ -79,6 +88,7 @@ type RenderState = {
 	stopped?: boolean; // Stop was pressed (api/render DELETE): said in grey, not as an error
 	error?: string;
 	part?: RenderPart; // Make this part: only this stretch of the final video (lib/render-part.ts)
+	sound?: boolean; // the sound only, an MP3 (Make video's settings)
 	wholeUrl?: string; // with a part: the whole video made before, if there is one
 	wholeDownloadUrl?: string;
 };
@@ -98,7 +108,8 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60))
 // Let people work in another tab while the video renders: play a sound, flag the browser tab,
 // and pop up a desktop notification only if they ticked the box.
 function announce(state: RenderState, audio: AudioContext | null, desktop: boolean) {
-	const text = state.status === "done" ? "✅ Your video is ready!" : "❌ Your video could not be made";
+	const made = state.sound ? "MP3" : "video";
+	const text = state.status === "done" ? `✅ Your ${made} is ready!` : `❌ Your ${made} could not be made`;
 	ding(audio);
 	if (document.hidden) document.title = `${state.status === "done" ? "✅ Ready" : "❌ Failed"} · Komoray`;
 	if (desktop && "Notification" in window && Notification.permission === "granted") {
@@ -167,6 +178,29 @@ export default function EditPage() {
 	const [badTakes, setBadTakes] = useState<{ status: "checking" | "done" | "failed"; takes: BadTake[] }>({ status: "checking", takes: [] });
 	const [findTakes, setFindTakes] = useState(false);
 	const [desktopNotify, setDesktopNotify] = useState(false);
+	// What Make video makes, picked behind its gear. Not remembered: every visit starts with a video.
+	const [makeKind, setMakeKind] = useState<MakeKind>("video");
+	// Make video's Settings (bitrate, frames per second, sample rate): kept in this browser for the next video.
+	const [exportSettings, setExportSettings] = useState<ExportSettings>(() => {
+		try {
+			return typeof window === "undefined" ? {} : readExport(JSON.parse(localStorage.getItem(EXPORT_KEY) ?? "{}"));
+		} catch {
+			return {};
+		}
+	});
+	const changeExport = (settings: ExportSettings) => {
+		setExportSettings(settings);
+		try {
+			localStorage.setItem(EXPORT_KEY, JSON.stringify(settings));
+		} catch {}
+	};
+	// Download both: the video was asked for and its MP3 comes next (`sound`), then History opens with both.
+	const both = useRef<"video" | "sound" | null>(null);
+	const makeRef = useRef<(part?: RenderPart, again?: boolean, sound?: boolean) => Promise<void>>(async () => {});
+	const [showHistory, setShowHistory] = useState(false);
+	const closeHistory = useCallback(() => setShowHistory(false), []);
+	// Places in the header that ScriptView fills with its own buttons (My files, Brand kit, Original).
+	const [panelSlot, setPanelSlot] = useState<HTMLElement | null>(null);
 	const [notifyBlocked, setNotifyBlocked] = useState(false);
 	// Browsers only allow sound after a click, so the Make video click creates this.
 	const audioRef = useRef<AudioContext | null>(null);
@@ -304,12 +338,25 @@ export default function EditPage() {
 			if (data.status === "processing" && data.percent !== undefined) setRender((s) => (s.status === "processing" ? { ...s, percent: Math.max(s.percent ?? 0, data.percent ?? 0) } : s));
 			if (data.status === "done" || data.status === "failed") {
 				setRender(data);
-				if (data.status === "done") setShowReady(true);
+				if (data.status === "done" && both.current === "video" && !data.sound && !data.part) {
+					// Download both: the MP3 now; the window waits for it (History opens with both).
+					both.current = "sound";
+					void makeRef.current(undefined, false, true);
+					return;
+				}
+				if (data.status === "done" && both.current === "sound" && data.sound) setShowHistory(true);
+				else if (data.status === "done") setShowReady(true);
+				both.current = null;
 				announce(data, audioRef.current, desktopNotify);
 			}
 		}, POLL_MS);
 		return () => clearInterval(timer);
 	}, [key, render.status, desktopNotify]);
+
+	// The newest makeVideo for the poll above (Download both starts the MP3 from there).
+	useEffect(() => {
+		makeRef.current = makeVideo;
+	});
 
 	// Put the normal tab title back when the user returns to this tab.
 	useEffect(() => {
@@ -716,9 +763,18 @@ export default function EditPage() {
 	const changeGraphics = useCallback(
 		(graphics: Graphic[]) => {
 			remember("graphics");
-			setAnalysis((a) => (a ? { ...a, graphics } : a));
+			// A Topics list's Make room (a Frame Me item or a Cutout one) keeps to the list's strip, and goes with it (roomFrames).
+			let frames: FrameMe[] | null = null;
+			let cutout: CutoutLayers | null = null;
+			setAnalysis((a) => {
+				if (!a) return a;
+				frames = roomFrames(a.frames ?? [], graphics);
+				const texts = a.cutout ? roomFrames(a.cutout.texts, graphics) : null;
+				cutout = texts && a.cutout ? { ...a.cutout, texts } : null;
+				return { ...a, graphics, ...(frames && { frames }), ...(cutout && { cutout }) };
+			});
 			if (graphicsTimer.current) clearTimeout(graphicsTimer.current);
-			graphicsTimer.current = setTimeout(() => save({ graphics }), STYLE_SAVE_DELAY_MS);
+			graphicsTimer.current = setTimeout(() => save({ graphics, ...(frames && { frames }), ...(cutout && { cutout }) }), STYLE_SAVE_DELAY_MS);
 		},
 		[save, remember],
 	);
@@ -813,7 +869,8 @@ export default function EditPage() {
 
 	// part: only this stretch of the final video, seconds (Make this part on the timeline, coach 14 Nov).
 	// again: Make it again anyway, after a press that changed nothing (it counts toward the limit, render-limit.ts).
-	async function makeVideo(part?: RenderPart, again = false) {
+	// sound: the sound only (MP3). A part is always a video.
+	async function makeVideo(part?: RenderPart, again = false, sound = !part && makeKind === "sound") {
 		setUnchanged(false);
 		if (!key) return;
 		if (!audioRef.current && "AudioContext" in window) audioRef.current = new AudioContext();
@@ -843,22 +900,31 @@ export default function EditPage() {
 		});
 		renderRun.current += 1;
 		renderAccepted.current = false;
-		setRender({ status: "processing", ...(part && { part }) });
+		setRender({ status: "processing", ...(part && { part }), ...(sound && { sound }) });
 		try {
 			if (!(await savingRef.current)) throw new Error("Your edits could not be saved. Please try again.");
 			// The preview's subtitle lines, made again from what was just saved: the video draws these, none of its own.
-			const lines = analysis && subtitle.subtitles ? linePlan(await previewLines(analysis)) : undefined;
+			const lines = !sound && analysis && subtitle.subtitles ? linePlan(await previewLines(analysis)) : undefined;
 			const res = await fetch("/api/render", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ key, ...(part && { part }), ...(again && { again }), ...(lines && { lines }) }),
+				body: JSON.stringify({ key, ...(part && { part }), ...(sound && { sound }), ...(again && { again }), ...(lines && { lines }), ...(exportChanged(exportSettings) && { export: exportSettings }) }),
 			});
 			const data = (await res.json()) as { error?: string; unchanged?: boolean };
-			if (data.unchanged) setUnchanged(true);
+			if (data.unchanged && both.current === "video" && !sound) {
+				// The video is as it was: straight on to its MP3.
+				both.current = "sound";
+				return void makeVideo(undefined, false, true);
+			}
+			if (data.unchanged && both.current === "sound") {
+				both.current = null;
+				setShowHistory(true);
+			} else if (data.unchanged) setUnchanged(true);
 			if (!res.ok) throw new Error(data.error ?? "Could not start the render");
 			renderAccepted.current = true;
 		} catch (err) {
 			const error = err instanceof Error ? err.message : "Could not start the render";
+			both.current = null;
 			setRender({ status: "failed", error });
 			reportError("make video", error, { key });
 		}
@@ -869,17 +935,20 @@ export default function EditPage() {
 		// Thai typed in is cut into words, as in the video (lib/thai-cut.ts).
 		const cut = fixesNeedThaiCut(of.fixes) ? await loadThaiCut() : undefined;
 		const segments = keepSegments(of.duration, allCuts(of));
-		return subtitleLines(fixedWords(of.words, of.fixes ?? [], cut, of.deleted), segments, subtitle.look, subtitle.size, subtitle.letterSpacing, subtitle.splits, subtitle.spots, await subtitleFit(subtitle));
+		// With the subtitle heights kept on banners, frames, layouts and Cutout layers (as ScriptView and api/render).
+		const layers = cutout.on ? of.cutout : undefined;
+		const placed = withItemSpots(subtitle, [...(of.banners ?? []), ...(of.frames ?? []), ...(of.layouts ?? []), ...(layers?.texts ?? []), ...(layers?.inserts ?? [])], segments);
+		return subtitleLines(fixedWords(of.words, of.fixes ?? [], cut, of.deleted), segments, subtitle.look, subtitle.size, subtitle.letterSpacing, placed.splits, placed.spots, await subtitleFit(subtitle));
 	}
 
 	// Stop (coach 15 Nov: Make video pressed by mistake). Closing the page never stopped Modal.
 	async function stopVideo() {
 		if (!key || render.status !== "processing") return;
-		const part = render.part;
+		const { part, sound } = render;
 		renderRun.current += 1; // a status answer on its way is about the job being stopped
 		stoppingRef.current = true;
 		setStopping(true);
-		const res = await fetch(`/api/render?key=${encodeURIComponent(key)}${part ? "&part=1" : ""}`, { method: "DELETE" }).catch(() => null);
+		const res = await fetch(`/api/render?key=${encodeURIComponent(key)}${sound ? "&sound=1" : part ? "&part=1" : ""}`, { method: "DELETE" }).catch(() => null);
 		stoppingRef.current = false;
 		setStopping(false);
 		const data = (await res?.json().catch(() => null)) as { status?: string; error?: string } | null;
@@ -890,7 +959,7 @@ export default function EditPage() {
 			reportError("stop video", error, { key });
 			return;
 		}
-		if (data.status === "stopped") return setRender({ status: "failed", stopped: true, error: "Stopped. Your edits are all here: press Make video when you're ready.", ...(part && { part }) });
+		if (data.status === "stopped") return setRender({ status: "failed", stopped: true, error: "Stopped. Your edits are all here: press Make video when you're ready.", ...(part && { part }), ...(sound && { sound }) });
 		// It had just finished (or failed) as Stop was pressed: show what it is now.
 		const now = (await (await fetch(`/api/render?key=${encodeURIComponent(key)}`)).json().catch(() => null)) as RenderState | null;
 		if (now) setRender(now);
@@ -921,6 +990,13 @@ export default function EditPage() {
 	const silentSeconds = cutSeconds(analysis.cuts);
 	const finalSeconds = analysis.duration - cutSeconds(allCuts(analysis));
 	const filename = named?.key === key ? named.name : shownName(key);
+
+	// After something in History is deleted: what is the newest one now?
+	async function askRender() {
+		const run = renderRun.current;
+		const data = (await (await fetch(`/api/render?key=${encodeURIComponent(key!)}`)).json().catch(() => null)) as RenderState | null;
+		if (data && run === renderRun.current) setRender(data);
+	}
 
 	// The subtitles of the final video as a file, same lines and timing as the preview.
 	async function downloadSrt() {
@@ -969,177 +1045,21 @@ export default function EditPage() {
 		}
 	}
 
-	return (
-		<WatermarkSeed.Provider value={watermarked ? watermarkSeed(key.split("/")[1] ?? "") : null}>
-		<main className="font-sans mx-auto flex min-h-screen max-w-7xl flex-col gap-4 p-4 sm:px-6">
-			{/* A few buttons only: the settings that go together sit in a menu (coach, 7 Nov: the top was crowded, not minimal). */}
-			<header className="flex flex-wrap items-center justify-between gap-3 border-b border-foreground/10 pb-3">
-				<div className="flex min-w-0 flex-col">
-					<div className="flex items-center gap-3">
-						<HomeLogo />
-						<Link href="/projects" className="text-xs text-foreground/60 hover:text-foreground">
-							← My projects
-						</Link>
-					</div>
-					<h1 className="truncate text-lg font-semibold">{filename}</h1>
-					<p className="text-xs text-foreground/60">
-						{clock(analysis.duration)} → {clock(finalSeconds)} · {analysis.cuts.length} silences ({silentSeconds.toFixed(1)}s)
-						{deleted.length > 0 && ` · ${deleted.length} words deleted`}
-						{fixes.length > 0 && ` · ${fixes.length} fixed`}
-						{(analysis.manual?.length ?? 0) > 0 && ` · ${analysis.manual!.length} cut by hand`}
-					</p>
-				</div>
-				<div className="flex flex-wrap items-center justify-end gap-2">
-					<div className="flex items-center">
-						<button
-							onClick={() => restore("past")}
-							disabled={!historySize.past}
-							title="Undo (Ctrl+Z)"
-							aria-label="Undo"
-							className="rounded-l-lg border border-foreground/20 p-2 hover:bg-foreground/5 disabled:opacity-30"
-						>
-							<Undo2 className="h-3.5 w-3.5" aria-hidden />
-						</button>
-						<button
-							onClick={() => restore("future")}
-							disabled={!historySize.future}
-							title="Redo (Ctrl+Shift+Z)"
-							aria-label="Redo"
-							className="-ml-px rounded-r-lg border border-foreground/20 p-2 hover:bg-foreground/5 disabled:opacity-30"
-						>
-							<Redo2 className="h-3.5 w-3.5" aria-hidden />
-						</button>
-					</div>
-					<TemplatesButton
-						look={{ style: subtitle, banners: analysis.banners ?? [], frames: analysis.frames ?? [], layouts: analysis.layouts ?? [] }}
-						seconds={totalFrames(keepSegments(analysis.duration, allCuts(analysis))) / FPS}
-						checkingTakes={readTakes && badTakes.status === "checking"}
-						onUse={applyTemplate}
-					/>
-					<HeaderMenu
-						icon={Scissors}
-						label="Cuts"
-						title="Pace, bad takes, language"
-						badge={badTakes.status !== "failed" && readTakes && badTakes.takes.length && !badTakesCut ? badTakes.takes.length : undefined}
-					>
-						<label className="flex flex-col gap-1" title="How short a pause has to be to stay in the video">
-							<span className="text-xs font-medium text-foreground/60">Pace</span>
-							<select
-								value={analysis.pace ?? "natural"}
-								onChange={(e) => void changePace(e.target.value as Pace)}
-								disabled={paceBusy}
-								className="rounded-md border border-foreground/20 bg-background px-1.5 py-1 text-foreground disabled:opacity-50"
-							>
-								{(Object.keys(PACES) as Pace[]).map((p) => (
-									<option key={p} value={p}>
-										{PACES[p].name} (cuts pauses over {PACES[p].minSilence}s)
-									</option>
-								))}
-							</select>
-							{paceBusy && <span className="text-xs text-foreground/60">Finding silences…</span>}
-						</label>
-						{badTakes.status !== "failed" && (
-							<div className="flex flex-col gap-1">
-								<span className="text-xs font-medium text-foreground/60">Bad takes</span>
-								{!readTakes ? (
-									<button onClick={() => setFindTakes(true)} className="inline-flex items-center gap-1 self-start rounded border border-foreground/20 px-2 py-1 hover:bg-foreground/5">
-										<Sparkles className="h-3 w-3 shrink-0" aria-hidden />
-										Find bad takes
-									</button>
-								) : badTakes.status === "checking" ? (
-									<span className="inline-flex items-center gap-1 text-foreground/60">
-										<Sparkles className="h-3 w-3 shrink-0 animate-pulse" aria-hidden />
-										Looking for bad takes…
-									</span>
-								) : !badTakes.takes.length ? (
-									<span className="text-foreground/60">No bad takes found</span>
-								) : (
-									<button
-										onClick={() => toggleBadTakes(!badTakesCut)}
-										aria-pressed={badTakesCut}
-										title={badTakesCut ? "Bring every bad take back" : "Cut every bad take the AI found. Press again to bring them back"}
-										className={`inline-flex items-center gap-1 self-start rounded border px-2 py-1 ${badTakesCut ? "border-blue-600 bg-blue-600 text-white" : "border-foreground/20 hover:bg-foreground/5"}`}
-									>
-										{badTakesCut ? <Check className="h-3 w-3 shrink-0" aria-hidden /> : <Sparkles className="h-3 w-3 shrink-0" aria-hidden />}
-										{badTakesCut ? `Bad takes cut (${badTakes.takes.length})` : `Cut bad takes (${badTakes.takes.length})`}
-									</button>
-								)}
-							</div>
-						)}
-						<Link href={`/upload?key=${encodeURIComponent(key)}&again=1`} className="text-xs text-foreground/60 underline hover:text-foreground" title="Listen to this video again in another language">
-							Wrong language?
-						</Link>
-					</HeaderMenu>
-					<HeaderMenu icon={Download} label="Export" title="Subtitles files, translations, notifications">
-						<button onClick={() => void downloadSrt()} className="inline-flex items-center gap-1 self-start rounded border border-foreground/20 px-2 py-1 hover:bg-foreground/5">
-							<Download className="h-3 w-3 shrink-0" aria-hidden />
-							Subtitles (.srt)
-						</button>
-						{translatePlan?.on && (
-							<select
-								value=""
-								onChange={(e) => void translateSrt(e.target.value)}
-								disabled={translating !== null}
-								aria-label="Translate subtitles"
-								className="rounded-md border border-foreground/20 bg-background px-1.5 py-1 text-foreground/80 disabled:opacity-60"
-							>
-								<option value="" disabled>
-									{translating ?? "Translate subtitles (.srt)…"}
-								</option>
-								{TRANSLATIONS.map((l) => (
-									<option key={l.code} value={l.code}>
-										{l.name}
-									</option>
-								))}
-							</select>
-						)}
-						<label className="flex items-center gap-2 text-foreground/80">
-							<input type="checkbox" checked={desktopNotify} onChange={(e) => void toggleDesktopNotify(e.target.checked)} />
-							Notify me on my desktop
-						</label>
-					</HeaderMenu>
-					{render.status === "processing" && (
-						<RenderStatus percent={render.percent} part={render.part && `${clock(render.part.start)}–${clock(render.part.end)}`} stopping={stopping} onStop={() => void stopVideo()} />
-					)}
-					<button
-						onClick={() => void makeVideo()}
-						disabled={render.status === "processing"}
-						className="rounded-lg bg-blue-600 px-5 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-					>
-						{render.status === "processing" ? "Making…" : render.status === "done" && !render.part ? "Make video again" : "Make video"}
-					</button>
-				</div>
-			</header>
-
-			{notifyBlocked && (
-				<p className="text-sm text-foreground/60">
-					Your browser is blocking notifications. Click the icon left of the address bar → Notifications → Allow, then tick the box again.
-				</p>
-			)}
-			{saveError && <p className="text-sm text-red-500">{saveError}</p>}
-			{templateUsed && (
-				<div className="flex flex-wrap items-center gap-3 rounded-xl border border-green-600/30 bg-green-600/5 p-3 text-sm">
-					<span>{templateUsed.note}</span>
-					<button
-						onClick={() => {
-							putLook(templateUsed.before);
-							setTemplateUsed(null);
-						}}
-						className="rounded-lg border border-foreground/20 px-3 py-1 hover:bg-foreground/5"
-					>
-						Undo
-					</button>
-					<button onClick={() => setTemplateUsed(null)} className="text-foreground/50 hover:text-foreground" aria-label="Close">
-						<X className="h-4 w-4" aria-hidden />
-					</button>
-				</div>
-			)}
-			{/* Nothing heard, usually the wrong language picked: no script, subtitles or key moments, so say why (coach 26 Nov). */}
-			{analysis.words.length === 0 && (
-				<div className="flex flex-col gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-					<p className="font-medium">
-						No words were heard{analysis.language ? ` in ${LANGUAGES.find((l) => l.code === analysis.language)?.english ?? analysis.language}` : ""}, so there are no subtitles or key moments.
-					</p>
+	// Every notice of the page, for the box in the top row (NoticeBox): the newest last.
+	const notices: Notice[] = [];
+	if (notifyBlocked)
+		notices.push({ id: "notify-blocked", tone: "warn", text: "Your browser is blocking notifications. Click the icon left of the address bar → Notifications → Allow, then tick the box again." });
+	if (saveError) notices.push({ id: `save-${saveError}`, tone: "error", text: saveError });
+	if (analysis.words.length === 0) {
+		// Nothing heard, usually the wrong language picked: no script, subtitles or key moments, so say why (coach 26 Nov).
+		const heard = `No words were heard${analysis.language ? ` in ${LANGUAGES.find((l) => l.code === analysis.language)?.english ?? analysis.language}` : ""}, so there are no subtitles or key moments.`;
+		notices.push({
+			id: "no-words",
+			tone: "warn",
+			text: heard,
+			body: (
+				<div className="flex flex-col gap-1">
+					<p className="font-medium">{heard}</p>
 					<p>
 						If the video is in another language,{" "}
 						<Link href={`/upload?key=${encodeURIComponent(key)}&again=1`} className="underline">
@@ -1148,89 +1068,119 @@ export default function EditPage() {
 						and pick the language spoken in it. {NOT_A_TRANSLATION}
 					</p>
 				</div>
-			)}
-			{dictionaryFixed && (
-				<div className="flex flex-wrap items-center gap-3 rounded-xl border border-green-600/30 bg-green-600/5 p-3 text-sm">
-					<span>
-						Your dictionary fixed {dictionaryFixed.count} {dictionaryFixed.count === 1 ? "word" : "words"} (underlined in green).
-					</span>
-					<button
-						onClick={() => {
-							changeFixes(dictionaryFixed.before);
-							setDictionaryFixed(null);
-						}}
-						className="rounded-lg border border-foreground/20 px-3 py-1 hover:bg-foreground/5"
-					>
-						Undo
-					</button>
-					<button onClick={() => setDictionaryFixed(null)} className="text-foreground/50 hover:text-foreground" aria-label="Close">
-						<X className="h-3 w-3 shrink-0" aria-hidden />
-					</button>
+			),
+		});
+	}
+	const undoButton = (onClick: () => void, label = "Undo") => (
+		<button onClick={onClick} className="mt-1.5 rounded-lg border border-foreground/20 px-3 py-0.5 text-xs hover:bg-foreground/5">
+			{label}
+		</button>
+	);
+	if (templateUsed)
+		notices.push({
+			id: `template-${templateUsed.note}`,
+			tone: "good",
+			text: templateUsed.note,
+			body: (
+				<div>
+					<p>{templateUsed.note}</p>
+					{undoButton(() => {
+						putLook(templateUsed.before);
+						setTemplateUsed(null);
+					})}
 				</div>
-			)}
-			{wantSpelling && !spelling && <p className="text-sm text-foreground/60">The AI is checking the spelling. You can edit meanwhile: it never changes a word you fixed.</p>}
-			{wantSpelling && spelling?.status === "failed" && (
-				<p className="flex flex-wrap items-center gap-2 text-sm text-foreground/60">
-					The AI could not check the spelling this time.
-					<button
-						onClick={() => {
-							setSpelling(null);
-							setSpellingTry((n) => n + 1);
-						}}
-						className="rounded-lg border border-foreground/20 px-3 py-1 hover:bg-foreground/5"
-					>
-						Try again
-					</button>
-				</p>
-			)}
-			{spellingFixed && (
-				<div className="flex flex-wrap items-center gap-3 rounded-xl border border-green-600/30 bg-green-600/5 p-3 text-sm">
-					<span>
-						The AI fixed {spellingFixed.length} {spellingFixed.length === 1 ? "word" : "words"} the speech-to-text got wrong (underlined in green). Click one to change it.{" "}
-						<Link href="/words" className="underline text-foreground/70 hover:text-foreground">Help it get better for everyone</Link>
-					</span>
-					<button
-						onClick={() => {
-							// Only the AI's fixes come off: words fixed by hand since then stay.
-							const ai = (f: Fix) => spellingFixed.some((s) => s.from === f.from && s.to === f.to && s.text === f.text);
-							changeFixes((analysis.fixes ?? []).filter((f) => !ai(f)));
-							setSpellingFixed(null);
-						}}
-						className="rounded-lg border border-foreground/20 px-3 py-1 hover:bg-foreground/5"
-					>
-						Undo
-					</button>
-					<button onClick={() => setSpellingFixed(null)} className="text-foreground/50 hover:text-foreground" aria-label="Close">
-						<X className="h-3 w-3 shrink-0" aria-hidden />
-					</button>
+			),
+			onClose: () => setTemplateUsed(null),
+		});
+	if (dictionaryFixed) {
+		const text = `Your dictionary fixed ${dictionaryFixed.count} ${dictionaryFixed.count === 1 ? "word" : "words"} (underlined in green).`;
+		notices.push({
+			id: "dictionary-fixed",
+			tone: "good",
+			text,
+			body: (
+				<div>
+					<p>{text}</p>
+					{undoButton(() => {
+						changeFixes(dictionaryFixed.before);
+						setDictionaryFixed(null);
+					})}
 				</div>
-			)}
-			{/* The plain rule's own notice is only for when the AI could not read the video: it mistakes lists for retries. */}
-			{takesFound && badTakes.status === "failed" && (
-				<div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
-					<span>
-						{takesFound.count === 1 ? "A sentence" : `${takesFound.count} sentences`} may have been said more than once. Nothing was cut. They are underlined
-						in the script: check them, or pick a take with the repeat mark on the timeline.
-					</span>
-					<button
-						onClick={() => {
-							changeDeleted(takesFound.withoutTakes);
-							setTakesFound(null);
-						}}
-						className="rounded-lg border border-foreground/20 px-3 py-1 hover:bg-foreground/5"
-					>
-						Cut them all
-					</button>
-					<button onClick={() => setTakesFound(null)} className="text-foreground/50 hover:text-foreground" aria-label="Close">
-						<X className="h-3 w-3 shrink-0" aria-hidden />
-					</button>
+			),
+			onClose: () => setDictionaryFixed(null),
+		});
+	}
+	if (wantSpelling && !spelling) notices.push({ id: "spelling-checking", text: "The AI is checking the spelling. You can edit meanwhile: it never changes a word you fixed." });
+	if (wantSpelling && spelling?.status === "failed")
+		notices.push({
+			id: "spelling-failed",
+			tone: "warn",
+			text: "The AI could not check the spelling this time.",
+			body: (
+				<div>
+					<p>The AI could not check the spelling this time.</p>
+					{undoButton(() => {
+						setSpelling(null);
+						setSpellingTry((n) => n + 1);
+					}, "Try again")}
 				</div>
-			)}
-			{render.status === "processing" && <p className="-mt-2 text-right text-xs text-foreground/55">Keep editing or switch tabs, you&apos;ll hear a ding when it&apos;s ready.</p>}
-			{render.status === "failed" && (
-				<p className={`text-sm ${render.stopped ? "text-foreground/60" : "text-red-500"}`}>
-					{render.part ? `This part could not be made: ${render.error}` : render.error}
-					{render.part && render.wholeUrl && (
+			),
+		});
+	if (spellingFixed) {
+		const text = `The AI fixed ${spellingFixed.length} ${spellingFixed.length === 1 ? "word" : "words"} the speech-to-text got wrong (underlined in green). Click one to change it.`;
+		notices.push({
+			id: "spelling-fixed",
+			tone: "good",
+			text,
+			body: (
+				<div>
+					<p>
+						{text}{" "}
+						<Link href="/words" className="underline text-foreground/70 hover:text-foreground">
+							Help it get better for everyone
+						</Link>
+					</p>
+					{undoButton(() => {
+						// Only the AI's fixes come off: words fixed by hand since then stay.
+						const ai = (f: Fix) => spellingFixed.some((s) => s.from === f.from && s.to === f.to && s.text === f.text);
+						changeFixes((analysis.fixes ?? []).filter((f) => !ai(f)));
+						setSpellingFixed(null);
+					})}
+				</div>
+			),
+			onClose: () => setSpellingFixed(null),
+		});
+	}
+	// The plain rule's own notice is only for when the AI could not read the video: it mistakes lists for retries.
+	if (takesFound && badTakes.status === "failed") {
+		const text = `${takesFound.count === 1 ? "A sentence" : `${takesFound.count} sentences`} may have been said more than once. Nothing was cut. They are underlined in the script: check them, or pick a take with the repeat mark on the timeline.`;
+		notices.push({
+			id: "takes-found",
+			tone: "warn",
+			text,
+			body: (
+				<div>
+					<p>{text}</p>
+					{undoButton(() => {
+						changeDeleted(takesFound.withoutTakes);
+						setTakesFound(null);
+					}, "Cut them all")}
+				</div>
+			),
+			onClose: () => setTakesFound(null),
+		});
+	}
+	if (render.status === "processing") notices.push({ id: "making", text: "Keep editing or switch tabs, you'll hear a ding when it's ready." });
+	if (render.status === "failed") {
+		const text = render.part ? `This part could not be made: ${render.error}` : render.sound && !render.stopped ? `The MP3 could not be made: ${render.error}` : (render.error ?? "");
+		notices.push({
+			id: `failed-${text}`,
+			tone: render.stopped ? "info" : "error",
+			text,
+			body: (
+				<p>
+					{text}
+					{(render.part || render.sound) && render.wholeUrl && (
 						<>
 							{" "}
 							<a href={render.wholeUrl} target="_blank" rel="noreferrer" className="text-foreground/70 underline">
@@ -1239,40 +1189,182 @@ export default function EditPage() {
 						</>
 					)}
 				</p>
-			)}
-			{render.status === "done" && render.videoUrl && (
-				<div className="flex flex-wrap items-center gap-3 rounded-xl border border-green-600/30 bg-green-600/5 p-3 text-sm">
-					<span>{render.part ? `Your part (${clock(render.part.start)}–${clock(render.part.end)}) is ready!` : "Your video is ready!"}</span>
-					<button onClick={() => setShowReady(true)} className="rounded-lg bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700">
-						Watch
-					</button>
-					<a href={render.downloadUrl} className="rounded-lg border border-foreground/20 px-3 py-1.5 font-medium hover:bg-foreground/5">
-						Download {render.part ? "part" : "video"}
-					</a>
-					<span className="text-xs text-foreground/50">{render.part ? "Only this part. Make video makes the whole video." : "Changed something after this? Press Make video again."}</span>
-					{unchanged && (
-						<span className="flex items-center gap-2 text-xs text-foreground/60">
-							Nothing changed since this one, so it wasn&apos;t made again.
-							<button onClick={() => void makeVideo(render.part, true)} className="underline hover:text-foreground">
-								Make it again anyway
-							</button>
-						</span>
-					)}
-					{render.part && render.wholeUrl && (
-						<span className="flex items-center gap-2 text-xs">
-							Your whole video from before:
-							<a href={render.wholeUrl} target="_blank" rel="noreferrer" className="underline">
-								Watch
-							</a>
-							<a href={render.wholeDownloadUrl} className="underline">
-								Download
-							</a>
-						</span>
-					)}
+			),
+		});
+	}
+	// No card for what was made (coach 2 Dec): its window opens when it is ready, and History keeps every one. Only a
+	// press that changed nothing says so, with the way to make it anyway.
+	if (render.status === "done" && unchanged)
+		notices.push({
+			id: "unchanged",
+			text: "Nothing changed since the last one, so it wasn't made again. It is in History.",
+			body: (
+				<div>
+					<p>Nothing changed since the last one, so it wasn&apos;t made again. It is in History.</p>
+					{undoButton(() => void makeVideo(render.part, true, Boolean(render.sound)), "Make it again anyway")}
 				</div>
-			)}
+			),
+		});
 
-			{showReady && render.status === "done" && render.videoUrl && <VideoReady videoUrl={render.videoUrl} downloadUrl={render.downloadUrl} videoKey={key} onClose={closeReady} part={render.part && `${clock(render.part.start)}–${clock(render.part.end)}`} />}
+
+	return (
+		<WatermarkSeed.Provider value={watermarked ? watermarkSeed(key.split("/")[1] ?? "") : null}>
+		<main className="glass-ui font-sans mx-auto flex min-h-screen max-w-7xl flex-col gap-4 p-4 sm:px-6">
+			<RangeFill />
+			{/* The top (coach 2 Dec, from a drawing): My files, Brand kit, Templates, bad takes and Make video in one row;
+			    under them Original, Cut Vibe and the video's shape. */}
+			<header className="flex flex-wrap items-start justify-between gap-3 border-b border-foreground/10 pb-3">
+				<div className="flex min-w-0 flex-col">
+					<div className="flex items-center gap-3">
+						<HomeLogo />
+						<Link href="/projects" className="text-xs text-foreground/60 hover:text-foreground">
+							← My projects
+						</Link>
+					</div>
+					<h1 className="max-w-[22rem] truncate text-lg font-semibold">{filename}</h1>
+					<p className="max-w-[22rem] text-xs text-foreground/60">
+						{clock(analysis.duration)} → {clock(finalSeconds)} · {analysis.cuts.length} silences ({silentSeconds.toFixed(1)}s)
+						{deleted.length > 0 && ` · ${deleted.length} words deleted`}
+						{fixes.length > 0 && ` · ${fixes.length} fixed`}
+						{(analysis.manual?.length ?? 0) > 0 && ` · ${analysis.manual!.length} cut by hand`}
+					</p>
+				</div>
+				<div className="flex flex-1 flex-col items-end gap-2">
+					<div className="flex flex-wrap items-start justify-end gap-2">
+						<div className="flex items-center">
+							<button
+								onClick={() => restore("past")}
+								disabled={!historySize.past}
+								title="Undo (Ctrl+Z)"
+								aria-label="Undo"
+								className="rounded-l-lg border border-foreground/20 p-2.5 hover:bg-foreground/5 disabled:opacity-30"
+							>
+								<Undo2 className="h-3.5 w-3.5" aria-hidden />
+							</button>
+							<button
+								onClick={() => restore("future")}
+								disabled={!historySize.future}
+								title="Redo (Ctrl+Shift+Z)"
+								aria-label="Redo"
+								className="-ml-px rounded-r-lg border border-foreground/20 p-2.5 hover:bg-foreground/5 disabled:opacity-30"
+							>
+								<Redo2 className="h-3.5 w-3.5" aria-hidden />
+							</button>
+						</div>
+						<span ref={setPanelSlot} className="contents" />
+						<TemplatesButton
+							look={{ style: subtitle, banners: analysis.banners ?? [], frames: analysis.frames ?? [], layouts: analysis.layouts ?? [] }}
+							seconds={totalFrames(keepSegments(analysis.duration, allCuts(analysis))) / FPS}
+							checkingTakes={readTakes && badTakes.status === "checking"}
+							onUse={applyTemplate}
+						/>
+						{render.status === "processing" && (
+							<RenderStatus percent={render.percent} part={render.part && `${clock(render.part.start)}–${clock(render.part.end)}`} stopping={stopping} onStop={() => void stopVideo()} />
+						)}
+						<MakeButtons
+							kind={makeKind}
+							onKind={setMakeKind}
+							busy={render.status === "processing"}
+							label={
+								render.status === "processing"
+									? "Making…"
+									: makeKind === "sound"
+										? "Make MP3"
+										: makeKind === "both"
+											? "Make video + MP3"
+										: render.status === "done" && !render.part && !render.sound
+											? "Make video again"
+											: "Make video"
+							}
+							onMake={() => {
+								both.current = makeKind === "both" ? "video" : null;
+								void makeVideo();
+							}}
+							onHistory={() => setShowHistory(true)}
+							settings={exportSettings}
+							onSettings={changeExport}
+						>
+							<div className="flex flex-col gap-2 border-t border-foreground/10 pt-2">
+								<button onClick={() => void downloadSrt()} className="inline-flex items-center gap-1 self-start rounded border border-foreground/20 px-2 py-1 hover:bg-foreground/5">
+									<Download className="h-3 w-3 shrink-0" aria-hidden />
+									Subtitles file (.srt)
+								</button>
+								{translatePlan?.on && (
+									<select
+										value=""
+										onChange={(e) => void translateSrt(e.target.value)}
+										disabled={translating !== null}
+										aria-label="Translate subtitles"
+										className="rounded-md border border-foreground/20 bg-background px-1.5 py-1 text-foreground/80 disabled:opacity-60"
+									>
+										<option value="" disabled>
+											{translating ?? "Translate subtitles (.srt)…"}
+										</option>
+										{TRANSLATIONS.map((l) => (
+											<option key={l.code} value={l.code}>
+												{l.name}
+											</option>
+										))}
+									</select>
+								)}
+								<label className="flex items-center gap-2 text-foreground/80">
+									<input type="checkbox" checked={desktopNotify} onChange={(e) => void toggleDesktopNotify(e.target.checked)} />
+									Notify me on my desktop
+								</label>
+							</div>
+						</MakeButtons>
+					</div>
+					{/* Coach 2 Dec (later): the notices in one box in front of Bad takes, Bad takes in front of Cut Vibe and quieter than
+					    Make video, a little room before the shapes; Original went to the timeline. */}
+					<div className="flex w-full flex-wrap items-start justify-end gap-x-4 gap-y-2">
+						<NoticeBox notices={notices} />
+						<div className="flex flex-col items-center gap-1">
+							<button
+								onClick={() => (!readTakes ? setFindTakes(true) : toggleBadTakes(!badTakesCut))}
+								disabled={badTakes.status === "failed" || (readTakes && (badTakes.status === "checking" || !badTakes.takes.length))}
+								aria-pressed={badTakesCut}
+								title={
+									badTakes.status === "failed"
+										? "The AI could not look for bad takes this time"
+										: !readTakes
+											? "Let the AI look for sentences said badly and said again"
+											: badTakesCut
+												? "Bring every bad take back"
+												: "Cut every bad take the AI found. Press again to bring them back"
+								}
+								className="g-link inline-flex items-center gap-1.5 rounded-lg px-1 py-1 text-xs text-foreground/60 hover:text-foreground disabled:opacity-50"
+							>
+								{badTakesCut ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <Sparkles className={`h-3.5 w-3.5 shrink-0 ${readTakes && badTakes.status === "checking" ? "animate-pulse" : ""}`} aria-hidden />}
+								{badTakes.status === "failed"
+									? "Bad takes"
+									: !readTakes
+										? "Find bad takes"
+										: badTakes.status === "checking"
+											? "Looking…"
+											: !badTakes.takes.length
+												? "No bad takes"
+												: badTakesCut
+													? `Bad takes cut (${badTakes.takes.length})`
+													: `Cut bad takes (${badTakes.takes.length})`}
+							</button>
+							<Link href={`/upload?key=${encodeURIComponent(key)}&again=1`} className="text-xs text-foreground/70 underline hover:text-foreground" title="Listen to this video again in another language">
+								Wrong language?
+							</Link>
+						</div>
+						{/* As far from Cut Vibe as Cut Vibe is from the shapes (coach 2 Dec). */}
+						<span aria-hidden className="mx-2 hidden h-8 w-px self-center bg-foreground/15 sm:block" />
+						<div className="pt-1">
+							<CutVibe pace={analysis.pace ?? "natural"} busy={paceBusy} onChange={(pace) => void changePace(pace)} />
+						</div>
+						<span aria-hidden className="mx-2 hidden h-8 w-px self-center bg-foreground/15 sm:block" />
+						<ShapeButtons style={subtitle} onChange={changeSubtitle} />
+					</div>
+				</div>
+			</header>
+
+			{showHistory && <HistoryBox videoKey={key} onClose={closeHistory} onDeleted={() => void askRender()} />}
+
+			{showReady && render.status === "done" && render.videoUrl && <VideoReady videoUrl={render.videoUrl} downloadUrl={render.downloadUrl} videoKey={key} onClose={closeReady} part={render.part && `${clock(render.part.start)}–${clock(render.part.end)}`} sound={render.sound} />}
 
 			<ScriptView
 				videoKey={key}
@@ -1315,6 +1407,8 @@ export default function EditPage() {
 				takesApplied={analysis.takesApplied ?? false}
 				onTakesApplied={takesApplied}
 				suggested={badTakes.status === "failed" ? null : new Set(readTakes ? badWords : [])}
+				panelSlot={panelSlot}
+				language={analysis.language}
 			/>
 		</main>
 		</WatermarkSeed.Provider>

@@ -1,0 +1,55 @@
+"use client";
+
+import { svgPath } from "@/lib/graphic-shapes";
+import type { Graphic } from "@/lib/graphics";
+import { type TopicsGraphic, topicsFrame } from "@/lib/topics";
+
+type Face = { family: string; weight: number; em: number };
+
+// The Topics lists over the preview (lib/topics.ts), as topics_events in render.py draws them: under the arrows and
+// lines, over the banners; every list's shapes first, then every list's letters (two layers there). Letters as Cutout's
+// text is drawn (a row as tall as its size, its middle on the place), so they sit where libass puts them (middle_shift);
+// each list in its own font (face), stretched (sx, sy) and cut (clip, Unroll) as \fscx, \fscy and \clip do there.
+export function TopicsLayer({ graphics, time, width, height, face }: { graphics: Graphic[]; time: number; width: number; height: number; face: (g: TopicsGraphic) => Face }) {
+	const frames = graphics.filter((g): g is TopicsGraphic => g.kind === "topics").map((g) => ({ id: g.id, face: face(g), ...topicsFrame(g, time, width, height) }));
+	if (!frames.some((f) => f.shapes.length || f.texts.length)) return null;
+	return (
+		<div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+			<svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} style={{ position: "absolute", left: 0, top: 0, overflow: "hidden" }}>
+				{frames.flatMap((f) => f.shapes.map((s) => <path key={`${f.id}-${s.id}`} d={svgPath([s.points])} fill={s.color} fillOpacity={s.opacity} />))}
+			</svg>
+			{frames.flatMap((f) =>
+				f.texts.map((t) => {
+					const letters = (
+						<div
+							key={`${f.id}-${t.id}`}
+							style={{
+								position: "absolute",
+								left: t.x,
+								top: t.y,
+								transform: `translate(${t.anchor === "center" ? "-50%" : "0"}, -50%) scale(${t.sx}, ${t.sy})`,
+								transformOrigin: t.anchor === "center" ? "50% 50%" : "0 50%",
+								whiteSpace: "pre",
+								fontFamily: f.face.family,
+								fontWeight: f.face.weight,
+								fontSize: t.size / f.face.em,
+								lineHeight: `${t.size}px`,
+								color: t.color,
+								opacity: t.opacity,
+							}}
+						>
+							{t.text}
+						</div>
+					);
+					return t.clip ? (
+						<div key={`${f.id}-${t.id}`} style={{ position: "absolute", inset: 0, clipPath: `inset(0px ${width - t.clip[1]}px 0px ${t.clip[0]}px)` }}>
+							{letters}
+						</div>
+					) : (
+						letters
+					);
+				}),
+			)}
+		</div>
+	);
+}

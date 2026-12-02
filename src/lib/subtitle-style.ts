@@ -59,6 +59,14 @@ export type SubtitleStyle = {
 };
 
 export type SubtitleSpot = { start: number; end: number; position: number };
+// subAt: the subtitles' height while this thing shows (a banner, Frame Me, Layout, a Cutout text or picture), kept on
+// the thing itself so it goes where the thing goes and goes when it goes (coach 2 Dec; it was a Split at each of its ends
+// and a spot between them, which stayed behind on the timeline). Left out: as the rest. withItemSpots in timeline.ts.
+export type SubtitlePlace = { subAt?: number };
+export const readSubAt = (raw: object): SubtitlePlace => {
+	const at = (raw as { subAt?: unknown }).subAt;
+	return typeof at === "number" && Number.isFinite(at) ? { subAt: Math.round(Math.min(LIMITS.position.max, Math.max(LIMITS.position.min, at)) * 1000) / 1000 } : {};
+};
 const MAX_SPLITS = 200;
 function readSplits(value: unknown) {
 	if (!Array.isArray(value)) return [];

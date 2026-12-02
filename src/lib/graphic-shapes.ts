@@ -3,10 +3,11 @@
 // random: the same style always gives the same points. The final video's twin is not written yet (modal_app/render.py).
 
 export type Point = [number, number];
-export type ArrowStyle = "classic" | "hand" | "brush" | "curved" | "sharp" | "dashed";
+export type ArrowStyle = "classic" | "loop" | "hand" | "brush" | "curved" | "sharp" | "dashed";
 
 export const ARROW_STYLES: Record<ArrowStyle, { name: string }> = {
 	classic: { name: "Classic" },
+	loop: { name: "Marker loop" }, // a felt-pen arrow with one loop on its way (coach 30 Nov)
 	hand: { name: "Pointing hand" },
 	brush: { name: "Brush" },
 	curved: { name: "Curved" },
@@ -31,6 +32,7 @@ const clockwise = (polygon: Point[]) => {
 	return area >= 0 ? polygon : [...polygon].reverse();
 };
 const finish = (list: Point[][]): Point[][] => list.map((polygon) => clockwise(polygon.map(([x, y]): Point => [tenth(x), tenth(y)])));
+const clockwiseAll = (list: Point[][]) => list.map(clockwise);
 const solid = (...list: Point[][]): GraphicShape => ({ fill: finish(list), marks: [] });
 // A straight shaft with a head on it: half its thickness, where the head's back corners are and how far out they reach.
 const headed = (half: number, back: number, reach: number, neck = back): Point[] => [
@@ -148,13 +150,98 @@ function curved(): GraphicShape {
 	return solid([...edge(-1), ...edge(1).reverse()], head);
 }
 
-// The outline pointing right, to be turned to `angle` (degrees, clockwise). A hand that will point leftwards is mirrored
-// first, so its thumb stays on top instead of turning upside down.
+// A pen's stroke along a path, as flat pieces that overlap (all wound one way, so they paint as one): a four-cornered
+// piece for each step and a round dab at each corner. share (0..1): how much of the way the pen has gone.
+function inked(path: Point[], half: number, share: number, corners: number): Point[][] {
+	const steps = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1]));
+	const upTo = Math.min(1, Math.max(0, share)) * steps.reduce((a, b) => a + b, 0);
+	if (upTo <= 0) return [];
+	const dab = ([x, y]: Point): Point[] => Array.from({ length: corners }, (_, i): Point => [x + half * Math.cos((i * 2 * Math.PI) / corners), y + half * Math.sin((i * 2 * Math.PI) / corners)]);
+	const out: Point[][] = [dab(path[0])];
+	let gone = 0;
+	for (let i = 0; i < steps.length && gone < upTo - 1e-6; i++) {
+		const long = steps[i];
+		if (long <= 1e-6) continue;
+		const [a, b] = [path[i], path[i + 1]];
+		const part = Math.min(1, (upTo - gone) / long);
+		const end: Point = [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part];
+		const [nx, ny] = [(-(b[1] - a[1]) / long) * half, ((b[0] - a[0]) / long) * half];
+		out.push([[a[0] + nx, a[1] + ny], [end[0] + nx, end[1] + ny], [end[0] - nx, end[1] - ny], [a[0] - nx, a[1] - ny]], dab(end));
+		gone += long;
+	}
+	return out;
+}
+
+// The felt-pen arrow's two strokes: the shaft, going once round on its way, then the head in one movement.
+const LOOP_SHAFT: Point[] = Array.from({ length: 49 }, (_, i): Point => {
+	const t = i / 48;
+	const turn = 2 * Math.PI * Math.min(1, Math.max(0, (t - 0.22) / 0.52));
+	return [-474 + 948 * t + 150 * Math.sin(turn), 70 - 30 * t - 150 * (1 - Math.cos(turn))];
+});
+const LOOP_HEAD: Point[] = [[322, -92], [474, 40], [330, 196]];
+const LOOP_HALF = 26;
+const LOOP_SHAFT_SHARE = 0.72; // of the drawing's time; the head gets the rest
+
+// Mirrored top to bottom, still wound the same way.
+const flipped = (list: Point[][]) => list.map((polygon) => clockwise(polygon.map(([x, y]): Point => [x, y === 0 ? 0 : -y])));
+const leftwards = (angle: number) => {
+	const turned = ((angle % 360) + 360) % 360;
+	return turned > 90 && turned < 270;
+};
+
+// The part of a polygon left of x = cut.
+function leftOf(polygon: Point[], cut: number): Point[] {
+	const out: Point[] = [];
+	for (let i = 0; i < polygon.length; i++) {
+		const [a, b] = [polygon[i], polygon[(i + 1) % polygon.length]];
+		if (a[0] <= cut) out.push(a);
+		if ((a[0] <= cut) !== (b[0] <= cut)) out.push([cut, a[1] + ((b[1] - a[1]) * (cut - a[0])) / (b[0] - a[0])]);
+	}
+	return out;
+}
+
+// The Draw appearance (coach 30 Nov: written by hand until it is an arrow), `p` (0..1) of the way through. pen: what the
+// pen has traced, in the arrow's colour. fill: the arrow itself so far, `solid` of the way in, with its marks.
+// - Marker loop is its own strokes, drawn in order.
+// - Brush is painted from the tail to the tip.
+// - The others: a pen traces their outline (three quarters of the time), then they fill in.
+const TRACE_SHARE = 0.75;
+const TRACE_HALF = 11;
+export function arrowDrawing(style: ArrowStyle, angle: number, p: number): { pen: Point[][]; fill: Point[][]; marks: Point[][]; solid: number } {
+	const whole = arrowShape(style, angle);
+	if (p >= 1) return { pen: [], fill: whole.fill, marks: whole.marks, solid: 1 };
+	if (style === "loop") {
+		const so = finish([...inked(LOOP_SHAFT, LOOP_HALF, p / LOOP_SHAFT_SHARE, 12), ...inked(LOOP_HEAD, LOOP_HALF, (p - LOOP_SHAFT_SHARE) / (1 - LOOP_SHAFT_SHARE), 12)]);
+		return { pen: [], fill: leftwards(angle) ? flipped(so) : so, marks: [], solid: 1 };
+	}
+	if (style === "brush") {
+		const cut = -500 + 1000 * Math.max(0, p);
+		return { pen: [], fill: whole.fill.map((polygon) => leftOf(polygon, cut)).filter((polygon) => polygon.length > 2), marks: [], solid: 1 };
+	}
+	const closed = whole.fill.map((polygon) => [...polygon, polygon[0]]);
+	const lengths = closed.map((path) => path.slice(1).reduce((sum, q, i) => sum + Math.hypot(q[0] - path[i][0], q[1] - path[i][1]), 0));
+	let left = Math.min(1, Math.max(0, p / TRACE_SHARE)) * lengths.reduce((a, b) => a + b, 0);
+	const pen: Point[][] = [];
+	for (let i = 0; i < closed.length && left > 0; i++) {
+		pen.push(...inked(closed[i], TRACE_HALF, left / lengths[i], 8));
+		left -= lengths[i];
+	}
+	const q = Math.min(1, Math.max(0, (p - TRACE_SHARE) / (1 - TRACE_SHARE)));
+	const solid = q * q * (3 - 2 * q);
+	return { pen: clockwiseAll(pen), fill: solid > 0 ? whole.fill : [], marks: solid > 0 ? whole.marks : [], solid };
+}
+
+// The outline pointing right, to be turned to `angle` (degrees, clockwise). A hand or a looped arrow that will point
+// leftwards is mirrored first, so the thumb, and the loop, stay on top instead of turning upside down.
 export function arrowShape(style: ArrowStyle, angle = 0): GraphicShape {
 	const turned = ((angle % 360) + 360) % 360;
 	switch (style) {
 		case "classic":
 			return solid(headed(55, 170, 175));
+		case "loop": {
+			const shape = solid(...inked(LOOP_SHAFT, LOOP_HALF, 1, 12), ...inked(LOOP_HEAD, LOOP_HALF, 1, 12));
+			return leftwards(angle) ? { fill: flipped(shape.fill), marks: [] } : shape;
+		}
 		case "hand": {
 			const shape = hand();
 			if (turned <= 90 || turned >= 270) return shape;

@@ -62,7 +62,8 @@ export type Segment = { from: number; trim: number; frames: number };
 // moves that stretch's subtitles only. position = where that stretch's subtitles were moved to, if they were.
 // afterPause: the first line, or one said after a pause (POP_PAUSE): only these pop in (motion.ts).
 // shrink: one word (or number) wider than a whole row, drawn this much smaller; every other line is the set size.
-export type Line = { from: number; to: number; text: string; parts: { text: string; from: number }[]; row2?: number; piece?: [number, number]; position?: number; afterPause?: boolean; shrink?: number };
+// onMove: the line shows while a thing with its own subtitle height does: dragging it moves that thing's (ScriptView).
+export type Line = { from: number; to: number; text: string; parts: { text: string; from: number }[]; row2?: number; piece?: [number, number]; position?: number; afterPause?: boolean; shrink?: number; onMove?: (position: number) => void };
 
 // How much room a subtitle row has and how wide words are in it, in px of the final video, measured by the preview with
 // the very font (useSubtitleFit in PlayerFrame). With it a line holds only what fits on its row at the set size, and
@@ -123,6 +124,19 @@ export const stretchPlace = (spots: SubtitleSpot[] | undefined, start: number, s
 	const a = toSourceSeconds(start, segments) + 0.01;
 	return spots?.find((s) => a >= s.start && a < s.end)?.position ?? null;
 };
+
+// Things with a subtitle height of their own (subAt, lib/subtitle-style.ts): start / end are seconds of the final video.
+export type PlacedItem = { id: string; start: number; end: number; subAt?: number };
+const placed = (items: PlacedItem[]) => items.filter((i) => i.subAt !== undefined).sort((a, b) => a.start - b.start);
+// Where two show at once, the one that began later has the say. Same answer for the preview and the video.
+export const subtitleOwner = (items: PlacedItem[], at: number) => placed(items).findLast((i) => at >= i.start && at < i.end);
+
+// The style's Splits and spots with each such thing's stretch laid over them (as placeStretch does), worked out afresh
+// every time from where the things are now: nothing is kept on the timeline. The preview and Make video (api/render,
+// which hands render.py the result) both call this, so render.py needs to know nothing about it.
+export function withItemSpots<S extends { splits?: number[]; spots?: SubtitleSpot[] }>(style: S, items: PlacedItem[], segments: Segment[]): S {
+	return placed(items).reduce((sub, item) => ({ ...sub, ...placeStretch(sub, item.start, item.end, segments, item.subAt!) }), style);
+}
 
 // A hundredth of a second in, so a line starting exactly on a Split counts as after it. Same as source_at in render.py.
 function lineSource(frame: number, segments: Segment[]) {

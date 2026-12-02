@@ -785,31 +785,72 @@ def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16"
     return events
 
 
-# ---- Motion graphics (src/lib/graphics.ts, graphic-shapes.ts, graphic-timing.ts): so far the arrows. Every function
-# here has a twin there under the web name; npm run check compares what they give.
+# ---- Motion graphics (src/lib/graphics.ts, graphic-shapes.ts, line-shapes.ts, graphic-timing.ts): the arrows and the
+# Highlight lines. Every function here has a twin there under the web name; npm run check compares what they give.
 GRAPHIC = {"fade": 0.25, "bounce": 0.12, "beat": 0.6, "size": (0.05, 1.5), "edge": (0, 40)}
 GRAPHIC_SLIDE = [(0, 1), (0.12, 0.45), (0.24, 0.15), (0.4, 0)]  # SLIDE in graphics.ts
 GRAPHIC_BEAT = [(0, 0), (0.25, 0.7), (0.5, 1), (0.75, 0.7)]  # BEAT in graphics.ts
 GRAPHIC_TIMING = {"mode": "to-end", "times": 1, "show": 1.5, "gap": 3}  # ARROW_TIMING
 SHINE = {"after": 0.25, "long": 0.8, "every": 1.6, "bands": [(0.64, 0.07), (0.54, 0.08), (0.45, 0.08), (0.36, 0.09), (0.28, 0.1), (0.2, 0.11), (0.13, 0.12), (0.07, 0.14)]}  # SHINE in graphics.ts
-GRAPHIC_ANIMS = ("slide", "bounce", "reflect")
+GRAPHIC_ANIMS = ("slide", "draw", "bounce", "reflect")
+ARROW_DRAW = 0.9  # seconds Draw takes (graphics.ts)
 GRAPHIC_LIMITS = {"times": (1, 50), "show": (0.5, 120), "gap": (0, 60)}  # GRAPHIC_TIMES, GRAPHIC_SHOW, GRAPHIC_GAP
-ARROW_STYLES = ("classic", "hand", "brush", "curved", "sharp", "dashed")
+ARROW_STYLES = ("classic", "loop", "hand", "brush", "curved", "sharp", "dashed")
+LOOP_HALF, LOOP_SHAFT_SHARE, TRACE_SHARE, TRACE_HALF = 26, 0.72, 0.75, 11  # graphic-shapes.ts
 GRAPHIC_LAYER = 50  # over every banner (3..43), under the channel name or logo (LOGO_LAYER)
 MAX_GRAPHICS = 20
+# Topics lists (src/lib/topics.ts): over the banners, under the arrows and lines. Every list's shapes on one layer and
+# every list's letters on the next, as TopicsLayer draws them in the preview.
+TOPICS_LAYER = 44
+TOPICS = {"max": 10, "maxText": 40, "maxCue": 24, "size": (0.4, 1), "text": (24, 140), "enter": 0.4, "fade": 0.25, "all": 0.08, "jelly": 0.75, "flash": 0.3, "shade": 0.7, "tint": 0.6}
+TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, corners, numbers) each look starts with
+    "cards": ("#FFFFFF", "#111111", "#FFE600", "pop", 0.6, True),
+    "plain": ("#FFFFFF", "#111111", "#2F80ED", "slide", 0.3, False),
+    "pyramid": ("#FFFFFF", "#111111", "#FF8A3D", "rise", 0, True),
+    "funnel": ("#FFFFFF", "#111111", "#4ADE80", "pop", 0, True),
+    "tag": ("#FFFFFF", "#111111", "#F2477E", "board", 0, False),
+    "path": ("#FFFFFF", "#111111", "#A78BFA", "slide", 0, True),
+}
+TOPIC_OLD_LAYOUTS = {"bars": "plain", "ring": "tag"}  # OLD_LAYOUTS in topics.ts: the looks' names before 2 Dec's second round
+TOPIC_MOTIONS = ("pop", "slide", "rise", "board", "turn", "unroll", "flash", "jelly")
+TOPIC_ROUND, TOPIC_CIRCLE = 6, 32  # corners: ROUND and CIRCLE in topics.ts
+LINE = {"thick": (2, 120), "opacity": (0.2, 1)}  # LINE in graphics.ts
+LINE_STYLES = ("marker", "marker-chisel", "marker-highlight", "marker-double", "pencil-2b", "pencil-ee", "pencil-sketch", "pencil-crayon", "solid", "nib", "dash-square", "dash-round")
+LINE_DRAW = {"ltr": 0.5, "rtl": 0.5, "fade": 0.8, "scribble": 0.9, "zigzag": 0.7, "wave": 0.7}  # LINE_DRAW in line-shapes.ts
+LINE_TIMING = {"mode": "to-end", "times": 1, "show": 3, "gap": 3}  # LINE_TIMING in graphic-timing.ts
+LINE_NIB_THIN, LINE_PIECES, LINE_DASH_SMALLEST = 0.25, 24, 16  # line-shapes.ts
+LINE_GRAIN_SEED = 20261202  # GRAIN_SEED in line-shapes.ts
+LINE_GRAIN_SMALLEST = 28  # GRAIN_SMALLEST
 
 
-def read_timing(value) -> dict:
+def _spread(count: int, across: float, wide: float, grain: dict) -> list:
+    return [{"at": (i / (count - 1) - 0.5) * across, "wide": wide, "taper": True, "grain": grain} for i in range(count)]
+
+
+# STRANDS in line-shapes.ts: the newer line styles, as strands side by side (shares of the line's thickness).
+LINE_STRANDS = {
+    "marker-chisel": [{"at": 0, "wide": 1.2, "slant": 0.55}],
+    "marker-highlight": [{"at": 0, "wide": 2.4, "slant": 0.25}],
+    "marker-double": [{"at": -0.42, "wide": 0.36, "round": True}, {"at": 0.42, "wide": 0.36, "round": True}],
+    "pencil-2b": _spread(6, 0.66, 0.17, {"dash": (5, 16), "gap": (0.05, 0.5), "shake": 0.05, "lean": 0.14}),
+    "pencil-ee": _spread(9, 1.15, 0.2, {"dash": (3, 11), "gap": (0.05, 0.45), "shake": 0.07, "lean": 0.2}),
+    "pencil-sketch": [{"at": -0.32, "wide": 0.17, "tilt": 0.55, "taper": True}, {"at": 0.04, "wide": 0.24, "tilt": -0.18, "taper": True}, {"at": 0.34, "wide": 0.14, "tilt": -0.6, "taper": True}],
+    "pencil-crayon": _spread(7, 1.15, 0.27, {"dash": (1, 3.4), "gap": (0.05, 0.55), "shake": 0.1, "lean": 0.24}),
+    "solid": [{"at": 0, "wide": 1}],
+}
+
+
+def read_timing(value, other: dict = GRAPHIC_TIMING) -> dict:
     """readTiming in graphic-timing.ts."""
     raw = value if isinstance(value, dict) else {}
 
     def within(name: str) -> float:
         n, (low, high) = raw.get(name), GRAPHIC_LIMITS[name]
         if isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n):
-            return GRAPHIC_TIMING[name]
+            return other[name]
         return js_round(min(high, max(low, n)) * 10) / 10
 
-    mode = raw.get("mode") if raw.get("mode") in ("times", "to-end") else GRAPHIC_TIMING["mode"]
+    mode = raw.get("mode") if raw.get("mode") in ("times", "to-end") else other["mode"]
     return {"mode": mode, "times": js_round(within("times")), "show": within("show"), "gap": within("gap")}
 
 
@@ -964,9 +1005,101 @@ def _curved() -> dict:
     return {"fill": _tenths([edge(-1) + edge(1)[::-1], head]), "marks": []}
 
 
+def _inked(path: list, half: float, share: float, corners: int) -> list:
+    """inked: a pen's stroke along a path as overlapping pieces, `share` of the way."""
+    steps = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(path, path[1:])]
+    whole = 0.0
+    for long in steps:
+        whole += long
+    up_to = min(1.0, max(0.0, share)) * whole
+    if up_to <= 0:
+        return []
+
+    def dab(p):
+        return [(p[0] + half * math.cos((i * 2 * math.pi) / corners), p[1] + half * math.sin((i * 2 * math.pi) / corners)) for i in range(corners)]
+
+    out = [dab(path[0])]
+    gone = 0.0
+    for i, long in enumerate(steps):
+        if gone >= up_to - 1e-6:
+            break
+        if long <= 1e-6:
+            continue
+        a, b = path[i], path[i + 1]
+        part = min(1.0, (up_to - gone) / long)
+        end = (a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part)
+        nx, ny = (-(b[1] - a[1]) / long) * half, ((b[0] - a[0]) / long) * half
+        out += [[(a[0] + nx, a[1] + ny), (end[0] + nx, end[1] + ny), (end[0] - nx, end[1] - ny), (a[0] - nx, a[1] - ny)], dab(end)]
+        gone += long
+    return out
+
+
+def _loop_shaft() -> list:
+    out = []
+    for i in range(49):
+        t = i / 48
+        turn = 2 * math.pi * min(1.0, max(0.0, (t - 0.22) / 0.52))
+        out.append((-474 + 948 * t + 150 * math.sin(turn), 70 - 30 * t - 150 * (1 - math.cos(turn))))
+    return out
+
+
+LOOP_HEAD = [(322, -92), (474, 40), (330, 196)]
+
+
+def _flipped(polygons: list) -> list:
+    return [_clockwise([(x, 0 if y == 0 else -y) for x, y in polygon]) for polygon in polygons]
+
+
+def _left_of(polygon: list, cut: float) -> list:
+    out = []
+    for i, a in enumerate(polygon):
+        b = polygon[(i + 1) % len(polygon)]
+        if a[0] <= cut:
+            out.append(a)
+        if (a[0] <= cut) != (b[0] <= cut):
+            out.append((cut, a[1] + ((b[1] - a[1]) * (cut - a[0])) / (b[0] - a[0])))
+    return out
+
+
+def arrow_drawing(style: str, angle: float, p: float) -> dict:
+    """arrowDrawing: the Draw appearance, `p` of the way: the pen's trace, the arrow so far and how far in it is."""
+    whole = arrow_shape(style, angle)
+    if p >= 1:
+        return {"pen": [], "fill": whole["fill"], "marks": whole["marks"], "solid": 1}
+    if style == "loop":
+        so = _tenths(_inked(_loop_shaft(), LOOP_HALF, p / LOOP_SHAFT_SHARE, 12) + _inked(LOOP_HEAD, LOOP_HALF, (p - LOOP_SHAFT_SHARE) / (1 - LOOP_SHAFT_SHARE), 12))
+        return {"pen": [], "fill": _flipped(so) if 90 < angle % 360 < 270 else so, "marks": [], "solid": 1}
+    if style == "brush":
+        cut = -500 + 1000 * max(0.0, p)
+        cuts = [_left_of(polygon, cut) for polygon in whole["fill"]]
+        return {"pen": [], "fill": [polygon for polygon in cuts if len(polygon) > 2], "marks": [], "solid": 1}
+    closed = [[*polygon, polygon[0]] for polygon in whole["fill"]]
+    lengths = []
+    for path in closed:
+        long = 0.0
+        for a, b in zip(path, path[1:]):
+            long += math.hypot(b[0] - a[0], b[1] - a[1])
+        lengths.append(long)
+    total = 0.0
+    for long in lengths:
+        total += long
+    left = min(1.0, max(0.0, p / TRACE_SHARE)) * total
+    pen = []
+    for path, long in zip(closed, lengths):
+        if left <= 0:
+            break
+        pen += _inked(path, TRACE_HALF, left / long, 8)
+        left -= long
+    solid = _smooth((p - TRACE_SHARE) / (1 - TRACE_SHARE))
+    return {"pen": [_clockwise(polygon) for polygon in pen], "fill": whole["fill"] if solid > 0 else [], "marks": whole["marks"] if solid > 0 else [], "solid": solid}
+
+
 def arrow_shape(style: str, angle: float = 0) -> dict:
-    """arrowShape: the outline pointing right; a hand that will point leftwards is mirrored first."""
+    """arrowShape: the outline pointing right; a hand or a looped arrow that will point leftwards is mirrored first."""
     turned = angle % 360
+    if style == "loop":
+        shape = _tenths(_inked(_loop_shaft(), LOOP_HALF, 1, 12) + _inked(LOOP_HEAD, LOOP_HALF, 1, 12))
+        return {"fill": _flipped(shape) if 90 < turned < 270 else shape, "marks": []}
     if style == "hand":
         shape = _hand()
         if turned <= 90 or turned >= 270:
@@ -986,8 +1119,8 @@ def arrow_shape(style: str, angle: float = 0) -> dict:
 
 
 def read_graphic(g) -> dict | None:
-    """One saved arrow with every value inside its limits, or None."""
-    if not isinstance(g, dict) or g.get("kind") != "arrow":
+    """One saved arrow, line or Topics list with every value inside its limits, or None."""
+    if not isinstance(g, dict) or g.get("kind") not in ("arrow", "line", "topics"):
         return None
 
     def number(name, other, low, high):
@@ -1002,14 +1135,54 @@ def read_graphic(g) -> dict | None:
     start, end = number("start", 0, 0, 1e6), number("end", 0, 0, 1e6)
     if end <= start:
         return None
+    if g.get("kind") == "topics":
+        topics = [clean_topic(t) for t in (g.get("topics") if isinstance(g.get("topics"), list) else [])][: TOPICS["max"]]
+        if not topics:
+            return None
+        named = TOPIC_OLD_LAYOUTS.get(g.get("layout"), g.get("layout")) if isinstance(g.get("layout"), str) else ""
+        layout = named if named in TOPIC_LAYOUTS else "cards"
+        colour0, ink0, accent0, motion0, round0, numbers0 = TOPIC_LAYOUTS[layout]
+        steps = lambda v, k: js_round(v * k) / k  # rounded as readGraphics / readTopics round them
+        own = g.get("ownFont") if isinstance(g.get("ownFont"), dict) else None
+        out = {
+            "kind": "topics", "start": steps(start, 100), "end": steps(end, 100), "layout": layout,
+            "motion": g.get("motion") if g.get("motion") in TOPIC_MOTIONS else motion0,
+            "topics": topics,
+            "x": steps(number("x", 0.5, 0, 1), 1000), "y": steps(number("y", 0.4, 0, 1), 1000),
+            "size": steps(number("size", 0.86, *TOPICS["size"]), 1000), "text": steps(number("text", 60, *TOPICS["text"]), 1),
+            "color": colour("color", colour0).upper(), "ink": colour("ink", ink0).upper(), "accent": colour("accent", accent0).upper(),
+            "when": g.get("when") if g.get("when") in ("all", "even", "word") else "said",
+            "dim": g.get("dim") is not False, "round": steps(number("round", round0, 0, 1), 100),
+            "numbers": g.get("numbers") if isinstance(g.get("numbers"), bool) else numbers0, "order": "bottom" if g.get("order") == "bottom" else "top",
+            # topicsFont: a built-in font by its id, else its own one (Kanit where its file isn't here, topics_events).
+            "font": g.get("font") if g.get("font") in FONTS else "own" if g.get("font") == "own" and own else "kanit", "ownFont": own,
+            "fadeIn": g.get("fadeIn"), "fadeOut": g.get("fadeOut"),
+        }
+        reveals = g.get("reveals")
+        ok = isinstance(reveals, list) and len(reveals) == len(topics) and all(not isinstance(t, bool) and isinstance(t, (int, float)) and math.isfinite(t) for t in reveals)
+        out["reveals"] = [float(t) for t in reveals] if ok else topics_evenly(out, len(topics))
+        return out
+    if g.get("kind") == "line":
+        return {
+            "kind": "line", "start": start, "end": end,
+            "style": g.get("style") if g.get("style") in LINE_STYLES else "marker",
+            "angle": number("angle", 0, -360000, 360000) % 360,
+            "x": number("x", 0.5, 0, 1), "y": number("y", 0.6, 0, 1),
+            "size": number("size", 0.5, *GRAPHIC["size"]),
+            "thick": number("thick", 24, *LINE["thick"]),
+            "color": colour("color", "#FFE600"), "opacity": number("opacity", 1, *LINE["opacity"]),
+            "anim": g.get("anim") if g.get("anim") in LINE_DRAW else "ltr",
+            "fadeIn": g.get("fadeIn") is not False, "fadeOut": g.get("fadeOut") is not False,
+            "timing": read_timing(g.get("timing"), LINE_TIMING),
+        }
     return {
-        "start": start, "end": end,
+        "kind": "arrow", "start": start, "end": end,
         "style": g.get("style") if g.get("style") in ARROW_STYLES else "classic",
         "angle": number("angle", 0, -360000, 360000) % 360,
         "x": number("x", 0.5, 0, 1), "y": number("y", 0.5, 0, 1),
         "size": number("size", 0.35, *GRAPHIC["size"]),
         "color": colour("color", "#FFE600"), "edge": number("edge", 0, *GRAPHIC["edge"]), "edgeColor": colour("edgeColor", "#000000"),
-        "anim": g.get("anim") if g.get("anim") in GRAPHIC_ANIMS else "reflect",
+        "anim": g.get("anim") if g.get("anim") in GRAPHIC_ANIMS else "slide",
         "fadeIn": g.get("fadeIn") is not False, "fadeOut": g.get("fadeOut") is not False,
         "timing": read_timing(g.get("timing")),
     }
@@ -1100,23 +1273,642 @@ def shine_colour(colour: str) -> str:
     return "#8FD0FF" if 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 225 else "#FFFFFF"
 
 
-def graphic_outline(g: dict, width: int) -> dict:
-    """graphicOutline: its polygons turned and sized, px from its middle."""
-    scale = (g["size"] * width) / 1000
+def _placed(g: dict, width: int, polygons: list) -> list:
+    """placed: an arrow's own polygons turned and sized, px from its middle."""
+    scale = (min(GRAPHIC["size"][1], max(GRAPHIC["size"][0], g["size"])) * width) / 1000
     turn = (g["angle"] * math.pi) / 180
     cos, sin = math.cos(turn), math.sin(turn)
+    return [[(scale * (x * cos - y * sin), scale * (x * sin + y * cos)) for x, y in polygon] for polygon in polygons]
+
+
+def graphic_outline(g: dict, width: int) -> dict:
+    """graphicOutline: its polygons turned and sized, px from its middle."""
     shape = arrow_shape(g["style"], g["angle"])
-    return {name: [[(scale * (x * cos - y * sin), scale * (x * sin + y * cos)) for x, y in polygon] for polygon in shape[name]] for name in shape}
+    return {name: _placed(g, width, shape[name]) for name in shape}
 
 
-def graphic_events(graphics: list | None, width: int, height: int) -> list[str]:
+def draw_outline(g: dict, width: int, drawn: float) -> dict:
+    """drawOutline: a Draw arrow's parts with the pen that far."""
+    parts = arrow_drawing(g["style"], g["angle"], drawn)
+    return {"pen": _placed(g, width, parts["pen"]), "fill": _placed(g, width, parts["fill"]), "marks": _placed(g, width, parts["marks"]), "solid": parts["solid"]}
+
+
+def line_path(motion: str, long: float, thick: float) -> list:
+    """linePath: the way the pen goes, px from the middle."""
+    half = long / 2
+    if motion == "zigzag":
+        high = long * 0.03 + thick * 0.5
+        return [(-half + (long * i) / 8, -high if i % 2 else high) for i in range(9)]
+    if motion == "wave":
+        high = long * 0.03 + thick * 0.4
+        return [(-half + (long * i) / 36, -high * math.sin((i * math.pi) / 6)) for i in range(37)]
+    if motion == "scribble":
+        turns = [(0, 0.7), (0.98, -0.5), (0.05, -0.15), (1, 0.35), (0.02, 0.75), (0.95, -0.75)]
+        return [(-half + long * share, down * thick) for share, down in turns]
+    return [(-half, 0), (half, 0)]
+
+
+def _walk(path: list, fine: bool) -> tuple[list, float]:
+    total = 0.0
+    for a, b in zip(path, path[1:]):
+        total += math.hypot(b[0] - a[0], b[1] - a[1])
+    step = total / LINE_PIECES
+    out = [(0.0, path[0])]
+    gone = 0.0
+    for a, b in zip(path, path[1:]):
+        long = math.hypot(b[0] - a[0], b[1] - a[1])
+        pieces = max(1, math.ceil(long / step - 1e-9)) if fine else 1
+        for k in range(1, pieces + 1):
+            out.append((gone + (long * k) / pieces, (a[0] + ((b[0] - a[0]) * k) / pieces, a[1] + ((b[1] - a[1]) * k) / pieces)))
+        gone += long
+    return out, gone
+
+
+def _point_at(points: list, at: float) -> tuple:
+    for (a_at, a), (b_at, b) in zip(points, points[1:]):
+        if at <= b_at:
+            share = min(1.0, max(0.0, (at - a_at) / (b_at - a_at))) if b_at > a_at else 0.0
+            return (a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share)
+    return points[-1][1]
+
+
+def _disc(p, r):
+    n = 6 if r <= 4 else 8 if r <= 12 else 12  # corners in line-shapes.ts
+    return [(p[0] + r * math.cos((i * 2 * math.pi) / n), p[1] + r * math.sin((i * 2 * math.pi) / n)) for i in range(n)]
+
+
+def strand_polygons(strands: list, motion: str, long: float, thick: float, drawn: float) -> list:
+    """strandPolygons: a line of several strands, with `drawn` (0..1) of it there."""
+    points, total = _walk(line_path(motion, long, thick), False)
+    if total <= 0:
+        return []
+    shown = min(1.0, drawn) * total
+    start, stop = (total - shown, total) if motion == "rtl" else (0.0, shown)
+    unit = max(thick, LINE_GRAIN_SMALLEST)
+    out = []
+    for n, strand in enumerate(strands):
+        roll = _dice(LINE_GRAIN_SEED + n * 977)
+        grain = strand.get("grain")
+        begins = 0.0
+        while begins < total - 1e-6:
+            first = begins
+            ends, shake, lean, following = total, 0.0, 0.0, total
+            if grain:
+                dash, gap = grain["dash"], grain["gap"]
+                ends = first + unit * (dash[0] + (dash[1] - dash[0]) * roll())
+                following = ends + unit * (gap[0] + (gap[1] - gap[0]) * roll())
+                shake = grain["shake"] * (2 * roll() - 1)
+                lean = grain["lean"] * (2 * roll() - 1)
+            begins = following
+            last = min(total, ends)
+            a, b = max(start, first), min(stop, last)
+            if b - a <= 1e-6:
+                continue
+            half = (strand["wide"] * thick) / 2
+            slant = strand.get("slant", 0) * half
+            point = min((last - first) * 0.3, unit * 1.6) if strand.get("taper") else 0
+
+            def width(at: float) -> float:
+                return half * (0.2 + 0.8 * max(0.0, min(1.0, (at - first) / point, (last - at) / point))) if point > 0 else half
+
+            def across(at: float) -> float:
+                return (strand["at"] + shake + lean * ((at - first) / (last - first) - 0.5) + strand.get("tilt", 0) * (at / total - 0.5)) * thick
+
+            marks = sorted(at for at in [a, b, *(q[0] for q in points), *([first + point, last - point] if point > 0 else [])] if a <= at <= b)
+            stops = [at for i, at in enumerate(marks) if i == 0 or at - marks[i - 1] > 1e-6]
+            run = [(at, _point_at(points, at)) for at in stops]
+            for i in range(1, len(run)):
+                (u_at, u), (v_at, v) = run[i - 1], run[i]
+                reach = math.hypot(v[0] - u[0], v[1] - u[1])
+                if reach <= 1e-6:
+                    continue
+                dx, dy = (v[0] - u[0]) / reach, (v[1] - u[1]) / reach
+                nx, ny = -dy, dx
+                o0, o1 = across(u_at), across(v_at)
+                w0, w1 = width(u_at), width(v_at)
+                s0, s1 = (slant if i == 1 else 0), (slant if i == len(run) - 1 else 0)
+                p0 = (u[0] + nx * o0, u[1] + ny * o0)
+                p1 = (v[0] + nx * o1, v[1] + ny * o1)
+                out.append(_clockwise([(p0[0] + nx * w0 + dx * s0, p0[1] + ny * w0 + dy * s0), (p1[0] + nx * w1 + dx * s1, p1[1] + ny * w1 + dy * s1), (p1[0] - nx * w1 - dx * s1, p1[1] - ny * w1 - dy * s1), (p0[0] - nx * w0 - dx * s0, p0[1] - ny * w0 - dy * s0)]))
+                if strand.get("round"):
+                    if i == 1:
+                        out.append(_clockwise(_disc(p0, half)))
+                    out.append(_clockwise(_disc(p1, half)))
+                elif not grain and i < len(run) - 1:
+                    out.append(_clockwise(_disc(p1, w1)))
+    return out
+
+
+def line_polygons(style: str, motion: str, long: float, thick: float, drawn: float) -> list:
+    """linePolygons: the stroke's polygons with `drawn` (0..1) of it there."""
+    if drawn <= 0:
+        return []
+    if style in LINE_STRANDS:
+        return strand_polygons(LINE_STRANDS[style], motion, long, thick, drawn)
+    points, total = _walk(line_path(motion, long, thick), style == "nib")
+    if total <= 0:
+        return []
+    shown = min(1.0, drawn) * total
+    start, stop = (total - shown, total) if motion == "rtl" else (0.0, shown)
+    rounded = style != "dash-square"
+
+    def width(at: float) -> float:
+        if style == "nib":
+            return (thick / 2) * (LINE_NIB_THIN + (1 - LINE_NIB_THIN) * math.sqrt(max(0.0, math.sin((math.pi * at) / total))))
+        return thick / 2
+
+    def disc(p, r):
+        n = 6 if r <= 4 else 8 if r <= 12 else 12  # corners in line-shapes.ts
+        return [(p[0] + r * math.cos((i * 2 * math.pi) / n), p[1] + r * math.sin((i * 2 * math.pi) / n)) for i in range(n)]
+
+    unit = max(thick, LINE_DASH_SMALLEST)
+    dash, space = (unit * 2.2, unit * 1.2) if style == "dash-square" else (unit, unit * 2) if style == "dash-round" else (total, 0)
+    out = []
+    k = 0
+    while k * (dash + space) < total - 1e-6:
+        a = max(start, k * (dash + space))
+        b = min(stop, total, k * (dash + space) + dash)
+        k += 1
+        if b - a <= 1e-6:
+            continue
+        inside = [q for q in points if a + 1e-6 < q[0] < b - 1e-6]
+        run = [(a, _point_at(points, a)), *inside, (b, _point_at(points, b))]
+        for (u_at, u), (v_at, v) in zip(run, run[1:]):
+            reach = math.hypot(v[0] - u[0], v[1] - u[1])
+            if reach <= 1e-6:
+                continue
+            nx, ny = -(v[1] - u[1]) / reach, (v[0] - u[0]) / reach
+            w0, w1 = width(u_at), width(v_at)
+            out.append(_clockwise([(u[0] + nx * w0, u[1] + ny * w0), (v[0] + nx * w1, v[1] + ny * w1), (v[0] - nx * w1, v[1] - ny * w1), (u[0] - nx * w0, u[1] - ny * w0)]))
+        for i, (at, p) in enumerate(run):
+            end = i == 0 or i == len(run) - 1
+            if end and not rounded:
+                continue
+            if not end:
+                u, v = run[i - 1][1], run[i + 1][1]
+                if abs((p[0] - u[0]) * (v[1] - p[1]) - (p[1] - u[1]) * (v[0] - p[0])) < 1e-6 and (p[0] - u[0]) * (v[0] - p[0]) + (p[1] - u[1]) * (v[1] - p[1]) > 0:
+                    continue
+            out.append(_clockwise(disc(p, width(at))))
+    return out
+
+
+def frame_state(g: dict, t: float) -> tuple[float, float] | None:
+    """frameState: on the video's frame at second t, the seconds since this round began and how far the Fade switches
+    let it show, or None."""
+    at = math.floor(t * FPS + 1e-6) / FPS
+    for a, b in graphic_rounds(g["start"], g["end"], g["timing"]):
+        if at >= a - 1e-9 and at < b - 1e-9:
+            since = max(0.0, at - a)
+            on_in, on_out = fades_of(g)
+            return since, (min(1.0, since / GRAPHIC["fade"]) if on_in else 1) * (min(1.0, (b - at) / GRAPHIC["fade"]) if on_out else 1)
+    return None
+
+
+def line_state(g: dict, t: float) -> tuple[float, float] | None:
+    """lineState: how much of a line is drawn and how solid it is on the video's frame at second t, or None."""
+    state = frame_state(g, t)
+    if not state:
+        return None
+    since, shown = state
+    drawn = 1.0 if g["anim"] == "fade" else _smooth(since / LINE_DRAW[g["anim"]])
+    return drawn, g["opacity"] * (_smooth(since / LINE_DRAW["fade"]) if g["anim"] == "fade" else 1) * shown
+
+
+def draw_state(g: dict, t: float) -> tuple[float, float] | None:
+    """drawState: how far a Draw arrow's pen has got and how solid it is on that frame, or None."""
+    state = frame_state(g, t)
+    return (_smooth(state[0] / ARROW_DRAW), state[1]) if state else None
+
+
+def line_outline(g: dict, width: int, drawn: float) -> list:
+    """lineOutline: its polygons with that much drawn, turned, px from its middle."""
+    turn = (g["angle"] * math.pi) / 180
+    cos, sin = math.cos(turn), math.sin(turn)
+    long = min(GRAPHIC["size"][1], max(GRAPHIC["size"][0], g["size"])) * width
+    return [[(x * cos - y * sin, x * sin + y * cos) for x, y in polygon] for polygon in line_polygons(g["style"], g["anim"], long, g["thick"], drawn)]
+
+
+def line_events(g: dict, layer: int, width: int, height: int) -> list[str]:
+    """A Highlight line: one drawing for each stretch of frames on which it looks the same (line_state), so it draws
+    itself frame by frame and then stays as one event, as the preview shows it."""
+    events = []
+    shapes: dict = {}
+
+    def drawing(drawn: float):
+        if drawn not in shapes:
+            outline = line_outline(g, width, drawn)
+            if not outline:
+                shapes[drawn] = None
+            else:
+                left = min(x for polygon in outline for x, _ in polygon)
+                top = min(y for polygon in outline for _, y in polygon)
+                path = " ".join("m " + " l ".join(f"{round((x - left) * 8)} {round((y - top) * 8)}" for x, y in polygon) for polygon in outline)
+                shapes[drawn] = (g["x"] * width + left, g["y"] * height + top, path)
+        return shapes[drawn]
+
+    for a, b in graphic_rounds(g["start"], g["end"], g["timing"]):
+        first, last = math.ceil(a * FPS - 1e-6), math.ceil(b * FPS - 1e-6)  # frames [first, last) lie in the round
+        run = None  # (first frame of the stretch, drawn, alpha)
+        for f in range(first, last + 1):
+            now = None
+            if f < last:
+                state = line_state(g, f / FPS)
+                if state and state[1] > 0.004:
+                    now = (state[0], round((1 - state[1]) * 255))
+            if run and (now is None or now != run[1:]):
+                shape = drawing(run[1])
+                if shape:
+                    x, y, path = shape
+                    alpha = "" if run[2] == 0 else f"\\alpha&H{run[2]:02X}&"
+                    events.append(f"Dialogue: {layer},{frame_edge(run[0])},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0\\bord0\\1c{ass_colour(g['color'])}\\pos({x:.2f},{y:.2f}){alpha}\\p4}}{path}{{\\p0}}")
+                run = None
+            if now and not run:
+                run = (f, *now)
+    return events
+
+
+def frame_edge(f: int) -> str:
+    """The ASS time at which what belongs to frame f takes over: its own time rounded DOWN to 1/100 s. Rounded to the
+    nearest, frame 11 (0.3667 s) began at 0.37 s, after the frame itself, which then showed the frame before it: the
+    video drew a line one frame behind the preview (30 Nov)."""
+    return ass_time(math.floor(f * 100 / FPS + 1e-6) / 100)
+
+
+def draw_events(g: dict, layer: int, width: int, height: int) -> list[str]:
+    """A Draw arrow: frame by frame (draw_state), as the preview shows it, one set of drawings for each stretch of frames
+    on which it looks the same. Layers as a plain arrow's: the arrow, the pen's trace over it, the marks on top."""
+    events = []
+    shapes: dict = {}
+
+    def path_of(polygons: list) -> tuple[float, float, str]:
+        left = min(x for polygon in polygons for x, _ in polygon)
+        top = min(y for polygon in polygons for _, y in polygon)
+        path = " ".join("m " + " l ".join(f"{round((x - left) * 8)} {round((y - top) * 8)}" for x, y in polygon) for polygon in polygons)
+        return g["x"] * width + left, g["y"] * height + top, path
+
+    for a, b in graphic_rounds(g["start"], g["end"], g["timing"]):
+        first, last = math.ceil(a * FPS - 1e-6), math.ceil(b * FPS - 1e-6)
+        run = None  # (first frame of the stretch, drawn, how solid)
+        for f in range(first, last + 1):
+            now = None
+            if f < last:
+                state = draw_state(g, f / FPS)
+                if state and state[1] > 0.004:
+                    now = (state[0], round(state[1], 6))
+            if run and (now is None or now != run[1:]):
+                start_f, drawn, solid = run
+                if drawn not in shapes:
+                    shapes[drawn] = draw_outline(g, width, drawn)
+                parts = shapes[drawn]
+                # (which layer, its polygons, its colour, its outline's width, how solid)
+                for over, polygons, colour, edge, alpha in (
+                    (0, parts["fill"], g["color"], g["edge"], solid * parts["solid"]),
+                    (1, parts["pen"], g["color"], 0, solid),
+                    (2, parts["marks"], g["edgeColor"], 0, solid * parts["solid"]),
+                ):
+                    if not polygons or alpha <= 0.004:
+                        continue
+                    x, y, path = path_of(polygons)
+                    look = f"\\bord{edge:g}\\3c{ass_colour(g['edgeColor'])}" if edge > 0 else "\\bord0"
+                    byte = round((1 - alpha) * 255)
+                    see = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
+                    events.append(f"Dialogue: {layer + over},{frame_edge(start_f)},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0{look}\\1c{ass_colour(colour)}\\pos({x:.2f},{y:.2f}){see}\\p4}}{path}{{\\p0}}")
+                run = None
+            if now and not run:
+                run = (f, *now)
+    return events
+
+
+def clean_topic(text) -> str:
+    """cleanTopic in topics.ts."""
+    return re.sub(r"[{}\\]", "", re.sub(r"[\n\r\t]", " ", str(text if text is not None else "")))[: TOPICS["maxText"]]
+
+
+def topics_evenly(g: dict, n: int) -> list[float]:
+    """evenly in topics.ts: the points spaced over the strip, the first almost at once."""
+    span = max(0.2, g["end"] - g["start"])
+    return [js_round((g["start"] + min(0.2, span * 0.05) + (span * 0.85 * i) / n) * 100) / 100 for i in range(n)]
+
+
+def _round_rect(cx, cy, w, h, r) -> list:
+    rr = min(r, w / 2, h / 2)
+    out = []
+    for x, y, start in ((cx + w / 2 - rr, cy - h / 2 + rr, -90), (cx + w / 2 - rr, cy + h / 2 - rr, 0), (cx - w / 2 + rr, cy + h / 2 - rr, 90), (cx - w / 2 + rr, cy - h / 2 + rr, 180)):
+        for k in range(TOPIC_ROUND + 1):
+            a = ((start + (90 * k) / TOPIC_ROUND) * math.pi) / 180
+            out.append((x + rr * math.cos(a), y + rr * math.sin(a)))
+    return out
+
+
+def _circle(cx, cy, r) -> list:
+    return [(cx + r * math.cos((2 * math.pi * k) / TOPIC_CIRCLE), cy + r * math.sin((2 * math.pi * k) / TOPIC_CIRCLE)) for k in range(TOPIC_CIRCLE)]
+
+
+def mix_hex(a: str, b: str, f: float) -> str:
+    """mixHex in topics.ts: a colour `f` of the way from a to b."""
+    ch = lambda c, k: int(c[1 + 2 * k:3 + 2 * k], 16)
+    return "#" + "".join(f"{js_round(ch(a, k) + (ch(b, k) - ch(a, k)) * f):02X}" for k in range(3))
+
+
+def _left_of(points: list, cut: float) -> list:
+    """leftOf in topics.ts: the part of a shape left of x = cut."""
+    out = []
+    for i, c in enumerate(points):
+        p = points[(i + len(points) - 1) % len(points)]
+        cross = lambda: (cut, p[1] + ((c[1] - p[1]) * (cut - p[0])) / (c[0] - p[0]))
+        if c[0] <= cut:
+            if p[0] > cut:
+                out.append(cross())
+            out.append(c)
+        elif p[0] <= cut:
+            out.append(cross())
+    return out
+
+
+def _topic_arrival(motion: str, since: float, width: int, height: int) -> dict:
+    """arrival in topics.ts."""
+    clamp = lambda v: min(1.0, max(0.0, v))
+    p = clamp(since / TOPICS["enter"])
+    q = 1 - (1 - p) ** 3
+    quick = clamp(since / 0.05)
+    pose = {"sx": 1, "sy": 1, "dx": 0, "dy": 0, "opacity": quick, "grow": q, "roll": 1, "flash": 0}
+    if motion == "pop":
+        s = 0.5 + 0.5 * (1 + 2.70158 * (p - 1) ** 3 + 1.70158 * (p - 1) ** 2)
+        return {**pose, "sx": s, "sy": s, "opacity": clamp(since / 0.12)}
+    if motion == "slide":
+        return {**pose, "dx": -width * 0.35 * (1 - q), "opacity": clamp(since / 0.15)}
+    if motion == "board":
+        return {**pose, "sy": abs(math.cos(1.5 * math.pi * (1 - q)))}
+    if motion == "turn":
+        return {**pose, "sx": math.sin((math.pi / 2) * q)}
+    if motion == "unroll":
+        return {**pose, "roll": q}
+    if motion == "flash":  # once, bright white, fading to its own colours
+        return {**pose, "flash": 1 - clamp(since / TOPICS["flash"])}
+    if motion == "jelly":
+        pj = clamp(since / TOPICS["jelly"])
+        base = clamp(since / 0.1)
+        w = 0.3 * (1 - pj) ** 2 * math.sin(since * 26)
+        return {**pose, "sx": base * (1 + w), "sy": base * (1 - w), "opacity": base}
+    return {**pose, "dy": height * 0.04 * (1 - q), "opacity": q}
+
+
+def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
+    """topicsFrame in topics.ts: every shape and every bit of text of a Topics list on the frame at second t."""
+    at = math.floor(t * FPS + 1e-6) / FPS
+    shapes, texts = [], []
+    if at < g["start"] - 1e-9 or at >= g["end"] - 1e-9:
+        return {"shapes": shapes, "texts": texts}
+    on_in, on_out = fades_of(g)
+    whole = max(0.0, min(1.0, (at - g["start"]) / TOPICS["fade"] if on_in else 1, (g["end"] - at) / TOPICS["fade"] if on_out else 1))
+    if whole <= 0:
+        return {"shapes": shapes, "texts": texts}
+    n = len(g["topics"])
+    reveals = g["reveals"] if len(g.get("reveals") or []) == n else topics_evenly(g, n)
+    every = g.get("when") == "all"
+    current = -1
+    for i in range(n):
+        if reveals[i] <= at + 1e-9:
+            current = i
+    lit = -1 if every else current  # Still show all: none lit up, none faded back
+    cx, cy, wide, ts = g["x"] * width, g["y"] * height, g["size"] * width, g["text"]
+    rh = ts * 1.9
+    gap = rh * 0.22
+    left = cx - wide / 2
+
+    def pose(i):
+        since = at - reveals[i]
+        if since < -1e-9:
+            return None
+        a = _topic_arrival(g["motion"], since, width, height)
+        a["opacity"] = a["opacity"] * (0.5 if g["dim"] and not every and i < current else 1) * whole
+        return a
+
+    def move(points, mx, my, a):
+        return [(mx + a["sx"] * (x - mx) + a["dx"], my + a["sy"] * (y - my) + a["dy"]) for x, y in points]
+
+    def text(id_, words, x, y, size, colour, opacity, anchor, mx, my, a):
+        if not words.strip() or opacity <= 0:
+            return
+        texts.append({"id": id_, "text": words, "x": mx + a["sx"] * (x - mx) + a["dx"], "y": my + a["sy"] * (y - my) + a["dy"], "size": size, "sx": a["sx"], "sy": a["sy"], "color": colour, "opacity": opacity, "anchor": anchor})
+
+    def shape(id_, points, colour, opacity):
+        if opacity > 0:
+            shapes.append({"id": id_, "points": points, "color": colour, "opacity": opacity})
+
+    def point(i, a, draw):
+        """A point drawn whole, then (Unroll) cut back to how far it has unrolled, with the roll standing at the cut."""
+        s0, t0 = len(shapes), len(texts)
+        draw()
+        if a["flash"] > 0:
+            for k in range(s0, len(shapes)):
+                shapes[k] = {**shapes[k], "color": mix_hex(shapes[k]["color"], "#FFFFFF", a["flash"])}
+            for k in range(t0, len(texts)):
+                texts[k] = {**texts[k], "color": mix_hex(texts[k]["color"], "#FFFFFF", a["flash"])}
+        mine = shapes[s0:]
+        if a["roll"] >= 1 or not mine:
+            return
+        xs = [p[0] for s in mine for p in s["points"]]
+        ys = [p[1] for s in mine for p in s["points"]]
+        x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+        cut = x0 + (x1 - x0) * a["roll"]
+        shapes[s0:] = [c for c in ({**s, "points": _left_of(s["points"], cut)} for s in mine) if len(c["points"]) >= 3]
+        for k in range(t0, len(texts)):
+            texts[k] = {**texts[k], "clip": (x0, cut)}
+        tall = y1 - y0
+        shape(f"roll{i}", _round_rect(cut, (y0 + y1) / 2, max(4, tall * 0.14), tall * 1.1, max(2, tall * 0.07)), mine[0]["color"], a["opacity"])
+
+    def numbered(i):
+        return f"{i + 1}. {g['topics'][i]}" if g["numbers"] else g["topics"][i]
+
+    def bar_colour(i, on):
+        """barColor in topics.ts."""
+        return g["accent"] if on else mix_hex(g["accent"], g["color"], (TOPICS["shade"] * i) / max(1, n - 1))
+
+    lit_card = mix_hex(g["accent"], g["color"], TOPICS["tint"])  # litCard in topics.ts
+
+    def row_y(i, step, tall):
+        return cy - (n * tall + (n - 1) * (step - tall)) / 2 + i * step + tall / 2
+
+    layout = g["layout"]
+    if layout in ("pyramid", "funnel"):
+        band = rh
+        step = band + rh * 0.12
+        total = n * band + (n - 1) * (step - band)
+        top = cy - total / 2
+        narrow = 0.34
+        pyramid = layout == "pyramid"
+
+        def width_at(y):
+            f = min(1.0, max(0.0, (y - top) / total))
+            return wide * (f if pyramid else 1 - (1 - narrow) * f)
+
+        if not pyramid:
+            y0 = top + total + rh * 0.12
+            w0, w1 = wide * narrow * 0.5, wide * narrow * 0.4
+            done = reveals[n - 1] <= at + 1e-9
+            shape("spout", [(cx - w0 / 2, y0), (cx + w0 / 2, y0), (cx + w1 / 2, y0 + rh * 0.7), (cx - w1 / 2, y0 + rh * 0.7)], g["color"], whole * (1 if done else 0.35))
+        for i in range(n):
+            a = pose(i)
+            if not a:
+                continue
+            b = n - 1 - i if pyramid and g["order"] == "bottom" else i
+            y0 = top + b * step
+            y1 = y0 + band
+            w0, w1 = width_at(y0), width_at(y1)
+            y = (y0 + y1) / 2
+            corners = [(cx, y0), (cx + w1 / 2, y1), (cx - w1 / 2, y1)] if w0 < 0.5 else [(cx - w0 / 2, y0), (cx + w0 / 2, y0), (cx + w1 / 2, y1), (cx - w1 / 2, y1)]
+
+            def draw(i=i, a=a, corners=corners, y=y):
+                shape(f"band{i}", move(corners, cx, y, a), g["accent"] if i == lit else g["color"], a["opacity"])
+                text(f"txt{i}", numbered(i), cx, y, ts, g["ink"], a["opacity"], "center", cx, y, a)
+
+            point(i, a, draw)
+        return {"shapes": shapes, "texts": texts}
+
+    path = layout == "path"
+    node = left + rh * 0.4
+    if path:
+        top, bottom = row_y(0, rh + gap, rh), row_y(n - 1, rh + gap, rh)
+        thick = max(4, ts * 0.16)
+        shape("road", _round_rect(node, (top + bottom) / 2, thick, bottom - top, thick / 2), g["color"], 0.35 * whole)
+        if lit >= 0:
+            a = pose(lit)
+            before = row_y(max(0, lit - 1), rh + gap, rh)
+            reach = before + (row_y(lit, rh + gap, rh) - before) * (1 if lit == 0 else a["grow"])
+            if reach > top:
+                shape("road-lit", _round_rect(node, (top + reach) / 2, thick, reach - top, thick / 2), g["accent"], whole)
+    for i in range(n):
+        a = pose(i)
+        if not a:
+            continue
+        y = row_y(i, rh + gap, rh)
+        on = i == lit
+
+        def draw(i=i, a=a, y=y, on=on):
+            if path:
+                shape(f"dot{i}", move(_circle(node, y, rh * 0.3), node, y, a), g["accent"] if on else g["color"], a["opacity"])
+                if g["numbers"]:
+                    text(f"num{i}", str(i + 1), node, y, ts * 0.8, g["ink"], a["opacity"], "center", node, y, a)
+                text(f"txt{i}", g["topics"][i], node + rh * 0.62, y, ts, g["color"], a["opacity"], "left", node, y, a)
+            elif layout == "tag":
+                y0, y1 = y - rh / 2, y + rh / 2
+                shape(f"card{i}", move([(left, y0), (left + wide, y0), (left + wide - rh, y1), (left, y1)], cx, y, a), lit_card if on else g["color"], a["opacity"])
+                bar = max(8, rh * 0.16)
+                shape(f"bar{i}", move([(left, y0), (left + bar, y0), (left + bar, y1), (left, y1)], cx, y, a), bar_colour(i, on), a["opacity"])
+                text(f"txt{i}", numbered(i), left + bar + rh * 0.35, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
+            else:
+                card = _round_rect(cx, y, wide, rh, rh * 0.5 * g["round"])
+                shape(f"card{i}", move(card, cx, y, a), (lit_card if layout == "plain" else g["accent"]) if on else g["color"], a["opacity"])
+                if layout == "plain":
+                    bar = max(8, rh * 0.16)
+                    shape(f"bar{i}", move(_left_of(card, left + bar), cx, y, a), bar_colour(i, on), a["opacity"])
+                    text(f"txt{i}", numbered(i), left + bar + rh * 0.35, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
+                elif g["numbers"]:
+                    bx = left + rh * 0.5
+                    shape(f"badge{i}", move(_circle(bx, y, rh * 0.34), cx, y, a), g["ink"], a["opacity"])
+                    text(f"num{i}", str(i + 1), bx, y, ts * 0.8, g["accent"] if on else g["color"], a["opacity"], "center", cx, y, a)
+                    text(f"txt{i}", g["topics"][i], left + rh * 0.95, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
+                else:
+                    text(f"txt{i}", g["topics"][i], left + rh * 0.45, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
+
+        point(i, a, draw)
+    return {"shapes": shapes, "texts": texts}
+
+
+def topics_events(lists: list, width: int, height: int, style: dict | None = None) -> list[str]:
+    """Every Topics list, frame by frame as topics_frame has it: one event for each stretch of frames on which a part
+    looks the same, so a list that stands still is a few events. Shapes on TOPICS_LAYER, letters on the next one, each
+    list's letters in its font (its own one by the name its copy here goes by; not here: Kanit, as the preview falls back)."""
+    style = style or {}
+    # libass draws the events of one layer in the order they are written, so they are written in drawing order: every
+    # list's shapes, then every list's letters, each list's parts in the order topics_frame gives them. Written as they
+    # ended, a part that changed later (the lit card) went over one that stays (its shaded bar) (2 Dec).
+    events = []  # (layer, list, part's place, first frame, event)
+    for number, g in enumerate(lists):
+        order: list = []  # every part of this list in drawing order, as the frames have them
+
+        def seen(keys):
+            at = -1
+            for key in keys:
+                if key in order:
+                    at = order.index(key)
+                else:
+                    at += 1
+                    order.insert(at, key)
+
+        own = g.get("ownFont")
+        if g.get("font") == "own" and own_font_path(style, own) and own_font_family(style, own):
+            name, shown = own_font_family(style, own), {**style, "font": "own", "ownFont": own}
+        else:
+            key = g.get("font") if g.get("font") in FONTS else "kanit"
+            name, shown = FONTS[key], {"font": key}
+        face = font_face(shown)
+        runs: dict = {}  # part -> (first frame, how it looks)
+
+        def close(key, first, look, f):
+            kind, body = look
+            if kind == "shape":
+                points, colour, byte = body
+                left = min(x for x, _ in points)
+                top = min(y for _, y in points)
+                path = "m " + " l ".join(f"{round((x - left) * 8)} {round((y - top) * 8)}" for x, y in points)
+                alpha = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
+                events.append((TOPICS_LAYER, number, key, first, f"Dialogue: {TOPICS_LAYER},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0\\bord0\\1c{ass_colour(colour)}\\pos({left:.2f},{top:.2f}){alpha}\\p4}}{path}{{\\p0}}"))
+            else:
+                words, x, y, size, sx, sy, colour, byte, anchor, clip = body
+                shift = middle_shift(face, size, size) * sy
+                alpha = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
+                an = 5 if anchor == "center" else 4
+                cut = "" if clip is None else f"\\clip({clip[0]:.2f},0,{clip[1]:.2f},{height})"
+                events.append((TOPICS_LAYER + 1, number, key, first,
+                    f"Dialogue: {TOPICS_LAYER + 1},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,"
+                    f"{{\\an{an}{NO_WRAP}\\pos({x:.2f},{y + shift:.2f})\\fn{name}\\fs{size:.2f}\\fscx{sx * 100:.2f}\\fscy{sy * 100:.2f}"
+                    f"\\1c{ass_colour(colour)}\\bord0\\shad0{alpha}{cut}}}{ass_text(words)}"
+                ))
+
+        first, last = math.ceil(g["start"] * FPS - 1e-6), math.ceil(g["end"] * FPS - 1e-6)
+        for f in range(first, last + 1):
+            now = {}
+            if f < last:
+                frame = topics_frame(g, f / FPS, width, height)
+                for s in frame["shapes"]:
+                    byte = round((1 - s["opacity"]) * 255)
+                    if byte < 255:
+                        now["s:" + s["id"]] = ("shape", (tuple((round(x, 2), round(y, 2)) for x, y in s["points"]), s["color"], byte))
+                for t in frame["texts"]:
+                    byte = round((1 - t["opacity"]) * 255)
+                    if byte < 255:
+                        clip = t.get("clip")
+                        now["t:" + t["id"]] = ("text", (t["text"], round(t["x"], 2), round(t["y"], 2), round(t["size"], 2), round(t["sx"], 4), round(t["sy"], 4), t["color"], byte, t["anchor"], None if clip is None else (round(clip[0], 2), round(clip[1], 2))))
+            seen(list(now))
+            for key in list(runs):
+                if now.get(key) != runs[key][1]:
+                    close(key, runs[key][0], runs[key][1], f)
+                    del runs[key]
+            for key, look in now.items():
+                if key not in runs:
+                    runs[key] = (f, look)
+        ranks = {key: k for k, key in enumerate(order)}
+        events[:] = [(layer, n, ranks[key] if n == number else key, first, line) for layer, n, key, first, line in events]
+    return [line for *_, line in sorted(events, key=lambda e: e[:4])]
+
+
+def graphic_events(graphics: list | None, width: int, height: int, style: dict | None = None) -> list[str]:
     """The ASS events of the motion graphics: one drawing per stretch between two key moments, moving and fading in a
     straight line across it, as graphicPose does in the preview. Fill and outline on one layer, a hand's finger lines
     on the next; each graphic over the one before it."""
     events = []
-    for index, raw in enumerate((graphics or [])[:MAX_GRAPHICS]):
-        g = read_graphic(raw)
-        if not g:
+    read = [read_graphic(raw) for raw in (graphics or [])[:MAX_GRAPHICS]]
+    events += topics_events([g for g in read if g and g["kind"] == "topics"], width, height, style)
+    for index, g in enumerate(read):
+        if not g or g["kind"] == "topics":
+            continue
+        if g["kind"] == "line":
+            events += line_events(g, GRAPHIC_LAYER + 3 * index, width, height)
+            continue
+        if g["anim"] == "draw":
+            events += draw_events(g, GRAPHIC_LAYER + 3 * index, width, height)
             continue
         outline = graphic_outline(g, width)
         every = [p for polygons in outline.values() for polygon in polygons for p in polygon]
@@ -1201,7 +1993,9 @@ def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
     def arrive(opacity):  # Fade in switched off: solid from its first frame, whatever the effect
         return opacity if on_in else 1.0
 
-    def pose(opacity, py=y, sx=1.0, sy=None, x=width / 2, align="center"):
+    middle = float(b["x"]) * width if b.get("x") is not None else width / 2
+
+    def pose(opacity, py=y, sx=1.0, sy=None, x=middle, align="center"):
         return {"opacity": opacity * out, "x": x, "y": py, "sx": sx, "sy": sx if sy is None else sy, "align": align}
 
     fx = b.get("fx")
@@ -1524,7 +2318,7 @@ def _fit(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
     return [((x - x0) / (x1 - x0) - 0.5, (y - y0) / (y1 - y0) - 0.5) for x, y in points]
 
 
-def frame_points(shape: str) -> list[tuple[float, float]]:
+def frame_points(shape: str, round_: float = FRAME_ROUND) -> list[tuple[float, float]]:
     """The shape's outline as points from -0.5 to 0.5 of its box, y down. Same numbers as framePoints in frame-me.ts."""
     ring = lambda n, at: [at(2 * math.pi * k / n) for k in range(n)]
     if shape in ("circle", "oval"):
@@ -1532,7 +2326,7 @@ def frame_points(shape: str) -> list[tuple[float, float]]:
     if shape == "square":
         return [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
     if shape == "rounded":
-        r = FRAME_ROUND
+        r = round_
         ry = r / FRAME_RATIO["rounded"]
         corners = [(0.5 - r, -0.5 + ry, -math.pi / 2), (0.5 - r, 0.5 - ry, 0), (-0.5 + r, 0.5 - ry, math.pi / 2), (-0.5 + r, -0.5 + ry, math.pi)]
         return [(cx + r * math.cos(a), cy + ry * math.sin(a)) for cx, cy, start in corners for a in (start + k / 8 * math.pi / 2 for k in range(9))]
@@ -1565,7 +2359,7 @@ def frame_art(f: dict, size: tuple[int, int], folder: Path, n: int) -> dict:
     S = FRAME_SUPERSAMPLE
     left, top, w, h = frame_rect(f, size)
     # Sixteenths of a pixel (shift=4): the shape lands where the preview puts it, not on the nearest pixel.
-    points = np.array([[[round((left + (x + 0.5) * w) * S * 16), round((top + (y + 0.5) * h) * S * 16)] for x, y in frame_points(f.get("shape", "circle"))]], dtype=np.int32)
+    points = np.array([[[round((left + (x + 0.5) * w) * S * 16), round((top + (y + 0.5) * h) * S * 16)] for x, y in frame_points(f.get("shape", "circle"), float(f.get("round") or FRAME_ROUND))]], dtype=np.int32)
     big = np.zeros((H * S, W * S), dtype=np.uint8)
     cv2.fillPoly(big, points, 255, lineType=cv2.LINE_8, shift=4)
     mask = folder / f"frame-mask-{n}.png"
@@ -2493,7 +3287,7 @@ def build_subtitles(words: list[dict], keeps: list[tuple[float, float]], style: 
     highlight = ass_colour(brand)
     own_font = style["font"] == "own"
     events = banner_events(banners or [], video_h, style.get("format", "9:16"), own_font, style)
-    events += graphic_events(graphics, video_w, video_h)
+    events += graphic_events(graphics, video_w, video_h, style)
     # The channel name stays in its corner for the whole video.
     # (A logo picture, if there is one, is put on by FFmpeg instead: logo_filter.)
     logo = "" if style.get("logoUrl") else ass_text(str(style.get("logo") or "")).replace("\n", " ").strip()
@@ -2917,8 +3711,10 @@ def ffmpeg_command(
     frames: list[dict] | None = None,
     layouts: list[dict] | None = None,
     watermark: dict | None = None,
+    bitrate: float | None = None,
 ) -> list[str]:
-    """part: only these frames of the final video [from, to), without sound, for picture_parts (made side
+    """bitrate: Mbps asked for in Make video's Settings (video_rate_args), None: by quality.
+    part: only these frames of the final video [from, to), without sound, for picture_parts (made side
     by side, then joined). Every layer goes by the time on the picture, so the part is moved to its place
     in the whole video and comes out exactly like that stretch of the whole one.
     logo: {"path", "size", "opacity", "at"}: a picture put in a corner under the subtitles.
@@ -3097,7 +3893,7 @@ def ffmpeg_command(
     if audio:
         # The sound people get when Audio optimization is off or polish_sound failed.
         cmd += ["-map", "[ca]", "-c:a", "aac", "-b:a", "320k"]
-    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p"]
+    cmd += ["-c:v", "libx264", "-preset", "veryfast", *video_rate_args(bitrate), "-pix_fmt", "yuv420p"]
     # The last fps filter can add a frame at the very end: exactly as many frames as the pieces have.
     cmd += ["-frames:v", str(part[1] - part[0] if part else sum(frames for _, _, frames in pieces))]
     if part:
@@ -3429,6 +4225,68 @@ def join_command(listing: Path, sound: Path | None, out: Path, colours: dict) ->
     return cmd + ["-c", "copy", "-bsf:v", label, "-movflags", "+faststart", str(out)]
 
 
+# Make video's Settings (coach 2 Dec): bitrate (Mbps; none: quality-led, CRF 21 as always), frames per second (the video
+# is made at FPS, then turned to this many, every frame the same length) and the sound's sample rate (Hz; none: as it
+# is). EXPORT in lib/export-settings.ts: the same limits and the same snapping.
+EXPORT = {"bitrate": (1, 60), "fps": (10, 60)}
+AAC_RATES = (8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200, 96000)  # what AAC can carry
+MP3_RATES = (8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000)  # and MP3
+FPS_EXACT = {23.976: "24000/1001", 29.97: "30000/1001", 59.94: "60000/1001"}  # the TV rates, as their exact fractions
+
+
+def read_export(raw) -> dict:
+    """readExport in lib/export-settings.ts: every setting inside its limits, or None (the default)."""
+    raw = raw if isinstance(raw, dict) else {}
+
+    def number(name, low, high):
+        n = raw.get(name)
+        ok = not isinstance(n, bool) and isinstance(n, (int, float)) and math.isfinite(n)
+        return min(high, max(low, float(n))) if ok else None
+
+    bitrate = number("bitrate", *EXPORT["bitrate"])
+    fps = number("fps", *EXPORT["fps"])
+    rate = number("rate", AAC_RATES[0], AAC_RATES[-1])
+    return {
+        "bitrate": None if bitrate is None else js_round(bitrate * 10) / 10,
+        "fps": None if fps is None or abs(fps - FPS) < 1e-3 else js_round(fps * 1000) / 1000,
+        "rate": None if rate is None else min(AAC_RATES, key=lambda r: (abs(r - rate), r)),
+    }
+
+
+def video_rate_args(bitrate: float | None) -> list[str]:
+    """How the picture is squeezed: by quality (CRF 21) or, with a bitrate asked for, near it on average and never far
+    over it (maxrate, bufsize), so a strict app (Facebook) never meets a burst it can't take."""
+    if not bitrate:
+        return ["-crf", "21"]
+    k = round(bitrate * 1000)
+    return ["-b:v", f"{k}k", "-maxrate", f"{round(k * 1.5)}k", "-bufsize", f"{k * 2}k"]
+
+
+def finish_export(video: Path, export: dict, source: Path) -> None:
+    """The finished video turned to the asked frames per second and sound sample rate: the picture made again only for
+    another frame rate (fps filter: every frame the same length, the source's colour labels kept as join_command does),
+    the sound only for another sample rate. Nothing to do: nothing is done."""
+    fps, rate = export.get("fps"), export.get("rate")
+    if not fps and not rate:
+        return
+    total = duration_of(video)
+    done = video.with_name("export.mp4")
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(video), "-map", "0:v:0", "-map", "0:a:0?"]
+    if fps:
+        label = "h264_metadata=" + ":".join(f"{name}={numbers.get(source_colours(source).get(key), 1)}" for name, (key, numbers) in COLOUR_LABELS.items())
+        cmd += ["-vf", f"fps={FPS_EXACT.get(fps, fps)}", "-c:v", "libx264", "-preset", "veryfast", *video_rate_args(export.get("bitrate")), "-pix_fmt", "yuv420p", "-bsf:v", label]
+    else:
+        cmd += ["-c:v", "copy"]
+    cmd += ["-c:a", "aac", "-b:a", "320k", "-ar", str(rate)] if rate else ["-c:a", "copy"]
+    cmd += ["-movflags", "+faststart", str(done)]
+    result = subprocess.run(cmd, cwd=video.parent, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"ffmpeg failed turning the video to its settings: {result.stderr[-600:]}")
+    if abs(duration_of(done) - total) > 0.1:
+        raise RuntimeError("the video changed length when it was turned to its settings")
+    done.replace(video)
+
+
 def join_parts(parts: list[Path], sound: Path | None, out: Path, frames: int, source: Path) -> None:
     """The final video from its parts (join_command)."""
     listing = out.with_name("parts.txt")
@@ -3458,7 +4316,21 @@ def mix_clip_sounds(video: Path, clips: list[dict]) -> None:
     """Lays each clip's sound under the finished video's own, from when the clip shows until it goes or its sound ends,
     faded in and out like the preview (clipGain). Only the sound is made again; the picture is copied."""
     total = duration_of(video)
-    own = has_audio(video)
+    mixed = video.with_name("mixed.mp4")
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(video)]
+    for c in clips:
+        cmd += [*clip_seek(c), "-i", str(c["path"])]  # its sound from its Trim, as its picture
+    cmd += ["-filter_complex", clip_sound_graph(clips, total, has_audio(video)), "-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", str(mixed)]
+    result = subprocess.run(cmd, cwd=video.parent, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"ffmpeg failed mixing the clips' sound: {result.stderr[-600:]}")
+    if abs(duration_of(mixed) - total) > 0.1:
+        raise RuntimeError("the video changed length when the clips' sound was mixed in")
+    mixed.replace(video)
+
+
+def clip_sound_graph(clips: list[dict], total: float, own: bool) -> str:
+    """The filter that lays the clips' sound (inputs 1, 2, ...) under input 0's, over `total` seconds, into [a]."""
     # The video's own sound padded with silence to the picture's length: amix stops with it (duration=first), and a sound
     # that ends early would cut off a clip that still shows (Codex review 12 Nov).
     parts = [f"[0:a]aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur={total:.3f}[m]" if own else f"anullsrc=r=48000:cl=stereo,atrim=duration={total:.3f}[m]"]
@@ -3476,17 +4348,18 @@ def mix_clip_sounds(video: Path, clips: list[dict]) -> None:
         )
     # normalize=0: each sound keeps its own level (amix would otherwise lower all of them); duration=first: the video's length.
     parts.append(f"[m]{''.join(f'[c{k}]' for k in range(len(clips)))}amix=inputs={len(clips) + 1}:normalize=0:duration=first:dropout_transition=0[a]")
-    mixed = video.with_name("mixed.mp4")
-    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(video)]
+    return ";".join(parts)
+
+
+def mp3_command(track: Path | None, clips: list[dict], total: float, out: Path, rate: int | None = None) -> list[str]:
+    """The final video's sound alone as an MP3: its own sound (`track`, None: the upload has none) with the clips' under
+    it, mixed as in the video (clip_sound_graph), exactly as long as the video."""
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
+    cmd += ["-i", str(track)] if track else ["-f", "lavfi", "-t", f"{total:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
     for c in clips:
-        cmd += [*clip_seek(c), "-i", str(c["path"])]  # its sound from its Trim, as its picture
-    cmd += ["-filter_complex", ";".join(parts), "-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", str(mixed)]
-    result = subprocess.run(cmd, cwd=video.parent, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise RuntimeError(f"ffmpeg failed mixing the clips' sound: {result.stderr[-600:]}")
-    if abs(duration_of(mixed) - total) > 0.1:
-        raise RuntimeError("the video changed length when the clips' sound was mixed in")
-    mixed.replace(video)
+        cmd += [*clip_seek(c), "-i", str(c["path"])]
+    graph = f"{clip_sound_graph(clips, total, True)};[a]atrim=duration={total:.3f}[mp3]"
+    return cmd + ["-filter_complex", graph, "-map", "[mp3]", "-vn", "-c:a", "libmp3lame", "-b:a", "192k", "-ar", str(min(MP3_RATES, key=lambda r: (abs(r - (rate or 48000)), r))), str(out)]
 
 
 def add_sound(video: Path, sound: Path) -> bool:
@@ -3539,7 +4412,9 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
                 hi = max(lo + 1, min(frames, js_round(float(edit["part"]["end"]) * FPS)))
             amount, polish = float(style.get("audioAmount", 1)), bool(style.get("audio", True))
             polishing = None
-            if len(spans) > 1 or lo is not None:  # the parts have no sound: this makes it, polished or not
+            export = read_export(edit.get("export"))  # Make video's Settings: bitrate, frames per second, sample rate
+            sound_only = bool(edit.get("soundOnly"))  # Make video set to MP3 (coach 2 Dec): no picture is made
+            if sound_only or len(spans) > 1 or lo is not None:  # the parts have no sound: this makes it, polished or not
                 polishing = sound_worker.submit(parts_sound, src, keeps, workdir, polish, amount)
             elif polish:
                 polishing = sound_worker.submit(polish_sound, src, keeps, workdir / "sound.m4a", amount)
@@ -3621,6 +4496,23 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
                     l = {k: v for k, v in l.items() if k not in ("file", "media")}  # its file is gone: its colour instead
                 layout_list.append(l)
 
+            if sound_only:
+                report(PROGRESS_PICTURE, force=True)
+                track, sound = polishing.result()
+                clips = clip_sounds(cutout, banner_files, frame_list, layout_list)
+                if not track and not clips:
+                    raise RuntimeError("This video has no sound to save as an MP3.")
+                total = frames / FPS
+                mp3 = workdir / "final.mp3"
+                result = subprocess.run(mp3_command(track, clips, total, mp3, export["rate"]), cwd=workdir, capture_output=True, text=True)
+                if result.returncode != 0:
+                    raise RuntimeError(f"ffmpeg failed making the MP3: {result.stderr[-600:]}")
+                if abs(duration_of(mp3) - total) > 0.2:
+                    raise RuntimeError("the MP3 came out at another length")
+                report(PROGRESS_SOUND, force=True)
+                put(output_url, mp3.read_bytes(), "audio/mpeg")
+                return {"ok": True, "seconds": round(total, 2), "bytes": mp3.stat().st_size, "sound": sound}
+
             # The user's logo picture, if this look shows it.
             logo = None
             if style.get("logoUrl"):
@@ -3660,6 +4552,7 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
                 frame_list,
                 layout_list,
                 mark,
+                export["bitrate"],
             )
             picture = lambda part: report(PROGRESS_READY + min(1.0, part) * (PROGRESS_PICTURE - PROGRESS_READY))
             if lo is not None:
@@ -3711,6 +4604,7 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
                 ]
             if clips:
                 mix_clip_sounds(out, clips)
+            finish_export(out, export, src)
             report(PROGRESS_SOUND, force=True)
             put(output_url, out.read_bytes(), "video/mp4")
             return {"ok": True, "seconds": round(sum(b - a for a, b in keeps), 2), "bytes": out.stat().st_size, "sound": sound}

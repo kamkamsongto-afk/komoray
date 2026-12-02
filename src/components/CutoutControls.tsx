@@ -1,6 +1,6 @@
 "use client";
 
-import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Copy, Droplets, ImagePlus, Moon, Plus, Trash2, Type, User } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Copy, Droplets, ImagePlus, Moon, Trash2, Type, User } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BACKDROP, BEHIND, BEHIND_FX, type BehindFront, type BehindFx, type BehindSpeed, type BehindText, canBeInsert, cleanBehindText, cleanInsertName, covered, type CutoutLayers, FRONT, INSERT, type Insert, insertName, keptWindows } from "@/lib/behind";
 import { clock, CUTOUT_ON, type CutoutTier, newSeconds, slowSeconds, type Window } from "@/lib/cutout";
@@ -12,7 +12,9 @@ import { startMotion } from "@/lib/bg-motion";
 import { BgMotionControl } from "./BgMotionControl";
 import { ClipSound } from "./ClipSound";
 import { ClipTrim } from "./ClipTrim";
-import { FadeSwitches } from "./FadeSwitches";
+import { TransitionCard } from "./FadeSwitches";
+import { AppearanceCard } from "./AppearanceCard";
+import { TextSample } from "./AppearanceSamples";
 import { SubtitlesCard, type SubtitlesHere } from "./SubtitlesCard";
 import { FontField } from "./FontField";
 import { fontChoice, ownValue, useMyFonts } from "@/lib/use-my-fonts";
@@ -53,6 +55,15 @@ const TIERS: Record<CutoutTier, { name: string; card: string; note: string }> = 
 	balanced: { name: "Normal", card: "Normal", note: "Cleaner edges. A few minutes for each minute" },
 	best: { name: "Slow", card: "Slow (High Quality)", note: "Finest hair and edges. Close the page if you like" },
 };
+// The ways a text arrives, as the Appearance card names them (BEHIND_FX's ids).
+const FX_BUTTONS: Record<BehindFx, { name: string; note: string }> = {
+	fade: { name: "Rise", note: "Rises into place" },
+	burst: { name: "Burst", note: "Bursts out from behind you" },
+	drop: { name: "Drop", note: "Drops in and slams down" },
+	pulse: { name: "Heartbeat", note: "Beats while it shows" },
+	runLeft: { name: "Run left", note: "Runs from right to left all the time it shows" },
+	runRight: { name: "Run right", note: "Runs from left to right all the time it shows" },
+};
 const ALIGNS = [
 	[undefined, AlignCenter, "Center"],
 	["left", AlignLeft, "Left"],
@@ -72,6 +83,9 @@ const SPEEDS: [BehindSpeed, string][] = [
 // The editor's Cutout box: big text behind the speaker, and pictures or clips behind a smaller speaker.
 // The speaker is cut out on a GPU only for the parts these cover, once they are where they should be
 // (Cut out the speaker); moving one outside those parts asks for it again.
+// A text with no words: a Topics list's Make room, the speaker made smaller while the list shows (TopicsControls).
+const ROOM_NAME = "You smaller for a Topics list";
+
 export function CutoutControls({ layers, onChange, cutout, segments, now, total, videoUrl, thai, focus, fresh, onReveal, onPickImported, onUploading, ruler = FINAL_CLOCK, subtitles }: Props) {
 	const [open, setOpen] = useState<string | null>(focus);
 	// A new layer clicked on the timeline opens here (set while drawing, not in an effect).
@@ -145,7 +159,7 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 		const start = startAt();
 		const text: BehindText = {
 			id: crypto.randomUUID(),
-			text: thai ? "ห้ามพลาด" : "DON'T MISS",
+			text: "HELLO", // every sample in English (coach 2 Dec)
 			start,
 			end: round(Math.min(total, start + BEHIND.seconds)),
 			font: thai ? "kanit" : "anton",
@@ -454,27 +468,43 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 				)}
 			</div>
 
-			<div role="tablist" aria-label="Cutout layers" className="grid grid-cols-2 gap-1 rounded-lg bg-foreground/5 p-0.5">
-				{(
-					[
-						["text", Type, "Text behind", layers.texts.length],
-						["inserts", ImagePlus, "Pic & Clip", layers.inserts.length],
-					] as const
-				).map(([id, Icon, name, count]) => (
-					// A light blue frame says which one is open, in both themes (coach, 10 Nov).
-					<button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-sm whitespace-nowrap ${tab === id ? "bg-blue-400/15 font-medium text-foreground ring-1 ring-inset ring-blue-400" : "text-foreground/70 hover:text-foreground"}`}>
-						<Icon className="h-3.5 w-3.5 shrink-0" aria-hidden /> {name}
-						{count > 0 && <span className="text-xs text-foreground/50 tabular-nums">{count}</span>}
-					</button>
-				))}
-			</div>
-			{notice && <p className="text-xs text-red-500">{notice}</p>}
-
-			{tab === "text" && (
-				<>
-					<button onClick={() => addText()} disabled={layers.texts.length >= BEHIND.maxItems} className="inline-flex items-center justify-center gap-1 rounded-md border border-dashed border-foreground/30 px-2 py-1 text-sm hover:bg-foreground/5 disabled:opacity-40">
-						<Plus className="h-3.5 w-3.5" aria-hidden /> Add text
-					</button>
+			{/* As the Banners box (coach 2 Dec): a tab shows what there is, the + on it adds one. */}
+			<TabGroup
+				tone={3}
+				value={tab}
+				onChange={setTab}
+				tabs={[
+					{
+						id: "text",
+						label: `Text behind${layers.texts.length ? ` ${layers.texts.length}` : ""}`,
+						icon: <Type className="h-4 w-4" aria-hidden />,
+						add: {
+							label: "New text behind you, where the video is now",
+							disabled: layers.texts.length >= BEHIND.maxItems,
+							onClick: () => {
+								setTab("text");
+								addText();
+							},
+						},
+					},
+					{
+						id: "inserts",
+						label: `Pic & Clip${layers.inserts.length ? ` ${layers.inserts.length}` : ""}`,
+						icon: <ImagePlus className="h-4 w-4" aria-hidden />,
+						add: {
+							label: uploading !== null ? `Uploading ${uploading}%` : "New picture or clip behind you",
+							disabled: uploading !== null || (!adding && layers.inserts.length >= BEHIND.maxItems),
+							busy: uploading !== null,
+							onClick: () => {
+								setTab("inserts");
+								toggleAdd();
+							},
+						},
+					},
+				]}
+			>
+				{notice && <p className="text-xs text-red-500">{notice}</p>}
+				{tab === "text" && (
 					<span className="grid grid-cols-2 gap-1">
 						{(
 							[
@@ -482,43 +512,38 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 								["Blur background", Droplets, BACKDROP.blurry],
 							] as const
 						).map(([name, Icon, look]) => (
-							<button key={name} onClick={() => addText(look)} disabled={layers.texts.length >= BEHIND.maxItems} className="inline-flex items-center justify-center gap-1 rounded-md border border-foreground/20 px-2 py-1 text-xs hover:bg-foreground/5 disabled:opacity-40">
+							<button key={name} onClick={() => addText(look)} disabled={layers.texts.length >= BEHIND.maxItems} title="A new text, with the video behind you darkened or blurred" className="inline-flex items-center justify-center gap-1 rounded-md border border-foreground/20 px-2 py-1 text-xs hover:bg-foreground/5 disabled:opacity-40">
 								<Icon className="h-3.5 w-3.5 shrink-0" aria-hidden /> {name}
 							</button>
 						))}
 					</span>
-				</>
-			)}
-			{tab === "inserts" && (
-				<>
-					<button
-						onClick={toggleAdd}
-						aria-expanded={adding}
-						disabled={!adding && layers.inserts.length >= BEHIND.maxItems}
-						className={`inline-flex items-center justify-center gap-1 rounded-md border px-2 py-1 text-sm disabled:opacity-40 ${adding ? "border-blue-600 bg-blue-600/10" : "border-dashed border-foreground/30 hover:bg-foreground/5"}`}
-					>
-						<Plus className="h-3.5 w-3.5" aria-hidden /> {uploading !== null ? `Uploading ${uploading}%` : "Add picture or clip"}
-					</button>
-					{adding && (
-						<FilePicker
-							items={choices}
-							disabled={layers.inserts.length >= BEHIND.maxItems}
-							onPick={(item) => {
-								setAdding(false);
-								setTab("inserts");
-								onPickImported?.(item);
-							}}
-							upload={{ accept: INSERT_ACCEPT, busy: uploading ?? false, onFile: (file) => void addInsert(file) }}
-							footer={
-								<span className="text-[11px] text-foreground/55">
-									JPG, PNG, WebP, GIF up to {INSERT.maxBytes.image / 1_000_000} MB · MP4, MOV up to {INSERT.maxBytes.video / 1_000_000} MB
-								</span>
-							}
-						/>
-					)}
-					{!adding && layers.inserts.length > 0 && <ViewSwitch view={view} onChange={setView} />}
-				</>
-			)}
+				)}
+				{tab === "text" && !layers.texts.length && <p className="text-xs text-foreground/60">Words behind you. Press + on the tab: it is added where the video is now.</p>}
+				{tab === "inserts" && (
+					<>
+						{uploading !== null && <p className="text-xs text-foreground/60">Uploading {uploading}%</p>}
+						{adding && (
+							<FilePicker
+								items={choices}
+								disabled={layers.inserts.length >= BEHIND.maxItems}
+								onPick={(item) => {
+									setAdding(false);
+									setTab("inserts");
+									onPickImported?.(item);
+								}}
+								upload={{ accept: INSERT_ACCEPT, busy: uploading ?? false, onFile: (file) => void addInsert(file) }}
+								footer={
+									<span className="text-[11px] text-foreground/55">
+										JPG, PNG, WebP, GIF up to {INSERT.maxBytes.image / 1_000_000} MB · MP4, MOV up to {INSERT.maxBytes.video / 1_000_000} MB
+									</span>
+								}
+							/>
+						)}
+						{!adding && !layers.inserts.length && <p className="text-xs text-foreground/60">A picture or clip behind you. Press + on the tab to pick or upload one.</p>}
+						{!adding && layers.inserts.length > 0 && <ViewSwitch view={view} onChange={setView} />}
+					</>
+				)}
+			</TabGroup>
 			</>}
 
 			{listing && tab === "text" && byTime(layers.texts).map((t) => (
@@ -526,18 +551,18 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 					<button onClick={() => pick(t)} title="Open its settings" className="flex min-w-0 flex-1 items-center gap-1 text-left text-sm">
 						<ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
 						<Type className="h-3.5 w-3.5 shrink-0 text-foreground/50" aria-hidden />
-						<span className="truncate">{t.text.replace(/\n/g, " ")}</span>
+						<span className="truncate">{t.text.replace(/\n/g, " ") || ROOM_NAME}</span>
 						<span className="shrink-0 text-xs text-foreground/50 tabular-nums">
 							{rangeText(t.start, t.end, ruler)}
 						</span>
 					</button>
-					{trash(`"${t.text.replace(/\n/g, " ")}"`, () => setTexts(layers.texts.filter((x) => x.id !== t.id)))}
+					{trash(`"${t.text.replace(/\n/g, " ") || ROOM_NAME}"`, () => setTexts(layers.texts.filter((x) => x.id !== t.id)))}
 				</div>
 			))}
 
 			{openText && [openText].map((t) => (
 				<div key={t.id} className="flex flex-col gap-2">
-					{header("All texts", <Type className="h-4 w-4 shrink-0 text-foreground/50" aria-hidden />, t.text.replace(/\n/g, " "), `"${t.text.replace(/\n/g, " ")}"`, () => setTexts(layers.texts.filter((x) => x.id !== t.id)), layers.texts.length < BEHIND.maxItems ? () => {
+					{header("All texts", <Type className="h-4 w-4 shrink-0 text-foreground/50" aria-hidden />, t.text.replace(/\n/g, " ") || ROOM_NAME, `"${t.text.replace(/\n/g, " ") || ROOM_NAME}"`, () => setTexts(layers.texts.filter((x) => x.id !== t.id)), layers.texts.length < BEHIND.maxItems ? () => {
 						const copy = duplicateOf(t, total);
 						setTexts([...layers.texts, copy]);
 						pick(copy);
@@ -546,33 +571,6 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 						<ToolGroup tone={1} title="Words">
 							<textarea rows={BEHIND.maxLines} value={t.text} maxLength={BEHIND.maxText} onChange={(e) => updateText(t.id, { text: e.target.value.split("\n").slice(0, BEHIND.maxLines).join("\n") })} onBlur={(e) => updateText(t.id, { text: cleanBehindText(e.target.value) || t.text })} aria-label="Words" className="w-full resize-y rounded border border-foreground/20 bg-background px-1.5 py-0.5 text-sm" />
 							<span className="text-[11px] text-foreground/55">Enter a new line, up to {BEHIND.maxLines} lines</span>
-						</ToolGroup>
-						<ToolGroup tone={2} title="Show">
-							{row(
-								"Effect",
-								<select value={t.fx} onChange={(e) => updateText(t.id, { fx: e.target.value as BehindFx })} className="rounded border border-foreground/20 bg-background px-1 py-0.5">
-									{Object.entries(BEHIND_FX).map(([id, name]) => (
-										<option key={id} value={id}>
-											{name}
-										</option>
-									))}
-								</select>,
-							)}
-							{/* How fast the words move, nothing to do with the cutout's quality. Heartbeat has one speed. */}
-							{t.fx !== "pulse" &&
-								row(
-									"Text speed",
-									<span className="flex gap-1">
-										{SPEEDS.map(([id, name]) => (
-											<button key={id} onClick={() => updateText(t.id, { speed: id })} className={`rounded border px-1.5 py-0.5 ${t.speed === id ? "border-blue-600 bg-blue-600/10" : "border-foreground/20"}`}>
-												{name}
-											</button>
-										))}
-									</span>,
-								)}
-							<FadeSwitches item={t} onChange={(patch) => updateText(t.id, patch)} />
-							{row("Height", range(Math.round((1 - t.y) * 100), 3, 97, 1, `${Math.round((1 - t.y) * 100)}%`, (up) => updateText(t.id, { y: Math.round((1 - up / 100) * 1000) / 1000 })))}
-							{times(t, (patch) => updateText(t.id, patch))}
 						</ToolGroup>
 						<ToolGroup tone={3} title="Font">
 							<FontField
@@ -631,8 +629,8 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 						{/* Smaller over the video itself while this text shows (coach 29 Nov). */}
 						<ToolGroup tone={2} title="You">
 							{row("Your size", range(t.speakerScale ?? 1, INSERT.scale.min, INSERT.scale.max, 0.05, `${Math.round((t.speakerScale ?? 1) * 100)}%`, (speakerScale) => updateText(t.id, { speakerScale, ...softened(t, speakerScale) })), () => updateText(t.id, { speakerScale: undefined, speakerX: undefined, speakerLift: undefined, soft: undefined }))}
-							{row("You stand", range(t.speakerX ?? 0.5, INSERT.stand.min, INSERT.stand.max, 0.01, (t.speakerX ?? 0.5) < 0.4 ? "Left" : (t.speakerX ?? 0.5) > 0.6 ? "Right" : "Middle", (speakerX) => updateText(t.id, { speakerX, speakerScale: t.speakerScale ?? 1 })), () => updateText(t.id, { speakerX: 0.5 }))}
-							{row("You rise", range(t.speakerLift ?? 0, INSERT.lift.min, INSERT.lift.max, 0.01, `${Math.round((t.speakerLift ?? 0) * 100)}%`, (speakerLift) => updateText(t.id, { speakerLift, speakerScale: t.speakerScale ?? 1 })), () => updateText(t.id, { speakerLift: 0 }))}
+							{row("Left / right", range(t.speakerX ?? 0.5, INSERT.stand.min, INSERT.stand.max, 0.01, `${Math.round((t.speakerX ?? 0.5) * 100)}%`, (speakerX) => updateText(t.id, { speakerX, speakerScale: t.speakerScale ?? 1 })), () => updateText(t.id, { speakerX: 0.5 }))}
+							{row("Up / down", range(-(t.speakerLift ?? 0), -INSERT.lift.max, -INSERT.lift.min, 0.01, `${Math.round(-(t.speakerLift ?? 0) * 100)}%`, (down) => updateText(t.id, { speakerLift: down ? -down : 0, speakerScale: t.speakerScale ?? 1 })), () => updateText(t.id, { speakerLift: 0 }))}
 							{t.speakerScale !== undefined && row("Soft edges", range(t.soft ?? INSERT.edgeFade, 0, INSERT.soft.max, 0.01, `${Math.round((t.soft ?? INSERT.edgeFade) * 100)}%`, (soft) => updateText(t.id, { soft })))}
 							<span className="text-xs text-foreground/60">Smaller, you stand in front of the video itself: darken or blur it below.</span>
 						</ToolGroup>
@@ -641,7 +639,34 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 							{row("Darken", range(t.dim ?? 0, 0, BACKDROP.dim.max, 0.05, `${Math.round((t.dim ?? 0) * 100)}%`, (dim) => updateText(t.id, { dim: dim || undefined })))}
 							{row("Blur", range(t.blur ?? 0, 0, BACKDROP.blur.max, 1, `${t.blur ?? 0}px`, (blur) => updateText(t.id, { blur: blur || undefined })))}
 						</ToolGroup>
+						<ToolGroup tone={1} title="Position">
+							{/* Running text goes right across the screen: only its height can be set. */}
+							{t.fx !== "runLeft" && t.fx !== "runRight" && row("Left / right", range(t.x ?? 0.5, 0, 1, 0.005, `${Math.round((t.x ?? 0.5) * 100)}%`, (x) => updateText(t.id, { x: x === 0.5 ? undefined : x })), () => updateText(t.id, { x: undefined }))}
+							{row("Up / down", range(t.y, 0.03, 0.97, 0.005, `${Math.round(t.y * 100)}%`, (y) => updateText(t.id, { y: Math.round(y * 1000) / 1000 })), () => updateText(t.id, { y: 0.5 }))}
+						</ToolGroup>
+						<TransitionCard item={t} onChange={(patch) => updateText(t.id, patch)} />
+						<AppearanceCard
+							choices={(Object.keys(BEHIND_FX) as BehindFx[]).map((fx) => ({ id: fx, name: FX_BUTTONS[fx].name, note: FX_BUTTONS[fx].note, sample: (run: number) => <TextSample fx={fx} speed={t.speed} run={run} /> }))}
+							value={t.fx}
+							onPick={(fx) => updateText(t.id, { fx })}
+						>
+							{/* How fast the words move, nothing to do with the cutout's quality. Heartbeat has one speed. */}
+							{t.fx !== "pulse" &&
+								choiceRow(
+									"Text speed",
+									<span className="flex gap-1">
+										{SPEEDS.map(([id, name]) => (
+											<button key={id} onClick={() => updateText(t.id, { speed: id })} aria-pressed={t.speed === id} className={`rounded border px-1.5 py-0.5 ${t.speed === id ? "border-blue-600 bg-blue-600/10" : "border-foreground/20"}`}>
+												{name}
+											</button>
+										))}
+									</span>,
+								)}
+						</AppearanceCard>
 						{subtitles && <SubtitlesCard item={t} subtitles={subtitles} tone={1} />}
+						<ToolGroup tone={1} title="When">
+							{times(t, (patch) => updateText(t.id, patch))}
+						</ToolGroup>
 				</div>
 			))}
 
@@ -700,7 +725,6 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 							{notCutYet}
 						<ToolGroup tone={3} title="Name">
 							{row("Name", <input value={i.name ?? ""} maxLength={BEHIND.maxName} placeholder={i.kind === "video" ? "Clip" : "Picture"} onChange={(e) => updateInsert(i.id, { name: e.target.value })} onBlur={(e) => updateInsert(i.id, { name: cleanInsertName(e.target.value) || undefined })} className="min-w-0 flex-1 rounded border border-foreground/20 bg-background px-1.5 py-0.5 text-sm" />)}
-							<FadeSwitches item={i} onChange={(patch) => updateInsert(i.id, patch)} />
 						</ToolGroup>
 												{/* You | The picture (coach 23 Nov): one tab at a time, as Frame Me and Layout. */}
 						<TabGroup
@@ -719,8 +743,8 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 										{i.seeThrough ? "Put it in front of me" : "Hide me"}
 									</label>
 									{!i.hidden && row("Your size", range(i.speakerScale, INSERT.scale.min, INSERT.scale.max, 0.05, `${Math.round(i.speakerScale * 100)}%`, (speakerScale) => updateInsert(i.id, { speakerScale, ...(i.seeThrough && softened(i, speakerScale)) })))}
-									{!i.hidden && row("You stand", range(i.speakerX, INSERT.stand.min, INSERT.stand.max, 0.01, i.speakerX < 0.4 ? "Left" : i.speakerX > 0.6 ? "Right" : "Middle", (speakerX) => updateInsert(i.id, { speakerX })), () => updateInsert(i.id, { speakerX: 0.5 }))}
-									{!i.hidden && row("You rise", range(i.speakerLift ?? 0, INSERT.lift.min, INSERT.lift.max, 0.01, `${Math.round((i.speakerLift ?? 0) * 100)}%`, (speakerLift) => updateInsert(i.id, { speakerLift })), () => updateInsert(i.id, { speakerLift: 0 }))}
+									{!i.hidden && row("Left / right", range(i.speakerX, INSERT.stand.min, INSERT.stand.max, 0.01, `${Math.round((i.speakerX) * 100)}%`, (speakerX) => updateInsert(i.id, { speakerX })), () => updateInsert(i.id, { speakerX: 0.5 }))}
+									{!i.hidden && row("Up / down", range(-(i.speakerLift ?? 0), -INSERT.lift.max, -INSERT.lift.min, 0.01, `${Math.round(-(i.speakerLift ?? 0) * 100)}%`, (down) => updateInsert(i.id, { speakerLift: down ? -down : 0 })), () => updateInsert(i.id, { speakerLift: 0 }))}
 									{!i.hidden && row("Soft edges", range(i.soft ?? INSERT.edgeFade, 0, INSERT.soft.max, 0.01, `${Math.round((i.soft ?? INSERT.edgeFade) * 100)}%`, (soft) => updateInsert(i.id, { soft })))}
 									{!i.hidden && <span className="text-xs text-foreground/60">Or pause the video and drag yourself on it.</span>}
 									{i.seeThrough && (
@@ -767,11 +791,14 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 								{/* Not in a <label>: Mute has its own. */}
 								{i.kind === "video" && <div className="flex items-center gap-2 text-xs text-foreground/70"><span className="w-16 shrink-0">Sound</span><ClipSound sound={i} onChange={(patch) => updateInsert(i.id, patch)} /></div>}
 								{i.kind === "video" && <ClipTrim id={i.id} file={i.file} start={i.start} end={i.end} clipFrom={i.clipFrom} total={total} onChange={(patch) => updateInsert(i.id, patch)} />}
-							{times(i, (patch) => updateInsert(i.id, patch))}
 							</>
 						)}
 						</TabGroup>
+						<TransitionCard item={i} onChange={(patch) => updateInsert(i.id, patch)} />
 						{subtitles && <SubtitlesCard item={i} subtitles={subtitles} tone={2} />}
+						<ToolGroup tone={1} title="When">
+							{times(i, (patch) => updateInsert(i.id, patch))}
+						</ToolGroup>
 						</div>
 					))}
 

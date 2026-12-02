@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Check, Info, Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { AccountBar, SignInCard, useUser } from "@/components/Account";
+import { AccountBar, FeedbackLink, SignInCard, useUser } from "@/components/Account";
 
 // use (lib/word-rules.ts): always = fixed in every new video; ai = only where the sentence fits; off = not used.
 type Word = { heard: string; fixed: string; uses: number; updated_at: string; use?: "always" | "ai" | "off" };
@@ -178,7 +178,7 @@ export default function WordsPage() {
 		});
 
 	return (
-		<main className="font-sans mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-4 sm:p-8">
+		<main className="glass-ui g-page font-sans mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-4 sm:p-8">
 			<AccountBar user={user} />
 			<div className="flex flex-col gap-2">
 				<h1 className="text-3xl font-bold tracking-tight">My words</h1>
@@ -443,6 +443,7 @@ export default function WordsPage() {
 					</button>
 				</p>
 			)}
+			<FeedbackLink />
 		</main>
 	);
 }

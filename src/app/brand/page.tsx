@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AccountBar, SignInCard, useUser } from "@/components/Account";
+import { AccountBar, FeedbackLink, SignInCard, useUser } from "@/components/Account";
 import { PlayerFrame } from "@/components/PlayerFrame";
 import { SubtitleControls } from "@/components/SubtitleControls";
 import { LOGO_MOTION } from "@/lib/logo-motion";
@@ -137,10 +137,10 @@ export default function BrandPage() {
 	}
 
 	return (
-		<main className="font-sans mx-auto flex min-h-screen max-w-4xl flex-col gap-6 p-4 sm:p-8">
+		<main className="glass-ui g-page font-sans mx-auto flex min-h-screen max-w-4xl flex-col gap-6 p-4 sm:p-8">
 			<AccountBar user={user} />
 			<div className="flex flex-col gap-2">
-				<h1 className="text-3xl font-bold tracking-tight">Brand Kit</h1>
+				<h1 className="text-3xl font-bold tracking-tight">Brand Kits</h1>
 				<p className="text-sm text-foreground/70">
 					Set your subtitle look once, one per channel if you like. New videos start with the starred one ⭐, or the one you pick when
 					uploading. You can still change one video in the editor without changing your Brand Kits.
@@ -257,6 +257,7 @@ export default function BrandPage() {
 					</div>
 				</div>
 			)}
+			<FeedbackLink />
 		</main>
 	);
 }
