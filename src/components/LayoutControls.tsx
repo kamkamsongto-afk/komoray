@@ -17,7 +17,7 @@ import { ConfirmDelete } from "./ConfirmDelete";
 import { Switch } from "./FadeSwitches";
 import { AppearanceCard } from "./AppearanceCard";
 import { LayoutSample } from "./AppearanceSamples";
-import { MAIN_BUTTON, mainStyle, PLAIN_BUTTON, TabGroup, ToolGroup } from "./ToolGroup";
+import { MAIN_BUTTON, mainStyle, PICKED, PLAIN_BUTTON, TabGroup, ToolGroup } from "./ToolGroup";
 import { type Clock, FINAL_CLOCK, ON_TIMELINE, rangeText, TimeRange } from "./TimeField";
 
 type Props = {
@@ -182,7 +182,9 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 			{openLayout &&
 				[openLayout].map((l) => {
 					const current = l.file ? files.find((i) => i.file === l.file) : undefined;
-					const choosing = !l.file || picking === l.id;
+					const choosing = (!l.file && picking === l.id) || (Boolean(l.file) && picking === l.id);
+					// Picture or clip, or a solid colour (the colour shows until a picture is asked for).
+					const mode = l.file || picking === l.id ? "pic" : "color";
 					return (
 					<div key={l.id} className="flex flex-col gap-2">
 						<div className="flex flex-col gap-1">
@@ -266,6 +268,23 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 							)}
 							{tab === "other" && (
 								<>
+							{/* What fills it (coach 3 Dec): a picture or clip, or one colour. With a colour, only colours are offered. */}
+							<div role="radiogroup" aria-label="What fills the other part" className="flex gap-1.5 text-xs">
+								<button role="radio" aria-checked={mode === "pic"} onClick={() => !l.file && setPicking(l.id)} className={`${PLAIN_BUTTON} flex-1 justify-center ${mode === "pic" ? PICKED : ""}`}>
+									Picture or clip
+								</button>
+								<button
+									role="radio"
+									aria-checked={mode === "color"}
+									onClick={() => {
+										setPicking(null);
+										if (l.file) update(l.id, { file: undefined, media: undefined, volume: undefined, muted: undefined });
+									}}
+									className={`${PLAIN_BUTTON} flex-1 justify-center ${mode === "color" ? PICKED : ""}`}
+								>
+									Solid color
+								</button>
+							</div>
 							{/* Picked: one row (its picture, its name, Change); the pictures to pick from open only on Change (coach 22 Nov: it was crowded). */}
 							<>
 										<div className="relative flex flex-col gap-1.5">
@@ -296,7 +315,7 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 												footer={
 													<div className="flex flex-wrap items-center gap-1">
 														{l.file && (
-															<button onClick={() => update(l.id, { file: undefined, media: undefined, volume: undefined, muted: undefined })} className={PLAIN_BUTTON}>
+															<button onClick={() => { setPicking(null); update(l.id, { file: undefined, media: undefined, volume: undefined, muted: undefined }); }} className={PLAIN_BUTTON}>
 																Use a color
 															</button>
 														)}
@@ -309,7 +328,7 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 										)}
 									</div>
 </>
-							{!l.file && (
+							{mode === "color" && (
 								<div className="flex flex-wrap items-center gap-1">
 									{LAYOUT_COLORS.map((c) => (
 										<button key={c} onClick={() => update(l.id, { color: c })} aria-label={`Color ${c}`} className={`h-5 w-5 rounded-full border-2 ${l.color === c ? "border-[#4D8DBA]" : "border-foreground/20"}`} style={{ background: c }} />
