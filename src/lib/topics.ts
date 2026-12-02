@@ -41,10 +41,10 @@ export const TOPIC_MOTIONS: Record<TopicMotion, { name: string; note: string }> 
 };
 
 // Same as TOPICS in render.py. enter: seconds a point takes to come in. lead: it starts this long before the number is
-// said, so it has landed as it is heard. text: px of the topic's letters (coach: up to 140). jelly: seconds it wobbles.
+// said, so it has landed as it is heard. text: px of the topic's letters (coach: up to 200 since 3 Dec). jelly: seconds it wobbles.
 // flash: seconds the white flash takes to fade. shade: how far toward the card's colour the last point's bar is. tint:
 // how far toward it a lit Plain or Tag card is.
-export const TOPICS = { max: 10, maxText: 40, maxCue: 24, size: { min: 0.4, max: 1 }, text: { min: 24, max: 140 }, enter: 0.4, fade: 0.25, lead: 0.1, all: 0.08, jelly: 0.75, flash: 0.3, shade: 0.7, tint: 0.6 };
+export const TOPICS = { max: 10, maxText: 40, maxCue: 24, size: { min: 0.4, max: 1 }, text: { min: 24, max: 200 }, enter: 0.4, fade: 0.25, lead: 0.1, all: 0.08, jelly: 0.75, flash: 0.3, shade: 0.7, tint: 0.6 };
 
 // start / end: its strip. x / y: its middle, shares of the video. size: its width, share of the video's width.
 // color: the shapes; ink: letters on them; accent: the point being talked about. dim: the ones before it fade back.

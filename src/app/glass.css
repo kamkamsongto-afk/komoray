@@ -405,8 +405,8 @@
 
 /* the + on a folder tab: quiet, it is not the main thing on the tab (coach 2 Dec) */
 .glass-ui .g-panel .g-tab-add {
-	color: inherit;
-	opacity: 0.6;
+	color: var(--foreground); /* black on the light theme, white on the dark one, never the tab's faded ink (coach 3 Dec) */
+	opacity: 1;
 	background: transparent;
 	box-shadow: none;
 }

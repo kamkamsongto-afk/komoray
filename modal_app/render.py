@@ -820,7 +820,7 @@ MAX_GRAPHICS = 20
 # Topics lists (src/lib/topics.ts): over the banners, under the arrows and lines. Every list's shapes on one layer and
 # every list's letters on the next, as TopicsLayer draws them in the preview.
 TOPICS_LAYER = 44
-TOPICS = {"max": 10, "maxText": 40, "maxCue": 24, "size": (0.4, 1), "text": (24, 140), "enter": 0.4, "fade": 0.25, "all": 0.08, "jelly": 0.75, "flash": 0.3, "shade": 0.7, "tint": 0.6}
+TOPICS = {"max": 10, "maxText": 40, "maxCue": 24, "size": (0.4, 1), "text": (24, 200), "enter": 0.4, "fade": 0.25, "all": 0.08, "jelly": 0.75, "flash": 0.3, "shade": 0.7, "tint": 0.6}
 TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, corners, numbers) each look starts with
     "cards": ("#FFFFFF", "#111111", "#FFE600", "pop", 0.6, True),
     "plain": ("#FFFFFF", "#111111", "#2F80ED", "slide", 0.3, False),
