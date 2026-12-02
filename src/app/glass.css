@@ -418,7 +418,7 @@
 	box-shadow: var(--g-btn-sh);
 	color: var(--foreground);
 }
-.glass-ui.g-page a.bg-blue-600 {
+.glass-ui.g-page :is(a, button).bg-blue-600 {
 	background-color: var(--g-main);
 	border-radius: 999px;
 	box-shadow: var(--g-main-sh);
@@ -434,4 +434,32 @@
 }
 .glass-ui.g-page table thead {
 	background: rgba(var(--g-sh), 0.05);
+}
+
+/* ---------- Upload (coach 2 Dec): the drop place sunk into the page, its icon standing up in it ---------- */
+/* label.g-drop: over the page's rule for outlined labels (a pill-shaped button) */
+.glass-ui .g-drop,
+.glass-ui.g-page label.g-drop {
+	background: var(--g-script);
+	border-color: transparent;
+	border-radius: 28px;
+	box-shadow: var(--g-script-sh);
+	color: var(--foreground);
+}
+.glass-ui.g-page label.g-drop[data-over="true"],
+.glass-ui .g-drop[data-over="true"] {
+	background: var(--g-group);
+	box-shadow: var(--g-script-sh), inset 0 0 0 2px var(--g-fill);
+}
+.glass-ui .g-drop-icon {
+	background: var(--g-btn);
+	box-shadow: var(--g-btn-sh);
+	color: var(--g-fill);
+}
+.glass-ui .g-groove {
+	background: var(--g-field);
+	box-shadow: var(--g-groove);
+}
+.glass-ui .g-groove > div.bg-blue-600 {
+	background: var(--g-fill);
 }

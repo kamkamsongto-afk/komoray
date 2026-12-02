@@ -1,5 +1,6 @@
 "use client";
 
+import { Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccountBar, SignInCard, useUser } from "@/components/Account";
 import { BetaWelcome } from "@/components/BetaWelcome";
@@ -349,10 +350,11 @@ export default function UploadPage() {
 	if (access && !access.allowed) return <WaitingForInvite user={user} />;
 
 	return (
-		<main className="font-sans mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-6 p-4 sm:p-8">
+		// The studio's look (coach 2 Dec: "ช่วยปรับ UI หน้า upload ด้วย"), as My projects and the other pages (glass.css).
+		<main className="glass-ui g-page font-sans mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-6 p-4 sm:p-8">
 			<AccountBar user={user} />
 			<h1 className="text-3xl font-bold tracking-tight">Upload a video</h1>
-			<p className="text-foreground/70">
+			<p className="rounded-2xl border border-foreground/15 px-4 py-3 text-sm text-foreground/70">
 				MP4 or MOV, up to {access?.maxGb ?? MAX_FILE_GB} GB{access && !access.unlimited && ` and ${access.perVideo} minutes`}.
 				{access && !access.unlimited && (
 					<span className="mt-1 block font-medium text-foreground">
@@ -411,11 +413,15 @@ export default function UploadPage() {
 					const file = e.dataTransfer.files[0];
 					if (file && !busy) handleFile(file);
 				}}
-				className={`flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed p-10 text-center transition-colors ${
+				data-over={dragging}
+				className={`g-drop flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed px-10 py-12 text-center transition-colors ${
 					dragging ? "border-blue-600 bg-blue-600/10" : "border-foreground/20 hover:border-foreground/40"
 				}`}
 			>
 				{/* pointer-events-none: hovering the text must not count as leaving the drop zone */}
+				<span className="g-drop-icon pointer-events-none flex h-14 w-14 items-center justify-center rounded-full">
+					<Upload className="h-6 w-6" aria-hidden />
+				</span>
 				<span className="pointer-events-none text-lg font-medium">{dragging ? "Release to upload" : "Drop your video here"}</span>
 				<span className="pointer-events-none text-sm text-foreground/60">or click to choose a file</span>
 				<input
@@ -436,7 +442,7 @@ export default function UploadPage() {
 			{/* Not on Listen again: a full blue bar there looked like something already running (coach 26 Nov). */}
 			{status !== "idle" && !again && (
 				<div className="flex flex-col gap-2">
-					<div className="h-3 w-full overflow-hidden rounded-full bg-foreground/10">
+					<div className="g-groove h-3 w-full overflow-hidden rounded-full bg-foreground/10">
 						<div
 							className={`h-full transition-all ${status === "error" ? "bg-red-500" : "bg-blue-600"}`}
 							style={{ width: `${status === "error" ? 100 : progress}%` }}
@@ -480,7 +486,7 @@ export default function UploadPage() {
 
 					{analyzing && (
 						<p className="text-sm text-foreground/70">
-							Listening to your video… longer videos can take a few minutes. The editor opens by itself when it&apos;s done.
+							Listening to your video… longer videos can take a few minutes. The AI studio opens by itself when it&apos;s done.
 						</p>
 					)}
 

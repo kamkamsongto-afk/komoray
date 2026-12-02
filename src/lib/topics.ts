@@ -79,7 +79,7 @@ export const newTopics = (start: number, end: number, layout: TopicLayout = "car
 	const look = TOPIC_LAYOUTS[layout];
 	return { id: crypto.randomUUID(), kind: "topics", start, end, layout, motion: look.motion, topics: ["First point", "Second point", "Third point"], x: 0.5, y: 0.4, size: 0.86, text: 60, color: look.color, ink: look.ink, accent: look.accent, when: "said", dim: true, round: look.round, numbers: true, order: "top", cue: "" };
 };
-export const topicsName = (g: Pick<TopicsGraphic, "layout">) => `${TOPIC_LAYOUTS[g.layout].name} list`;
+export const topicsName = (g: Pick<TopicsGraphic, "layout">) => `${(TOPIC_LAYOUTS[g.layout] ?? TOPIC_LAYOUTS[OLD_LAYOUTS[g.layout] ?? "cards"]).name} list`; // a look saved under its old name too
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const within = (n: unknown, min: number, max: number, other: number, steps: number) => {
@@ -277,9 +277,16 @@ export function topicReveals(g: Pick<TopicsGraphic, "start" | "end" | "topics" |
 	});
 }
 
-// The graphics as drawn: each Topics graphic with its reveals (the preview, and api/render for the final video).
+// The graphics as drawn: each Topics graphic with its reveals (the preview, and api/render for the final video). Each
+// list read through readTopics first: one saved before a field was added (corners, numbers, a look's old name) has
+// it filled in as render.py fills it, or the preview drew NaN corners (2 Dec).
 export function withTopicReveals<G extends { kind: string }>(graphics: G[] | undefined, words: Said[] | null, segments: Segment[], language?: string): G[] {
-	return (graphics ?? []).map((g) => (g.kind === "topics" ? { ...g, reveals: topicReveals(g as unknown as TopicsGraphic, words, segments, language) } : g));
+	return (graphics ?? []).map((g) => {
+		if (g.kind !== "topics") return g;
+		const raw = g as unknown as TopicsGraphic;
+		const read = readTopics(raw as unknown as Record<string, unknown>, raw) ?? raw;
+		return { ...g, ...read, reveals: topicReveals(read, words, segments, language) } as unknown as G;
+	});
 }
 
 // ---- Make room (coach 2 Dec): the speaker made small while a list shows, with Frame Me ----
