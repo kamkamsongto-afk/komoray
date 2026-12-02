@@ -165,6 +165,8 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 					<span className="text-[11px] text-foreground/55">Drag its strip on the timeline to set when it starts and ends.</span>
 				</AppearanceCard>
 
+				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
+
 				<ToolGroup tone={2} title="Direction">
 					<AngleDial angle={g.angle} onChange={(angle) => update(g.id, { angle })} />
 				</ToolGroup>
@@ -189,8 +191,6 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
 					<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>
 				</ToolGroup>
-
-				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
 			</div>
 		);
 	};

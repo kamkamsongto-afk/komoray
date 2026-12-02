@@ -644,7 +644,6 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 							{t.fx !== "runLeft" && t.fx !== "runRight" && row("Left / right", range(t.x ?? 0.5, 0, 1, 0.005, `${Math.round((t.x ?? 0.5) * 100)}%`, (x) => updateText(t.id, { x: x === 0.5 ? undefined : x })), () => updateText(t.id, { x: undefined }))}
 							{row("Up / down", range(t.y, 0.03, 0.97, 0.005, `${Math.round(t.y * 100)}%`, (y) => updateText(t.id, { y: Math.round(y * 1000) / 1000 })), () => updateText(t.id, { y: 0.5 }))}
 						</ToolGroup>
-						<TransitionCard item={t} onChange={(patch) => updateText(t.id, patch)} />
 						<AppearanceCard
 							choices={(Object.keys(BEHIND_FX) as BehindFx[]).map((fx) => ({ id: fx, name: FX_BUTTONS[fx].name, note: FX_BUTTONS[fx].note, sample: (run: number) => <TextSample fx={fx} speed={t.speed} run={run} /> }))}
 							value={t.fx}
@@ -663,6 +662,7 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 									</span>,
 								)}
 						</AppearanceCard>
+						<TransitionCard item={t} onChange={(patch) => updateText(t.id, patch)} />
 						{subtitles && <SubtitlesCard item={t} subtitles={subtitles} tone={1} />}
 						<ToolGroup tone={1} title="When">
 							{times(t, (patch) => updateText(t.id, patch))}

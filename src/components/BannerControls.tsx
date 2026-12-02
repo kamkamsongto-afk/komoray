@@ -323,22 +323,13 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 		);
 	};
 
-	// Transition (the fades), then Appearance (how it arrives), as in every box (coach 30 Nov). "fade" is the plain
+	// Appearance (how it arrives), then Transition (the fades) right after it (coach 3 Dec). "fade" is the plain
 	// arrival: what it does is the switches, so it is called Plain. Roll up goes past the screen's edges: no fades.
 	const transition = (b: Banner) => {
 		const anim = b.anim ?? "fade";
 		const now = BANNER_ANIMS[anim];
 		return (
 			<>
-				{now.roll ? (
-					<ToolGroup tone={1} title="Transition">
-						<span className="text-[11px] text-foreground/60">Roll up travels from below the screen to above it, so it has no fades. Rotate doesn&apos;t apply either.</span>
-					</ToolGroup>
-				) : (
-					<TransitionCard item={b} onChange={(patch) => update(b.id, patch)}>
-						{!now.fadeIn && <span className="text-[11px] text-foreground/60">{BANNER_ANIM_BUTTONS[anim].name} arrives its own way, so Fade in doesn&apos;t change it.</span>}
-					</TransitionCard>
-				)}
 				<AppearanceCard
 					choices={(Object.keys(BANNER_ANIMS) as BannerAnim[])
 						.filter((a) => b.kind !== "file" || !BANNER_ANIMS[a].roll)
@@ -348,6 +339,15 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 				>
 					{now.roll && <span className="text-[11px] text-foreground/60">It travels for as long as it shows: make it longer to go slower.</span>}
 				</AppearanceCard>
+				{now.roll ? (
+					<ToolGroup tone={1} title="Transition">
+						<span className="text-[11px] text-foreground/60">Roll up travels from below the screen to above it, so it has no fades. Rotate doesn&apos;t apply either.</span>
+					</ToolGroup>
+				) : (
+					<TransitionCard item={b} onChange={(patch) => update(b.id, patch)}>
+						{!now.fadeIn && <span className="text-[11px] text-foreground/60">{BANNER_ANIM_BUTTONS[anim].name} arrives its own way, so Fade in doesn&apos;t change it.</span>}
+					</TransitionCard>
+				)}
 			</>
 		);
 	};

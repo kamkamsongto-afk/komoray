@@ -186,6 +186,8 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 					</span>
 				</AppearanceCard>
 
+				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
+
 				<ToolGroup tone={3} title={`Points (${g.topics.length} of ${TOPICS.max})`}>
 					{g.topics.map((t, i) => (
 						<div key={i} className="flex items-center gap-1.5">
@@ -385,8 +387,6 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 					{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
 					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
 				</ToolGroup>
-
-				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
 			</div>
 		);
 	};

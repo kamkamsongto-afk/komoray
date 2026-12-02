@@ -371,12 +371,6 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 							)}
 						</TabGroup>
 
-						<ToolGroup tone={1} title="Transition">
-							<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-foreground/70" title="On: that end fades instead">
-								<Switch on={l.enter === "fade" || Boolean(l.inFade)} label="Fade in" onChange={(on) => setFade(l, "in", on)} />
-								<Switch on={l.enter === "fade" || Boolean(l.outFade)} label="Fade out" onChange={(on) => setFade(l, "out", on)} />
-							</div>
-						</ToolGroup>
 						<AppearanceCard
 							choices={APPEARS.map((id) => {
 								const e = LAYOUT_ENTERS.find((x) => x.id === id)!;
@@ -387,6 +381,13 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 							// Slide and Flash show at both ends: the fades go off (switch one on again to fade that end).
 							onPick={(enter) => update(l.id, { enter, ...(enter !== "cut" && { inFade: undefined, outFade: undefined }) })}
 						/>
+
+						<ToolGroup tone={1} title="Transition">
+							<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-foreground/70" title="On: that end fades instead">
+								<Switch on={l.enter === "fade" || Boolean(l.inFade)} label="Fade in" onChange={(on) => setFade(l, "in", on)} />
+								<Switch on={l.enter === "fade" || Boolean(l.outFade)} label="Fade out" onChange={(on) => setFade(l, "out", on)} />
+							</div>
+						</ToolGroup>
 
 						{subtitles && (
 							<SubtitlesCard item={l} subtitles={subtitles} tone={2}>
