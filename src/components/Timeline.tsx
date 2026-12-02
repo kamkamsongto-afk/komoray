@@ -116,7 +116,7 @@ const LANE_LOOK: Record<LookKind, { edge: string; body: string; picked: string; 
 const lookOf = (item: LaneItem) =>
 	LANE_LOOK[item.kind === "insert" && item.clip ? "clip" : item.kind === "banner" && item.media ? (item.media === "video" ? "bannerClip" : "bannerPic") : item.kind];
 // Which kind of rows each strip goes in (lib/lane-rows.ts: rows stay put, strips never overlap in a row).
-const GROUP_OF: Record<LaneKind, LaneGroup> = { banner: "banner", graphic: "graphic", text: "cutout", insert: "cutout", frame: "frame", layout: "layout" };
+const GROUP_OF: Record<LaneKind, LaneGroup> = { banner: "all", graphic: "all", text: "all", insert: "all", frame: "all", layout: "all" };
 
 // Heights, px: time ruler, sentence chips, waveform (the zoom strip lies on top of it while it shows).
 const RULER = 22;
@@ -344,7 +344,8 @@ export function Timeline({
 		const firstRow = {} as Record<LaneGroup, number>;
 		const rowCount = {} as Record<LaneGroup, number>;
 		let next = 0;
-		for (const [group, items] of lists) {
+		// Every kind in one set of rows (coach 3 Dec): a strip may go to any row where it fits.
+		for (const [group, items] of [["all", lists.flatMap(([, list]) => list)] as [LaneGroup, LaneItem[]]]) {
 			const packed = packRows(items, group, next, memo);
 			firstRow[group] = next;
 			rowCount[group] = packed.length ? Math.max(...packed.map((p) => p.row)) + 1 - next : 0;

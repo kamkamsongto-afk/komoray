@@ -1672,7 +1672,7 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
             current = i
     lit = -1 if every else current  # Still show all: none lit up, none faded back
     cx, cy, wide, ts = g["x"] * width, g["y"] * height, g["size"] * width, g["text"]
-    rh = ts * 1.6  # a row (coach 3 Dec: 1.9 left the letters loose in their card), as rh in topics.ts
+    rh = ts * 1.0  # a row (coach 3 Dec: 1.9, then 1.6 left the letters loose in their card), as rh in topics.ts
     gap = rh * 0.22
     left = cx - wide / 2
 

@@ -81,7 +81,7 @@ export type TopicsGraphic = {
 
 export const newTopics = (start: number, end: number, layout: TopicLayout = "cards"): TopicsGraphic => {
 	const look = TOPIC_LAYOUTS[layout];
-	return { id: crypto.randomUUID(), kind: "topics", start, end, layout, motion: look.motion, topics: ["First point", "Second point", "Third point"], x: 0.5, y: 0.4, size: 0.86, text: 60, color: look.color, ink: look.ink, accent: look.accent, when: "said", dim: true, round: look.round, numbers: look.numbers, order: "top", cue: "" };
+	return { id: crypto.randomUUID(), kind: "topics", start, end, layout, motion: look.motion, topics: ["First point", "Second point", "Third point"], x: 0.5, y: 0.4, size: 0.86, text: 60, color: look.color, ink: look.ink, accent: look.accent, when: "said", dim: true, round: look.round, numbers: look.numbers, order: "bottom", cue: "" }; // a new list starts At the base (coach 3 Dec; lists saved before keep what they had)
 };
 export const topicsName = (g: Pick<TopicsGraphic, "layout"> & { name?: string }) => g.name?.trim() || topicsNameOf(g);
 const topicsNameOf = (g: Pick<TopicsGraphic, "layout">) => `${(TOPIC_LAYOUTS[g.layout] ?? TOPIC_LAYOUTS[OLD_LAYOUTS[g.layout] ?? "cards"]).name} list`; // a look saved under its old name too
@@ -439,7 +439,7 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 	const cy = g.y * height;
 	const wide = g.size * width;
 	const ts = g.text;
-	const rh = ts * 1.6; // a row (coach 3 Dec: 1.9 left the letters loose in their card; 1.6 still has room for Thai vowels and tone marks)
+	const rh = ts * 1.0; // a row (coach 3 Dec: 1.9, then 1.6 left the letters loose in their card; tried at 1.0)
 	const gap = rh * 0.22;
 	const left = cx - wide / 2;
 	const pose = (i: number) => {
