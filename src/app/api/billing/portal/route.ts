@@ -25,14 +25,14 @@ export async function POST(request: Request) {
 	const env = getCloudflareContext().env as unknown as PortalEnv & PolarEnv;
 	if (sub.provider === "polar") {
 		const setup = polarSetup(env);
-		if (!setup) return Response.json({ error: "Managing billing isn't set up yet. Please email hello@komoray.com." }, { status: 503 });
+		if (!setup) return Response.json({ error: "Managing billing isn't set up yet. Please email info@komoray.com." }, { status: 503 });
 		const made = await polarPortal(setup, sub, user.email, new URL(request.url).origin);
 		return "url" in made ? Response.json(made) : Response.json({ error: made.error }, { status: made.status });
 	}
 	if (!PADDLE_ID.test(sub.customerId) || !PADDLE_ID.test(sub.subscriptionId)) return none();
 
 	const key = env.PADDLE_API_KEY || env.PADDLE_SANDBOX_API_KEY || "";
-	if (!key) return Response.json({ error: "Managing billing isn't set up yet. Please email hello@komoray.com." }, { status: 503 });
+	if (!key) return Response.json({ error: "Managing billing isn't set up yet. Please email info@komoray.com." }, { status: 503 });
 	const api = key.includes("_sdbx_") ? "https://sandbox-api.paddle.com" : "https://api.paddle.com";
 
 	// The customer must have the signed-in person's email (agent review, 18 Nov): who a plan belongs to comes from the
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
 	if (!theirs) return Response.json({ error: "Couldn't open billing just now. Please try again." }, { status: 502 });
 	if ((await hashEmail(theirs)) !== (await hashEmail(user.email))) {
 		console.error("Portal refused: the Paddle customer's email is not the signed-in person's");
-		return Response.json({ error: "This plan was bought with another email. Please email hello@komoray.com." }, { status: 403 });
+		return Response.json({ error: "This plan was bought with another email. Please email info@komoray.com." }, { status: 403 });
 	}
 
 	const res = await fetch(`${api}/customers/${sub.customerId}/portal-sessions`, {

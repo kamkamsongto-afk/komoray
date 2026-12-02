@@ -351,7 +351,7 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 	);
 
 	if (!cutout.on) {
-		return <p className="p-3 text-sm text-foreground/70">Cutout isn&apos;t turned on for your account yet. Email hello@komoray.com to try it.</p>;
+		return <p className="p-3 text-sm text-foreground/70">Cutout isn&apos;t turned on for your account yet. Email info@komoray.com to try it.</p>;
 	}
 
 	return (

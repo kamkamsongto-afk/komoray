@@ -10,4 +10,4 @@ export const FILE_TOO_BIG = `File must be ${MAX_FILE_GB} GB or smaller`;
 // The same, for a plan's own size (lib/plans.ts maxGb: Free 1 GB).
 export const bytesOfGb = (gb: number) => gb * 1000 * 1000 * 1000;
 export const fileTooBig = (gb: number) => `File must be ${gb} GB or smaller`;
-export const OUT_OF_MINUTES = `You've used all ${BETA_MINUTES} of your beta minutes. Need more? Email hello@komoray.com.`;
+export const OUT_OF_MINUTES = `You've used all ${BETA_MINUTES} of your beta minutes. Need more? Email info@komoray.com.`;

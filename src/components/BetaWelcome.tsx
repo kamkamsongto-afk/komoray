@@ -110,8 +110,8 @@ export function BetaWelcome({ access }: { access: AccessStatus }) {
 				</ul>
 				<p className="text-sm text-foreground/70">
 					Found a problem or need more minutes? Email{" "}
-					<a href="mailto:hello@komoray.com" className="underline underline-offset-2">
-						hello@komoray.com
+					<a href="mailto:info@komoray.com" className="underline underline-offset-2">
+						info@komoray.com
 					</a>{" "}
 					or use the{" "}
 					<Link href="/feedback" className="underline underline-offset-2">

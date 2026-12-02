@@ -60,7 +60,7 @@ export async function takeRender(email: string | null | undefined, key: string, 
 			const which = day >= limits.perDay ? `${limits.perDay} videos a day` : `${limits.perWindow} videos in ${RENDER_WINDOW_DAYS} days`;
 			const error = limits.show
 				? `On Free you can make ${which}. Please try again later, or upgrade on the Pricing page to make more.`
-				: "You've made a lot of videos lately. Please try again in a few hours, or email hello@komoray.com and we'll help.";
+				: "You've made a lot of videos lately. Please try again in a few hours, or email info@komoray.com and we'll help.";
 			return { result: { error, status: 429 } };
 		}
 		const before = counts?.running ?? [];
