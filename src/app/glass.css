@@ -183,6 +183,19 @@
 	color: var(--g-main-ink);
 	font-weight: 600;
 }
+/* Whatever sits inside a light-blue button (a label, an icon, a number) takes the button's dark ink, not white or faded text
+   from its own class (coach 2 Dec: "My files", "+ Upload", Pointer, Highlight, Topics were unreadable). */
+.glass-ui header button.bg-blue-600 *,
+.glass-ui button.bg-blue-600[class*="rounded"] *,
+.glass-ui .g-panel button.g-main *,
+.glass-ui .g-panel label.g-main *,
+.glass-ui .g-panel button.border-dashed:not(.g-tab) *,
+.glass-ui .g-panel button.g-seg-on *,
+.glass-ui .g-panel button.border.border-blue-600:not([style*="background"]):not(.bg-blue-600) *,
+.glass-ui .g-panel button.border[aria-pressed="true"]:not([style*="background"]) *,
+.glass-ui .g-panel label.g-picked * {
+	color: inherit !important;
+}
 .glass-ui header .rounded-r-lg {
 	margin-left: 6px;
 }

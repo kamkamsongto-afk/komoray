@@ -243,12 +243,6 @@ export default function BrandPage() {
 							>
 								{status === "saving" ? "Saving…" : kitId ? "Save Logo" : "Save my first Logo"}
 							</button>
-							<button
-								onClick={() => change(withLogo(style, DEFAULT_STYLE))}
-								className="rounded-lg border border-foreground/20 px-3 py-2 text-sm hover:bg-foreground/5"
-							>
-								Take the logo off
-							</button>
 							{status === "saved" && <span className="text-sm text-green-600">Saved.{kitId === file?.defaultId ? " Your next videos start with this logo." : ""}</span>}
 							{status === "failed" && <span className="text-sm text-red-600">Could not save. Please try again.</span>}
 						</div>

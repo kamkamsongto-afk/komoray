@@ -2089,7 +2089,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							</button>
 						)}
 						{!editing && !finding && !selected.length && (
-							<p className="ml-auto text-xs text-foreground/60" title="On the timeline, drag across any part to cut it or keep it. Click a green sentence for subtitle settings. Shift+S or ← goes back 3 seconds before what you are working on; Space plays.">
+							<p className="ml-auto text-xs text-foreground/60" title="On the timeline, drag across any part to cut it or keep it. Click a green sentence for subtitle settings. Shift+S or ← goes back 2 seconds before what you are working on; Space plays.">
 								Click a word to jump there. Double-click to fix it. Drag across words to delete them.
 							</p>
 						)}

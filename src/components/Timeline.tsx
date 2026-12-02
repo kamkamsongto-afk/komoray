@@ -131,7 +131,7 @@ const LANE_ROW = 28; // one row of things shown over the video (banners, later g
 const SCROLL_EDGE_PX = 40; // dragging a strip this close to the timeline's edge scrolls it
 const SCROLL_SPEED_PX = 12; // per frame
 const LANE_MAX_ROWS = 5; // more rows than this scroll up and down under the waveform (coach, 17 Nov: the rows pushed the timeline off the screen); fewer on a low screen (rowsMost)
-const BEFORE = 3; // seconds: Shift+S or ← goes back to this long before what is picked (coach 2 Dec)
+const BEFORE = 2; // seconds: Shift+S or ← goes back to this long before what is picked (coach 2 Dec)
 const SMALL_ROWS = "komoray.timelineOneRow"; // remembers that the rows of strips are folded to one
 
 const CHIP_GAP = 0.7; // a pause this long (seconds) starts a new chip
@@ -1064,7 +1064,7 @@ export function Timeline({
 		return () => document.removeEventListener("keydown", onKey);
 	}, [selection, cutPicked]);
 
-	// Shift+S or ← (coach 2 Dec): the blue line goes 3 s before the strip being worked on (or the picked stretch, or
+	// Shift+S or ← (coach 2 Dec): the blue line goes 2 s before the strip being worked on (or the picked stretch, or
 	// where it is now), so Space plays the result at once, without dragging the tool box out of the way. Shift+S by the
 	// key's place (e.code), so it works with a Thai keyboard too. ← is left to sliders, lists and the like while one is
 	// in use. Afterwards nothing keeps the keyboard, or Space would press the button last used instead of playing.
