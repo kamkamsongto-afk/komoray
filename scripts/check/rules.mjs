@@ -472,6 +472,17 @@ if (bugs.includes("`ALL_JOBS`")) {
 			[[9, 3, null, 3, 3, null, 1], [null, 2.5, 3], [1.5, 2, 2.5], [3, 3.5, 5], [1, 2.5, 3]],
 		);
 	});
+	check("Polar: the live shop's four products are set and tell plan and period right; none shared with the sandbox (2 Dec)", () => {
+		const b = lib("src/lib/billing");
+		const live = b.polarProducts("production");
+		const test = b.polarProducts("sandbox");
+		if (!live || !test) return "a shop's products are missing";
+		const ids = (x) => ["starter", "pro"].flatMap((plan) => ["month", "year"].map((every) => [plan, every, x[plan][every]]));
+		const all = ids(live).map((r) => r[2]);
+		const clash = all.some((id) => ids(test).some((r) => r[2] === id)) || new Set(all).size !== 4;
+		const wrong = ids(live).filter(([plan, every, id]) => !/^[0-9a-f-]{36}$/.test(id) || JSON.stringify(b.productMeaning(id)) !== JSON.stringify({ plan, every }));
+		return clash ? "a live product is a copy of a sandbox one or of another live one" : wrong.length ? `a live product is read wrong: ${JSON.stringify(wrong)}` : null;
+	});
 }
 
 console.log(failed ? `\n${failed} rule check(s) failed.` : "\nAll rule checks pass.");
