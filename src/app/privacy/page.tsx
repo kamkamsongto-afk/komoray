@@ -26,8 +26,8 @@ export default function PrivacyPage() {
 			<h2>What we collect</h2>
 			<ul>
 				<li>
-					<strong>Early access list:</strong> if you join it on our home page, we keep your email address to invite you, and for nothing else.
-					Ask us any time to take it off.
+					<strong>Early access list:</strong> if you left your email address on our home page before Komoray opened, we keep it to reach you if you ever have a problem using Komoray,
+					and to know that you are a real person who has tried our service. Ask us any time to take it off.
 				</li>
 				<li>
 					<strong>Feedback:</strong> if you send us feedback, we keep your answers with your email address, to improve Komoray and to reply. Ask us any time to remove them.

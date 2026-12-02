@@ -25,7 +25,7 @@ type Job = {
 type Report = { at: string; email?: string; stage: string; error: string; key?: string; filename?: string; size?: number; browser?: string; file: string };
 type Person = { email: string; at: string; used: number; features: Features };
 type Waiting = { email: string; at: string };
-type Answer = { email: string; at: string; easy: number | null; result: number | null; pay: string | null; note: string; file: string };
+type Answer = { email: string; at: string; easy: number | null; result: number | null; pay?: string | null; improve?: string[]; note: string; file: string };
 type Tab = "people" | "activity" | "videos" | "feedback" | "logs" | "words" | "accuracy";
 type ActivityData = { people?: Activity[]; used?: Record<string, number>; shown?: number; total?: number };
 
@@ -347,7 +347,7 @@ export default function AdminPage() {
 									{f.email} <span className="text-xs font-normal text-foreground/60">{when(f.at)}</span>
 								</span>
 								<span className="text-foreground/70">
-									Easy: {f.easy ?? "-"} · Happy: {f.result ?? "-"} · Would pay: {f.pay ?? "-"}
+									Easy: {f.easy ?? "-"} · Happy: {f.result ?? "-"} · {f.improve ? `Wants better: ${f.improve.length ? f.improve.join(", ") : "-"}` : `Would pay: ${f.pay ?? "-"}`}
 								</span>
 								{f.note && <span className="break-words whitespace-pre-wrap">{f.note}</span>}
 							</div>

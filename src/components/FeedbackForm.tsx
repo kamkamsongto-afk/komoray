@@ -2,19 +2,20 @@
 
 import { useState } from "react";
 
-type Pay = "yes" | "maybe" | "no";
-
-const PAY: [Pay, string][] = [
-	["yes", "Yes"],
-	["maybe", "Maybe"],
-	["no", "Not yet"],
+// What people want better (coach 2 Dec: instead of "Would you pay for this?"). The ids are the same in api/feedback.
+const IMPROVE: [string, string][] = [
+	["speed", "Speed of use"],
+	["ui", "How the app looks (UI)"],
+	["pricing", "More pricing options"],
+	["features", "New features"],
+	["other", "Other"],
 ];
 
 // Three quick questions and room for anything else. Any of them can be left out.
 export function FeedbackForm({ videoKey }: { videoKey?: string }) {
 	const [easy, setEasy] = useState<number | null>(null);
 	const [result, setResult] = useState<number | null>(null);
-	const [pay, setPay] = useState<Pay | null>(null);
+	const [improve, setImprove] = useState<string[]>([]);
 	const [note, setNote] = useState("");
 	const [state, setState] = useState<"idle" | "sending" | "done">("idle");
 	const [error, setError] = useState("");
@@ -23,7 +24,7 @@ export function FeedbackForm({ videoKey }: { videoKey?: string }) {
 		e.preventDefault();
 		setState("sending");
 		setError("");
-		const res = await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ easy, result, pay, note, key: videoKey }) }).catch(() => null);
+		const res = await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ easy, result, improve, note, key: videoKey }) }).catch(() => null);
 		const data = (await res?.json().catch(() => ({}))) as { error?: string };
 		if (res?.ok) return setState("done");
 		setState("idle");
@@ -57,23 +58,26 @@ export function FeedbackForm({ videoKey }: { videoKey?: string }) {
 			{scale("How easy was Komoray to use?", "Hard", "Easy", easy, setEasy)}
 			{scale("How happy are you with the video?", "Unhappy", "Happy", result, setResult)}
 			<fieldset className="flex flex-col gap-1.5">
-				<legend className="text-sm font-medium">Would you pay for this?</legend>
-				<div className="flex gap-1.5">
-					{PAY.map(([value, name]) => (
-						<button
-							key={value}
-							type="button"
-							aria-pressed={pay === value}
-							onClick={() => setPay(value)}
-							className={`rounded-lg border px-3 py-1.5 text-sm ${pay === value ? "border-blue-600 bg-blue-600 text-white" : "border-foreground/20 hover:bg-foreground/5"}`}
-						>
-							{name}
-						</button>
-					))}
+				<legend className="text-sm font-medium">What would you like Komoray to do better? Pick any that fit.</legend>
+				<div className="flex flex-wrap gap-1.5">
+					{IMPROVE.map(([value, name]) => {
+						const on = improve.includes(value);
+						return (
+							<button
+								key={value}
+								type="button"
+								aria-pressed={on}
+								onClick={() => setImprove(on ? improve.filter((v) => v !== value) : [...improve, value])}
+								className={`rounded-lg border px-3 py-1.5 text-sm ${on ? "border-blue-600 bg-blue-600 text-white" : "border-foreground/20 hover:bg-foreground/5"}`}
+							>
+								{name}
+							</button>
+						);
+					})}
 				</div>
 			</fieldset>
 			<label className="flex flex-col gap-1.5 text-sm font-medium">
-				What got in your way, or what do you wish it did?
+				Tell us more: what got in your way, or what do you wish it did? (English, please)
 				<textarea value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} rows={3} className="rounded-lg border border-foreground/20 bg-background p-2 font-normal" />
 			</label>
 			{error && <p className="text-sm text-red-600">{error}</p>}
