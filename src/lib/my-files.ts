@@ -8,7 +8,7 @@
 // - A file that can't be found is missing: never another file in its place (api/render stops, the preview says so).
 // In R2, per file: files/<user id>/<id> (the bytes) and files/<user id>/<id>.json (its card, below). No shared list
 // file, so two uploads at once can't overwrite each other's entry.
-export type MyFileKind = "logo" | "font" | "image" | "video"; // logo: a picture kept from Brand Kit; image: any other picture
+export type MyFileKind = "logo" | "font" | "image" | "video"; // logo: a picture kept from a Logo; image: any other picture
 export type MyFile = {
 	id: string; // SHA-256 of the bytes, 64 hex
 	kind: MyFileKind;

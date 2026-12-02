@@ -8,7 +8,7 @@ export const WHATS_NEW = [
 	"Folders in My projects, and Duplicate to make another version of a video in one click",
 	"Layout: split the screen with a picture or clip, with slide and flash transitions",
 	"Frame Me: you inside a circle, heart, star or other shape, over a blurred or picture background",
-	"Several Brand Kits, each with its own logo",
+	"Several Logos, one for each channel",
 ];
 
 export type StorageMailKind = "plan ended" | "plan ended, 7 days" | "not used";
@@ -23,10 +23,10 @@ export function storageMail(kind: StorageMailKind, due: string, site: string) {
 		kind === "not used" ? `Your Komoray videos will be cleared on ${date}` : kind === "plan ended" ? `Your Komoray videos will be deleted on ${date}` : `7 days left: your Komoray videos go on ${date}`;
 	const lead =
 		kind === "not used"
-			? [`You haven't opened Komoray for a while, so on ${date} we'll clear the videos in your Free storage.`, "To keep them, just open Komoray before then. Your account, your words and your Brand Kit stay either way."]
+			? [`You haven't opened Komoray for a while, so on ${date} we'll clear the videos in your Free storage.`, "To keep them, just open Komoray before then. Your account, your words and your Logos and Templates stay either way."]
 			: [
 					`Your Komoray plan has ended, and we've kept your videos for you. On ${date} they will be deleted.`,
-					"Start a plan again before then and everything stays, just as you left it. Or download what you want to keep from My projects. Your account, your words and your Brand Kit stay either way.",
+					"Start a plan again before then and everything stays, just as you left it. Or download what you want to keep from My projects. Your account, your words and your Logos and Templates stay either way.",
 				];
 	const button = kind === "not used" ? "Open My projects" : "Keep my videos";
 	const text = [

@@ -125,6 +125,48 @@ export const withVideoZoom = (kitLook: SubtitleStyle, video: Pick<SubtitleStyle,
 	zoomPeriod: video.zoomPeriod,
 });
 
+// What a style holds, by who owns it (coach 2 Dec: a Logo is the logo and nothing else; a Template is how the video
+// looks, without its logo and its zoom, which belong to the channel and to what the clip says). Whatever is in none of
+// these lists is the subtitle look and font. splits and spots belong to one video's words.
+export const LOGO_FIELDS = ["logo", "logoAt", "logoImage", "logoSize", "logoOpacity", "logoEffect", "logoSpeed", "logoEvery"] as const satisfies readonly (keyof SubtitleStyle)[];
+export const ZOOM_FIELDS = ["zoom", "zoomAmount", "zoomPeriod"] as const satisfies readonly (keyof SubtitleStyle)[];
+export const SHAPE_SOUND_FIELDS = ["format", "position", "audio", "audioAmount"] as const satisfies readonly (keyof SubtitleStyle)[];
+const ONE_VIDEO_FIELDS = ["splits", "spots"] as const satisfies readonly (keyof SubtitleStyle)[];
+const keysOf = (style: SubtitleStyle) => Object.keys(style) as (keyof SubtitleStyle)[];
+const setField = (to: SubtitleStyle, from: SubtitleStyle, key: keyof SubtitleStyle) => {
+	// A field the other style doesn't have is taken away, not left as it was (no logo picture on a style without one).
+	if (from[key] === undefined) delete (to as Record<string, unknown>)[key];
+	else (to as Record<string, unknown>)[key] = from[key];
+};
+// `to` with the logo of `from` and nothing else of it.
+export function withLogo(to: SubtitleStyle, from: SubtitleStyle): SubtitleStyle {
+	const next = { ...to };
+	for (const key of LOGO_FIELDS) setField(next, from, key);
+	return next;
+}
+// The subtitle look and font of `from` on `to`: every field that is not the logo, the zoom, the shape and sound, or one video's.
+export function withSubtitleLook(to: SubtitleStyle, from: SubtitleStyle): SubtitleStyle {
+	const skip = new Set<string>([...LOGO_FIELDS, ...ZOOM_FIELDS, ...SHAPE_SOUND_FIELDS, ...ONE_VIDEO_FIELDS]);
+	const next = { ...to };
+	for (const key of new Set([...keysOf(from), ...keysOf(to)])) if (!skip.has(key)) setField(next, from, key);
+	return next;
+}
+// The shape, subtitle height and sound settings of `from` on `to`.
+export function withShapeAndSound(to: SubtitleStyle, from: SubtitleStyle): SubtitleStyle {
+	const next = { ...to };
+	for (const key of SHAPE_SOUND_FIELDS) setField(next, from, key);
+	return next;
+}
+// A style for a template or a look kept for later: the logo and the zoom put back to what a new video has, never one video's words.
+export function withoutLogoAndZoom(style: SubtitleStyle): SubtitleStyle {
+	let next = withLogo(style, DEFAULT_STYLE);
+	for (const key of ZOOM_FIELDS) setField(next, DEFAULT_STYLE, key);
+	next = { ...next };
+	delete next.splits;
+	delete next.spots;
+	return next;
+}
+
 export const MAX_LOGO_LENGTH = 30;
 // Brand colours to pick from in one click (any other colour works too).
 // Four quick colours in every menu, then the rectangle for any other (coach, 10 Nov).

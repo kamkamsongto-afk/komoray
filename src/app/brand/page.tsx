@@ -5,13 +5,13 @@ import { AccountBar, FeedbackLink, SignInCard, useUser } from "@/components/Acco
 import { PlayerFrame } from "@/components/PlayerFrame";
 import { SubtitleControls } from "@/components/SubtitleControls";
 import { LOGO_MOTION } from "@/lib/logo-motion";
-import { DEFAULT_STYLE, type SubtitleStyle } from "@/lib/subtitle-style";
+import { DEFAULT_STYLE, type SubtitleStyle, withLogo } from "@/lib/subtitle-style";
 import type { Line } from "@/lib/timeline";
 
 // Sample subtitle lines; the second word is shown as "being said" for the Highlight style.
 const SAMPLES = {
-	english: ["Your", " brand", " look"],
-	thai: ["สไตล์", "ของ", "คุณ"],
+	english: ["Your", " logo", " here"],
+	thai: ["โลโก้", "ของ", "คุณ"],
 };
 const sampleLine = (parts: string[]): Line => ({
 	from: 0,
@@ -23,9 +23,9 @@ const sampleLine = (parts: string[]): Line => ({
 type Kit = { id: string; name: string; style: SubtitleStyle };
 type KitFile = { kits: Kit[]; defaultId: string | null };
 
-// Brand Kits: subtitle looks (style, font, colour, channel name), one per channel if you like (coach, 13 Nov). New
-// videos start with the starred one, or the one picked when uploading. Each video can still be changed on its own
-// in the editor without touching a Brand Kit.
+// Logos (they were Brand Kits): your channel's logo, where it shows, how big and how clear, one per channel if you like
+// (coach, 13 Nov; 2 Dec: the logo and nothing else, the look is a Template). New videos start with the starred one, or the
+// one picked when uploading. Each video can still be changed on its own in the AI studio without touching a Logo.
 // The logo's clock on this still preview, so its effect plays (lib/logo-motion.ts): it comes in, stays, and (when it
 // comes and goes) leaves and is gone a moment, then again. The gap is cut to 3 s here; the video keeps the real one.
 function useLogoClock(style: SubtitleStyle) {
@@ -59,8 +59,9 @@ export default function BrandPage() {
 		const kit = next.kits.find((k) => k.id === id) ?? next.kits.find((k) => k.id === next.defaultId) ?? next.kits[0];
 		setFile(next);
 		setKitId(kit?.id ?? null);
-		setStyle(kit?.style ?? DEFAULT_STYLE);
-		setName(kit?.name ?? "My brand");
+		// Its logo on the usual look: what an old kit held besides the logo is a Template now (lib/kit-templates.ts).
+		setStyle(withLogo(DEFAULT_STYLE, kit?.style ?? DEFAULT_STYLE));
+		setName(kit?.name ?? "My logo");
 		setChanged(false);
 	}
 
@@ -98,13 +99,13 @@ export default function BrandPage() {
 	}
 
 	// Another kit: unsaved changes are asked about first.
-	const leave = () => !changed || window.confirm("You haven't saved this Brand Kit. Leave it without saving?");
+	const leave = () => !changed || window.confirm("You haven't saved this Logo. Leave it without saving?");
 	function open(id: string) {
 		if (file && leave()) show(file, id);
 	}
 	async function make(copy: boolean) {
 		if (!file || !leave()) return;
-		const named = window.prompt("Name the new Brand Kit (a channel name, say):", copy ? `${name} copy` : `Brand Kit ${file.kits.length + 1}`);
+		const named = window.prompt("Name the new Logo (a channel name, say):", copy ? `${name} copy` : `Logo ${file.kits.length + 1}`);
 		if (named === null) return;
 		const data = await call("PUT", { style: copy && style ? style : DEFAULT_STYLE, name: named });
 		if (data) show(data, data.kits[data.kits.length - 1]?.id ?? null);
@@ -122,7 +123,7 @@ export default function BrandPage() {
 	async function remove() {
 		const kit = file?.kits.find((k) => k.id === kitId);
 		const unsaved = changed ? " The changes you haven't saved go too." : "";
-		if (!kit || !window.confirm(`Delete the Brand Kit "${kit.name}"?${unsaved} Videos you already made keep their look.`)) return;
+		if (!kit || !window.confirm(`Delete the Logo "${kit.name}"?${unsaved} Videos you already made keep their logo.`)) return;
 		const data = await call("DELETE", { kitId });
 		if (data) show(data, null);
 	}
@@ -131,7 +132,7 @@ export default function BrandPage() {
 	if (user === null) {
 		return (
 			<main className="font-sans mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 p-4">
-				<SignInCard title="Sign in to set up your Brand Kit" />
+				<SignInCard title="Sign in to set up your Logos" />
 			</main>
 		);
 	}
@@ -140,10 +141,10 @@ export default function BrandPage() {
 		<main className="glass-ui g-page font-sans mx-auto flex min-h-screen max-w-4xl flex-col gap-6 p-4 sm:p-8">
 			<AccountBar user={user} />
 			<div className="flex flex-col gap-2">
-				<h1 className="text-3xl font-bold tracking-tight">Brand Kits</h1>
+				<h1 className="text-3xl font-bold tracking-tight">Logos</h1>
 				<p className="text-sm text-foreground/70">
-					Set your subtitle look once, one per channel if you like. New videos start with the starred one ⭐, or the one you pick when
-					uploading. You can still change one video in the editor without changing your Brand Kits.
+					Set your channel&apos;s logo once, one per channel if you like: where it shows, how big, how clear, and how it comes and goes. New videos
+					start with the starred one ⭐, or the one you pick when uploading. The look of your subtitles, banners and the rest is a Template.
 				</p>
 			</div>
 
@@ -165,7 +166,7 @@ export default function BrandPage() {
 								<button onClick={() => void make(false)} className="rounded-full border border-dashed border-foreground/30 px-3 py-1 text-sm text-foreground/70 hover:bg-foreground/5">
 									+ New
 								</button>
-								<button onClick={() => void make(true)} className="rounded-full px-2 py-1 text-sm text-foreground/60 hover:text-foreground" title="A new Brand Kit that starts as a copy of this one">
+								<button onClick={() => void make(true)} className="rounded-full px-2 py-1 text-sm text-foreground/60 hover:text-foreground" title="A new Logo that starts as a copy of this one">
 									Duplicate
 								</button>
 							</>
@@ -233,27 +234,24 @@ export default function BrandPage() {
 						</div>
 					</div>
 					<div className="flex flex-col gap-3">
-						<SubtitleControls style={style} onChange={change} thai={false} />
+						<SubtitleControls style={style} onChange={change} thai={false} section="brand" />
 						<div className="flex flex-wrap items-center gap-2">
 							<button
 								onClick={() => void save()}
 								disabled={status === "saving"}
 								className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
 							>
-								{status === "saving" ? "Saving…" : kitId ? "Save Brand Kit" : "Save my first Brand Kit"}
+								{status === "saving" ? "Saving…" : kitId ? "Save Logo" : "Save my first Logo"}
 							</button>
 							<button
-								onClick={() => change(DEFAULT_STYLE)}
+								onClick={() => change(withLogo(style, DEFAULT_STYLE))}
 								className="rounded-lg border border-foreground/20 px-3 py-2 text-sm hover:bg-foreground/5"
 							>
-								Back to the default look
+								Take the logo off
 							</button>
-							{status === "saved" && <span className="text-sm text-green-600">Saved.{kitId === file?.defaultId ? " Your next videos start with this look." : ""}</span>}
+							{status === "saved" && <span className="text-sm text-green-600">Saved.{kitId === file?.defaultId ? " Your next videos start with this logo." : ""}</span>}
 							{status === "failed" && <span className="text-sm text-red-600">Could not save. Please try again.</span>}
 						</div>
-						<p className="text-xs text-foreground/60">
-							English-only fonts are skipped for Thai videos, which use Kanit instead.
-						</p>
 					</div>
 				</div>
 			)}

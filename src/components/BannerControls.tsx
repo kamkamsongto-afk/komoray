@@ -25,7 +25,7 @@ type Props = {
 	onChange: (banners: Banner[]) => void;
 	now: () => number; // where the preview is, in seconds of the final video
 	total: number; // length of the final video, seconds
-	brand: string; // the Brand Kit's colour: a banner's background until one is picked
+	brand: string; // the channel colour: a banner's background until one is picked
 	focus: string | null; // the banner just clicked on the timeline: open it here
 	fresh: number; // goes up when the box should show its main view again
 	videoKey?: string; // the video, for uploading a banner of your own next to it

@@ -483,6 +483,20 @@ if (bugs.includes("`ALL_JOBS`")) {
 		const wrong = ids(live).filter(([plan, every, id]) => !/^[0-9a-f-]{36}$/.test(id) || JSON.stringify(b.productMeaning(id)) !== JSON.stringify({ plan, every }));
 		return clash ? "a live product is a copy of a sandbox one or of another live one" : wrong.length ? `a live product is read wrong: ${JSON.stringify(wrong)}` : null;
 	});
+	check("Logo and Template: a Logo is only the logo; a Template never carries logo or zoom; every style field belongs to one group (2 Dec)", () => {
+		const d = style.DEFAULT_STYLE;
+		const loud = { ...d, logo: "My channel", logoAt: "top-left", logoSize: 33, zoom: true, zoomAmount: 9, position: "top", format: "1:1", fontFamily: "Prompt" };
+		const logoOnly = style.withLogo(d, loud);
+		const noLogoZoom = style.withoutLogoAndZoom(loud);
+		const bad = [];
+		if (logoOnly.logo !== "My channel" || logoOnly.logoSize !== 33) bad.push("withLogo drops the logo");
+		if (logoOnly.fontFamily !== d.fontFamily || logoOnly.zoom !== d.zoom || logoOnly.position !== d.position) bad.push("withLogo lets more than the logo through");
+		for (const k of [...style.LOGO_FIELDS, ...style.ZOOM_FIELDS]) if (noLogoZoom[k] !== undefined && noLogoZoom[k] === loud[k] && loud[k] !== d[k]) bad.push(`a Template keeps ${k}`);
+		if (noLogoZoom.fontFamily !== "Prompt" || noLogoZoom.position !== "top") bad.push("a Template loses the look");
+		const overlap = style.LOGO_FIELDS.filter((k) => style.ZOOM_FIELDS.includes(k) || style.SHAPE_SOUND_FIELDS.includes(k));
+		if (overlap.length) bad.push(`a field is in two groups: ${overlap}`);
+		return bad.length ? bad.join("; ") : null;
+	});
 }
 
 console.log(failed ? `\n${failed} rule check(s) failed.` : "\nAll rule checks pass.");

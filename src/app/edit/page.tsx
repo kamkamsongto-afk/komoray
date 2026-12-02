@@ -36,8 +36,8 @@ import { allCuts, cutSeconds, type Fix, fixedWords, type HandEdits, subtractSpan
 import { fixesNeedThaiCut, loadThaiCut } from "@/lib/thai-cut";
 import { LANGUAGES, NOT_A_TRANSLATION, TRANSLATIONS } from "@/lib/languages";
 import { reportError } from "@/lib/report";
-import { DEFAULT_STYLE, fontMetrics, FORMATS, readStyle, type SubtitleStyle, withVideoZoom } from "@/lib/subtitle-style";
-import { fitLook, leftOutText, type LeftOut, type TemplateLook } from "@/lib/templates";
+import { readStyle, type SubtitleStyle, withLogo } from "@/lib/subtitle-style";
+import { ALL_PARTS, leftOutText, type LeftOut, putTemplateOn, type TemplateLook, type TemplateParts } from "@/lib/templates";
 import { subtitleFit } from "@/components/PlayerFrame";
 import { FPS, keepSegments, linePlan, subtitleLines, toSrt, totalFrames, withItemSpots } from "@/lib/timeline";
 import type { UploadOptions } from "@/lib/upload-options";
@@ -233,23 +233,24 @@ export default function EditPage() {
 			// (saved, so Make video uses it too).
 			if (!data.style) {
 				const brand = (await (await fetch("/api/brand")).json().catch(() => ({}))) as { style?: SubtitleStyle | null; kits?: { id: string; style: SubtitleStyle }[] };
-				// The Brand Kit picked when uploading, else the starred one.
-				let style = brand.kits?.find((k) => k.id === data.options?.kit)?.style ?? brand.style ?? null;
-				if (style) {
-					// The kit's look without its zoom: Auto zoom at upload (just below) says whether this video zooms.
-					style = withVideoZoom(style, DEFAULT_STYLE);
-					// An own font from My files this plan doesn't open for new videos (after a downgrade, coach 21 Nov: kept ones
-					// stay in the videos that have them, never new ones) starts as Kanit here, so the preview and the saved look
-					// agree (api/edit refuses it otherwise: newPinsProblem).
-					const pinned = style.font === "own" ? style.ownFont?.file : undefined;
-					if (pinned) {
-						const fonts = (await (await fetch("/api/files?kind=font")).json().catch(() => ({}))) as { files?: { id: string; at: string }[]; limit?: number | null };
-						const open = [...(fonts.files ?? [])].sort((a, b) => a.at.localeCompare(b.at)).slice(0, fonts.limit ?? Infinity).map((f) => f.id);
-						if (!open.includes(pinned)) style = { ...style, font: DEFAULT_STYLE.font, ownFont: undefined };
+				// The Logo picked when uploading, else the starred one (coach 2 Dec: a Logo is the logo and nothing else, so the
+				// video starts with the usual look and that logo).
+				const kitStyle = brand.kits?.find((k) => k.id === data.options?.kit)?.style ?? brand.style ?? null;
+				let style: SubtitleStyle | null = kitStyle ? withLogo(readStyle(null), kitStyle) : null;
+				// The Template picked when uploading (api/templates), put on whole once the cuts are known. What was asked for
+				// below (no zoom, no subtitles, no audio optimization) still wins over it.
+				let started: { banners: Banner[]; frames: FrameMe[]; layouts: VideoLayout[]; graphics: Graphic[] } | null = null;
+				if (data.options?.template) {
+					const got = (await (await fetch(`/api/templates?id=${encodeURIComponent(data.options.template)}`)).json().catch(() => null)) as { template?: { name: string; seconds: number; look: TemplateLook }; left?: LeftOut } | null;
+					if (got?.template && got.left) {
+						const length = totalFrames(keepSegments(data.duration, allCuts(data))) / FPS;
+						const thai = data.words.some((w) => /[\u0E00-\u0E7F]/.test(w.text));
+						const empty: TemplateLook = { style: style ?? readStyle(null), banners: [], frames: [], layouts: [], graphics: [] };
+						const put = putTemplateOn(empty, got.template.look, ALL_PARTS, got.template.seconds, length, thai);
+						style = put.look.style;
+						started = { banners: put.look.banners, frames: put.look.frames, layouts: put.look.layouts, graphics: put.look.graphics };
+						setTemplateUsed({ note: `Template "${got.template.name}" is on this video. ${leftOutText(got.left, put.dropped)}`.trim(), before: empty, cutout: undefined });
 					}
-					// English-only fonts have no Thai letters: a Thai video uses Kanit instead.
-					const thai = data.words.some((w) => /[฀-๿]/.test(w.text));
-					if (thai && !fontMetrics(style).thai) style = { ...style, font: DEFAULT_STYLE.font };
 				}
 				const asked = data.options;
 				if (asked && (!asked.zoom || !asked.subtitles || asked.audio === false)) {
@@ -262,7 +263,8 @@ export default function EditPage() {
 				}
 				if (style) {
 					setSubtitle(style);
-					void fetch("/api/edit", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: saved, style }) });
+					if (started) setAnalysis((a) => (a ? { ...a, ...started } : a));
+					void fetch("/api/edit", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: saved, style, ...started }) });
 				}
 			}
 			if (!data.dictionaryApplied) {
@@ -698,38 +700,30 @@ export default function EditPage() {
 
 	// A whole look put on the video at once (a template, or taking one back off): the subtitle style, banners, Frame Me
 	// and Layout, saved in one go. Changes still waiting to be saved would put the old ones back, so they are dropped.
-	const [templateUsed, setTemplateUsed] = useState<{ note: string; before: TemplateLook } | null>(null);
+	// cutout: Cutout as it was, to put back with the look (a Make room Cutout item goes with the Topics list it belongs to).
+	const [templateUsed, setTemplateUsed] = useState<{ note: string; before: TemplateLook; cutout: CutoutLayers | undefined } | null>(null);
 	const putLook = useCallback(
-		({ style, banners, frames, layouts }: TemplateLook) => {
+		({ style, banners, frames, layouts, graphics }: TemplateLook, cutout?: CutoutLayers) => {
 			remember();
-			for (const timer of [styleTimer, bannersTimer, framesTimer, layoutsTimer]) if (timer.current) clearTimeout(timer.current);
+			for (const timer of [styleTimer, bannersTimer, framesTimer, layoutsTimer, graphicsTimer, cutoutTimer]) if (timer.current) clearTimeout(timer.current);
 			setSubtitle(style);
-			setAnalysis((a) => (a ? { ...a, banners, frames, layouts } : a));
-			save({ style, banners, frames, layouts });
+			setAnalysis((a) => (a ? { ...a, banners, frames, layouts, graphics, ...(cutout && { cutout }) } : a));
+			save({ style, banners, frames, layouts, graphics, ...(cutout && { cutout }) });
 		},
 		[save, remember],
 	);
-	// from: how long the video the template came from runs, so what sat at its end goes to this one's end (fitLook).
-	// withStyle false ("Keep all same with logo" unticked): this video's subtitle style and logo stay; the template
-	// still brings its shape, zoom and sound setting with its items.
-	function applyTemplate(name: string, look: TemplateLook, from: number, left: LeftOut, withStyle: boolean) {
+	// from: how long the video the template came from runs, so what sat at its end goes to this one's end (putTemplateOn).
+	// parts: which kinds come (coach 2 Dec); the others, and the script, cuts, Cutout, zoom and logo, stay as they are.
+	function applyTemplate(name: string, look: TemplateLook, from: number, left: LeftOut, parts: TemplateParts) {
 		if (!analysis) return;
 		const length = totalFrames(keepSegments(analysis.duration, allCuts(analysis))) / FPS;
-		const fitted = fitLook(look, from, length);
-		// This video's own subtitle stretches stay (they follow its words). English-only fonts have no Thai letters.
-		const thai = analysis.words.some((w) => /[฀-๿]/.test(w.text));
-		const theirs = fitted.look.style;
-		const style: SubtitleStyle = withStyle
-			? { ...theirs, ...(subtitle.splits && { splits: subtitle.splits }), ...(subtitle.spots && { spots: subtitle.spots }) }
-			: // A new shape puts subtitles at that shape's usual height, as picking it in the shape box does.
-				{ ...withVideoZoom(subtitle, theirs), format: theirs.format, position: theirs.format === subtitle.format ? subtitle.position : FORMATS[theirs.format].position, audio: theirs.audio, audioAmount: theirs.audioAmount };
-		if (withStyle && thai && !fontMetrics(style).thai) Object.assign(style, { font: DEFAULT_STYLE.font, ownFont: undefined });
-		// Ids of their own, so the timeline takes them as new items.
-		const fresh = <T extends { id: string }>(items: T[]) => items.map((item) => ({ ...item, id: crypto.randomUUID() }));
-		const before: TemplateLook = { style: subtitle, banners: analysis.banners ?? [], frames: analysis.frames ?? [], layouts: analysis.layouts ?? [] };
-		putLook({ style, banners: fresh(fitted.look.banners), frames: fresh(fitted.look.frames), layouts: fresh(fitted.look.layouts) });
-		const missed = withStyle ? left : { ...left, logo: false };
-		setTemplateUsed({ note: `Template "${name}" is on this video. ${leftOutText(missed, fitted.dropped)}`.trim(), before });
+		const thai = analysis.words.some((w) => /[\u0E00-\u0E7F]/.test(w.text));
+		const mine: TemplateLook = { style: subtitle, banners: analysis.banners ?? [], frames: analysis.frames ?? [], layouts: analysis.layouts ?? [], graphics: analysis.graphics ?? [] };
+		const { look: next, dropped } = putTemplateOn(mine, look, parts, from, length, thai);
+		// A Cutout Make room item whose Topics list went goes too (roomFrames).
+		const texts = analysis.cutout ? roomFrames(analysis.cutout.texts, next.graphics) : null;
+		putLook(next, texts && analysis.cutout ? { ...analysis.cutout, texts } : undefined);
+		setTemplateUsed({ note: `Template "${name}" is on this video. ${leftOutText(left, dropped)}`.trim(), before: mine, cutout: analysis.cutout });
 	}
 
 	// Cutout layers: typed into and dragged like banners, so saved a moment after the last change. Then the
@@ -1085,7 +1079,7 @@ export default function EditPage() {
 				<div>
 					<p>{templateUsed.note}</p>
 					{undoButton(() => {
-						putLook(templateUsed.before);
+						putLook(templateUsed.before, templateUsed.cutout);
 						setTemplateUsed(null);
 					})}
 				</div>
@@ -1253,7 +1247,7 @@ export default function EditPage() {
 						</div>
 						<span ref={setPanelSlot} className="contents" />
 						<TemplatesButton
-							look={{ style: subtitle, banners: analysis.banners ?? [], frames: analysis.frames ?? [], layouts: analysis.layouts ?? [] }}
+							look={{ style: subtitle, banners: analysis.banners ?? [], frames: analysis.frames ?? [], layouts: analysis.layouts ?? [], graphics: analysis.graphics ?? [] }}
 							seconds={totalFrames(keepSegments(analysis.duration, allCuts(analysis))) / FPS}
 							checkingTakes={readTakes && badTakes.status === "checking"}
 							onUse={applyTemplate}

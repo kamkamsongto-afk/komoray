@@ -6,6 +6,7 @@ import { deleteObject, putObject } from "@/lib/r2";
 import { currentUser } from "@/lib/supabase/server";
 import { cleanTemplateName, readLook, type Template, type TemplateCard, type TemplateLook, usableLook } from "@/lib/templates";
 import { templateKey, templatesOf } from "@/lib/templates-store";
+import { templatesFromKits } from "@/lib/kit-templates";
 
 // The signed-in user's templates (lib/templates.ts), one file each in R2 (templates/<user id>/<id>.json, outside
 // uploads/, so none goes when a video does), so two saves at once can't overwrite each other's.
@@ -32,7 +33,7 @@ const open = (list: Template[], limit: number) => new Set(list.slice(0, limit).m
 function cards(list: Template[], limit: number): TemplateCard[] {
 	const usable = open(list, limit);
 	return list
-		.map((t) => ({ id: t.id, name: t.name, at: t.at, updatedAt: t.updatedAt, shape: t.look.style.format, banners: t.look.banners.length, frames: t.look.frames.length, layouts: t.look.layouts.length, locked: !usable.has(t.id) }))
+		.map((t) => ({ id: t.id, name: t.name, at: t.at, updatedAt: t.updatedAt, shape: t.look.style.format, banners: t.look.banners.length, frames: t.look.frames.length, layouts: t.look.layouts.length, graphics: t.look.graphics.length, locked: !usable.has(t.id) }))
 		.reverse(); // newest first on screen
 }
 
@@ -46,7 +47,6 @@ async function checked(userId: string, fontsAllowed: number, look: TemplateLook)
 			const card = byId.get(refId(name) ?? "");
 			return !!card && myRefOf(card) === name;
 		},
-		logo: (id) => byId.has(id),
 		font: (id) => fonts.has(id),
 	});
 }
@@ -60,6 +60,8 @@ export async function GET(request: Request) {
 	if ("error" in me) return me.error;
 	const id = new URL(request.url).searchParams.get("id");
 	try {
+		// Brand Kits that held a whole look become Templates, once (lib/kit-templates.ts); a failure here never stops the list.
+		if (id === null) await templatesFromKits(me.userId).catch(() => {});
 		const list = await templatesOf(me.userId);
 		if (id === null) return Response.json({ templates: cards(list, me.limit), limit: me.limit });
 		const found = list.find((t) => t.id === id);

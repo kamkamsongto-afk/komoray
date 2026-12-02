@@ -30,6 +30,7 @@ export function UploadOptions({
 	onStart,
 	onClose,
 	kits = [],
+	templates = [],
 	canCut = false,
 }: {
 	fileName: string;
@@ -42,7 +43,8 @@ export function UploadOptions({
 	upload: { status: "uploading" | "done" | "error"; progress: number };
 	onStart: () => void;
 	onClose: () => void;
-	kits?: { id: string; name: string }[]; // the creator's Brand Kits (api/brand): a choice only when there are two or more
+	kits?: { id: string; name: string }[]; // the creator's Logos (api/brand): a choice only when there are two or more
+	templates?: { id: string; name: string }[]; // their Templates they can use (api/templates): a choice when there is one
 	canCut?: boolean; // Cutout is on for this person (their plan, or turned on by us)
 }) {
 	const dialog = useRef<HTMLDivElement>(null);
@@ -108,7 +110,7 @@ export function UploadOptions({
 
 				{kits.length > 1 && (
 					<label className="mx-auto flex w-full max-w-md flex-col gap-1.5">
-						<span className="text-sm font-medium">Brand Kit</span>
+						<span className="text-sm font-medium">Logo</span>
 						<select
 							value={options.kit ?? kits[0].id}
 							onChange={(e) => onOptionsChange({ ...options, kit: e.target.value })}
@@ -120,7 +122,26 @@ export function UploadOptions({
 								</option>
 							))}
 						</select>
-						<span className="text-xs text-foreground/60">The subtitle look this video starts with. Change your kits on the Brand Kit page.</span>
+						<span className="text-xs text-foreground/60">The logo this video starts with. Change your logos on the Logos page.</span>
+					</label>
+				)}
+
+				{templates.length > 0 && (
+					<label className="mx-auto flex w-full max-w-md flex-col gap-1.5">
+						<span className="text-sm font-medium">Template</span>
+						<select
+							value={options.template ?? ""}
+							onChange={(e) => onOptionsChange({ ...options, template: e.target.value || undefined })}
+							className="rounded-md border border-foreground/20 bg-background px-3 py-2 text-sm"
+						>
+							<option value="">No template</option>
+							{templates.map((t) => (
+								<option key={t.id} value={t.id}>
+									{t.name}
+								</option>
+							))}
+						</select>
+						<span className="text-xs text-foreground/60">The look this video starts with: subtitles, banners, Frame Me and the rest. You can take parts off in the AI studio.</span>
 					</label>
 				)}
 

@@ -524,7 +524,7 @@ function LogoPicture({ src, place, opacity, look }: { src: string; place: CSSPro
 			<div
 				style={{ ...place, aspectRatio: "3 / 1", borderRadius: 16, background: "rgba(220,38,38,0.9)", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", color: "white", fontSize: 26, lineHeight: 1.2, fontFamily: "sans-serif", padding: 8 }}
 			>
-				Logo missing: upload it again in Use Brand Kit
+				Logo missing: upload it again in Logo
 			</div>
 		);
 	}

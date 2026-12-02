@@ -29,7 +29,8 @@ const ANALYZE_GIVE_UP_MS = 30 * 60 * 1000;
 const DING_MS = 700; // the ding's two tones, before the AI studio opens
 const PREVIEW_WAIT_MS = 3 * 60 * 1000; // the longest the preview is waited for before the AI studio opens anyway
 const LANGUAGE_KEY = "komoray-language"; // the spoken language picked last time (this browser only)
-const KIT_KEY = "komoray-brand-kit"; // the Brand Kit picked last on this computer
+const KIT_KEY = "komoray-brand-kit"; // the Logo picked last on this computer
+const TEMPLATE_KEY = "komoray-upload-template"; // the Template picked last on this computer
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -107,7 +108,7 @@ export default function UploadPage() {
 	useEffect(() => {
 		choice.current = { language, options };
 	});
-	// Their Brand Kits (api/brand): with two or more, the window asks which one; the one picked last time on this
+	// Their Logos (api/brand): with two or more, the window asks which one; the one picked last time on this
 	// computer comes first, else the starred one.
 	const [kits, setKits] = useState<{ id: string; name: string }[]>([]);
 	useEffect(() => {
@@ -126,12 +127,35 @@ export default function UploadPage() {
 			setOptions((o) => ({ ...o, kit }));
 		})();
 	}, [user]);
+	// Their Templates (api/templates, coach 2 Dec): the window offers the ones their plan lets them use; the one picked last
+	// time on this computer starts picked (a template can be taken off in the AI studio).
+	const [templates, setTemplates] = useState<{ id: string; name: string }[]>([]);
+	useEffect(() => {
+		if (!user) return;
+		void (async () => {
+			const res = await fetch("/api/templates").catch(() => null);
+			const data = res?.ok ? ((await res.json()) as { templates?: { id: string; name: string; locked: boolean }[] }) : null;
+			const list = (data?.templates ?? []).filter((t) => !t.locked).map(({ id, name }) => ({ id, name }));
+			if (!list.length) return;
+			let last: string | null = null;
+			try {
+				last = localStorage.getItem(TEMPLATE_KEY);
+			} catch {}
+			setTemplates(list);
+			const template = list.find((t) => t.id === last)?.id;
+			if (template) setOptions((o) => ({ ...o, template }));
+		})();
+	}, [user]);
 	const changeOptions = (next: Options) => {
 		setOptions(next);
 		if (next.kit)
 			try {
 				localStorage.setItem(KIT_KEY, next.kit);
 			} catch {}
+		try {
+			if (next.template) localStorage.setItem(TEMPLATE_KEY, next.template);
+			else localStorage.removeItem(TEMPLATE_KEY);
+		} catch {}
 	};
 	const queue = (on: boolean) => {
 		queuedRef.current = on;
@@ -372,6 +396,7 @@ export default function UploadPage() {
 					options={options}
 					onOptionsChange={changeOptions}
 					kits={kits}
+					templates={templates}
 					canCut={access?.features.cutout.on === true}
 					language={language}
 					onLanguageChange={setLanguage}

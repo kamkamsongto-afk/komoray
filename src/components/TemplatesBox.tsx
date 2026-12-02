@@ -3,7 +3,7 @@
 import { LayoutTemplate, Pencil, RefreshCw, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { leftOutText, type LeftOut, TEMPLATE, type TemplateCard, type TemplateLook } from "@/lib/templates";
+import { ALL_PARTS, leftOutText, type LeftOut, TEMPLATE, type TemplateCard, type TemplateLook, type TemplateParts } from "@/lib/templates";
 import { Confirm } from "./ConfirmDelete";
 
 type Props = {
@@ -11,12 +11,22 @@ type Props = {
 	seconds: number; // how long it runs once cut
 	checkingTakes: boolean; // bad takes are still being looked for, so the end may move
 	// Puts a template's look (as sent by the server, not yet fitted to this video) on this video.
-	onUse: (name: string, look: TemplateLook, seconds: number, left: LeftOut, withStyle: boolean) => void;
+	onUse: (name: string, look: TemplateLook, seconds: number, left: LeftOut, parts: TemplateParts) => void;
 };
 type Answer = { templates?: TemplateCard[]; limit?: number; template?: { name: string; seconds: number; look: TemplateLook }; left?: LeftOut; error?: string };
 type Asking = { kind: "use" | "update" | "delete"; card: TemplateCard };
 
-const INCLUDES = "Includes subtitle style, shape, logo, zoom, Banners, Frame Me and Layout. Cutout is not included.";
+const INCLUDES = "Includes the subtitle look and font, the video's shape and sound, Banners, Frame Me, Layout, Point Out and Topics. Not included: Cutout, zoom and your logo.";
+// What a template can bring, and which of them this one has (coach 2 Dec: all of it, or only some).
+const KINDS: { id: keyof TemplateParts; name: string; count?: (c: TemplateCard) => number }[] = [
+	{ id: "style", name: "Subtitle look & font" },
+	{ id: "shape", name: "Video shape & sound" },
+	{ id: "banners", name: "Banners", count: (c) => c.banners },
+	{ id: "frames", name: "Frame Me", count: (c) => c.frames },
+	{ id: "layouts", name: "Layout", count: (c) => c.layouts },
+	{ id: "graphics", name: "Point Out & Topics", count: (c) => c.graphics },
+];
+const offered = (card: TemplateCard) => KINDS.filter((k) => !k.count || k.count(card) > 0);
 const count = (n: number, one: string, many = `${one}s`) => (n ? `${n} ${n > 1 ? many : one}` : "");
 
 // The header button and its box: save this video's look as a template, and use, update, rename or delete one
@@ -42,9 +52,8 @@ function TemplatesBox({ look, seconds, checkingTakes, onUse, onClose }: Props & 
 	const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
 	const [asking, setAsking] = useState<Asking | null>(null);
 	const stopAsking = useCallback(() => setAsking(null), []);
-	// "Keep all same with logo" (coach 26 Nov): ticked every time Use is pressed; unticked, this video's own subtitle
-	// style and logo stay and the rest of the template comes.
-	const [withStyle, setWithStyle] = useState(true);
+	// Which kinds come when Use is pressed (coach 2 Dec, in place of "Keep all same with logo"): all of them each time.
+	const [parts, setParts] = useState<TemplateParts>(ALL_PARTS);
 	const [busy, setBusy] = useState(false);
 	const [note, setNote] = useState("");
 	const [error, setError] = useState("");
@@ -112,9 +121,14 @@ function TemplatesBox({ look, seconds, checkingTakes, onUse, onClose }: Props & 
 			const data = await send("PUT", { id: card.id, seconds, look });
 			if (data) setNote(`"${card.name}" now has this video's look. ${data.left ? leftOutText(data.left) : ""}`.trim());
 		} else {
+			// Only what this template has is shown, so only that is counted.
+			const chosen: TemplateParts = { ...ALL_PARTS };
+			for (const k of KINDS) if (!offered(card).includes(k)) chosen[k.id] = false;
+			for (const k of offered(card)) chosen[k.id] = parts[k.id];
+			if (!offered(card).some((k) => chosen[k.id])) return setError("Tick at least one thing to put on this video.");
 			const data = await ask(`/api/templates?id=${encodeURIComponent(card.id)}`);
 			if (!data?.template || !data.left) return;
-			onUse(data.template.name, data.template.look, data.template.seconds, data.left, withStyle);
+			onUse(data.template.name, data.template.look, data.template.seconds, data.left, chosen);
 			onClose();
 		}
 	}
@@ -127,9 +141,7 @@ function TemplatesBox({ look, seconds, checkingTakes, onUse, onClose }: Props & 
 	const question: Record<Asking["kind"], { title: (n: string) => string; body: string; action: string; danger?: boolean }> = {
 		use: {
 			title: (n) => `Use "${n}" on this video?`,
-			body: withStyle
-				? "It replaces this video's subtitle style, shape, logo, zoom, Banners, Frame Me and Layout. Your script, cuts and Cutout stay. You can undo it right after."
-				: "It replaces this video's shape, zoom, Banners, Frame Me and Layout. Your subtitle style, logo, script, cuts and Cutout stay. You can undo it right after.",
+			body: `It replaces what this video has of the ticked kinds. Your script, cuts, Cutout, zoom and logo stay, and so does anything you leave unticked. You can undo it right after.`,
 			action: "Use template",
 		},
 		update: { title: (n) => `Update "${n}"?`, body: "The template takes this video's look in place of its own. Videos made with it before don't change.", action: "Update" },
@@ -204,11 +216,11 @@ function TemplatesBox({ look, seconds, checkingTakes, onUse, onClose }: Props & 
 										{c.name}
 									</p>
 								)}
-								<p className="text-xs text-foreground/60">{[c.shape, count(c.banners, "banner"), count(c.frames, "Frame Me", "Frame Me"), count(c.layouts, "layout")].filter(Boolean).join(" · ")}</p>
-								<p className="text-[11px] text-foreground/50">Everything on it is included, except Cutout.</p>
+								<p className="text-xs text-foreground/60">{[c.shape, count(c.banners, "banner"), count(c.frames, "Frame Me", "Frame Me"), count(c.layouts, "layout"), count(c.graphics, "Point Out / Topics item", "Point Out / Topics items")].filter(Boolean).join(" · ")}</p>
+								<p className="text-[11px] text-foreground/50">Everything on it can come, except Cutout, zoom and logo.</p>
 								{c.locked && <p className="text-xs text-(--warn)">Over your plan&apos;s count. Upgrade to use it again.</p>}
 								<div className="mt-auto flex flex-wrap gap-2 text-xs">
-									<button onClick={() => { setWithStyle(true); setAsking({ kind: "use", card: c }); }} disabled={busy || c.locked} className="rounded-md bg-blue-600 px-3 py-1 font-medium text-white hover:bg-blue-700 disabled:opacity-40">
+									<button onClick={() => { setParts(ALL_PARTS); setAsking({ kind: "use", card: c }); }} disabled={busy || c.locked} className="rounded-md bg-blue-600 px-3 py-1 font-medium text-white hover:bg-blue-700 disabled:opacity-40">
 										Use
 									</button>
 									<button onClick={() => setAsking({ kind: "update", card: c })} disabled={busy || c.locked} title="Put this video's look into this template" className={action}>
@@ -233,13 +245,16 @@ function TemplatesBox({ look, seconds, checkingTakes, onUse, onClose }: Props & 
 				<span onClick={(e) => e.stopPropagation()}>
 					<Confirm title={question[asking.kind].title(asking.card.name)} body={question[asking.kind].body} action={question[asking.kind].action} danger={question[asking.kind].danger} onCancel={stopAsking} onConfirm={() => void confirmed(asking)}>
 						{asking.kind === "use" && (
-							<label className="flex items-start gap-2 text-sm">
-								<input type="checkbox" checked={withStyle} onChange={(e) => setWithStyle(e.target.checked)} className="mt-0.5 accent-blue-600" />
-								<span className="flex flex-col">
-									Keep all same with logo
-									<span className="text-[11px] text-foreground/60">Untick to keep this video&apos;s own subtitle style and logo.</span>
-								</span>
-							</label>
+							<fieldset className="flex flex-col gap-1.5 text-sm">
+								<legend className="mb-1 text-xs font-medium text-foreground/70">Put on this video</legend>
+								{offered(asking.card).map((k) => (
+									<label key={k.id} className="flex items-center gap-2">
+										<input type="checkbox" checked={parts[k.id]} onChange={(e) => setParts({ ...parts, [k.id]: e.target.checked })} className="accent-blue-600" />
+										{k.name}
+										{k.count && <span className="text-xs text-foreground/50">({k.count(asking.card)})</span>}
+									</label>
+								))}
+							</fieldset>
 						)}
 					</Confirm>
 				</span>

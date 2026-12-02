@@ -13,7 +13,7 @@ import { cleanInsertName, type CutoutLayers, INSERT, type Insert } from "@/lib/b
 import { addToLibrary, filesInUse, type LibraryItem, loadLibrary, projectFileSrc } from "@/lib/media-library";
 import type { useCutout } from "@/lib/use-cutout";
 import type { Faces } from "@/lib/framing";
-import { DEFAULT_STYLE, fontMetrics, outputSize, type SubtitleStyle, withVideoZoom } from "@/lib/subtitle-style";
+import { LOGO_FIELDS, outputSize, type SubtitleStyle, withLogo } from "@/lib/subtitle-style";
 import { findRepeatedTakes, groupTakes, type TakeGroup } from "@/lib/takes";
 import { useSubtitleFit } from "@/components/PlayerFrame";
 import { FPS, keepSegments, pieceAt, stretchPlace, subtitleLines, subtitleOwner, toOutSeconds, toSourceSeconds, totalFrames, withItemSpots } from "@/lib/timeline";
@@ -233,8 +233,8 @@ type Props = {
 	onLearn?: (heard: string, fixed: string | null) => void; // null: forget (original words put back)
 	subtitle: SubtitleStyle;
 	onSubtitleChange: (style: SubtitleStyle) => void;
-	videoKey?: string | null; // to remember which Brand Kit this video uses (this computer only)
-	startKit?: string; // the Brand Kit picked when uploading (lib/upload-options.ts)
+	videoKey?: string | null; // to remember which Logo this video uses (this computer only)
+	startKit?: string; // the Logo picked when uploading (lib/upload-options.ts)
 	banners: Banner[];
 	onBannersChange: (banners: Banner[]) => void;
 	graphics: Graphic[];
@@ -254,7 +254,7 @@ type Props = {
 	onTakesApplied?: (count: number, withoutTakes: number[]) => void;
 	suggested?: Set<number> | null; // words the AI suggests cutting (BadTakes); once there, they are the ones marked in the script
 	listen?: { seconds: number; original: boolean; ask: number } | null; // play from here; ask changes every time
-	// The place in the page's header for My files and Brand kit (coach 2 Dec: they left the side menu).
+	// The place in the page's header for My files and the Logo (coach 2 Dec: they left the side menu).
 	panelSlot?: HTMLElement | null;
 	language?: string; // what the video was listened in: Topics hears its numbers in it (and in English)
 };
@@ -268,9 +268,9 @@ const AROUND_ROOM = 490; // px of what else is on the screen then: the header, t
 // group "focus" (shown as Point Out): tools that draw the eye to something, folded under one button so the bar stays short (coach 30 Nov;
 // Circle joins them when it is built). They must stay next to each other here.
 const PANELS: { id: Panel; icon: LucideIcon; name: string; group?: "focus" }[] = [
-	// My files and Brand kit are buttons in the header (coach 2 Dec), not in the side menu: TOP_PANELS. Pictures and clips:
+	// My files and the Logo are buttons in the header (coach 2 Dec), not in the side menu: TOP_PANELS. Pictures and clips:
 	// My files (coach 21 Nov; was Import, Yoshi 12 Nov).
-	// Named for what they do to this video (coach 2 Dec: not mixed up with the My files and Brand Kits pages, where they
+	// Named for what they do to this video (coach 2 Dec: not mixed up with the My files and Logos pages, where they
 	// are kept): verbs here, nouns there.
 	{ id: "import", icon: FolderInput, name: "Add media" },
 	{ id: "text", icon: Type, name: "Subtitles" },
@@ -282,7 +282,7 @@ const PANELS: { id: Panel; icon: LucideIcon; name: string; group?: "focus" }[] =
 	{ id: "cutout", icon: Layers, name: "Cutout" }, // only for people with Cutout on (/admin)
 	{ id: "frame", icon: Shapes, name: "Frame Me" }, // the speaker in a shape, nothing cut out (coach, 12 Nov)
 	{ id: "layout", icon: Columns2, name: "Layout" }, // the screen split: you and a picture or clip (coach, 14 Nov)
-	{ id: "brand", icon: Palette, name: "Use Brand Kit" },
+	{ id: "brand", icon: Palette, name: "Logo" }, // the channel's logo and where it shows (coach 2 Dec; it was Use Brand Kit)
 ];
 const TOP_PANELS: Panel[] = ["import", "brand"];
 
@@ -1054,9 +1054,9 @@ export function ScriptView({
 		edit: (from, to) => startEdit(from, to),
 	};
 
-	// Brand Kits (api/brand, coach 13 Nov: one per channel). The panel shows the one this video uses, and can only save
-	// into that one, or into a new one: picking a kit in one place and saving into another made one channel's kit take
-	// another's look (coach, 13 Nov). Another kit is changed on the Brand Kit page. Which kit a video uses is kept on
+	// Logos (api/brand, coach 13 Nov: one per channel; 2 Dec: a Logo is the logo and nothing else, the look is a Template).
+	// The panel shows the one this video uses, and can only save into that one, or into a new one: picking a kit in one
+	// place and saving into another made one channel's kit take another's logo (coach, 13 Nov). Another is changed on the Logos page. Which kit a video uses is kept on
 	// this computer; else the one picked when uploading, else the starred one.
 	type Kit = { id: string; name: string; style: SubtitleStyle };
 	const [kits, setKits] = useState<Kit[] | null>(null);
@@ -1089,17 +1089,13 @@ export function ScriptView({
 				setInUse([kept, startKit, data?.defaultId].find((id) => id && list.some((k) => k.id === id)) ?? null);
 			});
 	}, [panel, kitMemory, startKit]);
-	// A kit's look as it goes on this video: an English-only font has no Thai letters, so a Thai video uses Kanit
-	// instead, as when a video first opens (edit page; Codex review 13 Nov).
-	// Its zoom stays this video's own (withVideoZoom, coach 21 Nov), so a kit never changes the zoom, nor counts it as a change.
-	const onThisVideo = (kit: Kit) => ({ ...withVideoZoom(kit.style, subtitle), font: thaiClip && !fontMetrics(kit.style).thai ? DEFAULT_STYLE.font : kit.style.font });
-	// Same look, whatever order the settings are in; where subtitles were split or moved belongs to the video.
+	// A kit's logo as it goes on this video: the logo and nothing else of it (coach 2 Dec); the look, the zoom and the rest
+	// stay this video's own.
+	const onThisVideo = (kit: Kit) => withLogo(subtitle, kit.style);
+	// Same logo, whatever order the settings are in.
 	const lookKey = (style: SubtitleStyle) => {
 		const sorted = (v: unknown): unknown => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v);
-		const look: Record<string, unknown> = { ...style };
-		delete look.splits;
-		delete look.spots;
-		return JSON.stringify(sorted(look));
+		return JSON.stringify(sorted(Object.fromEntries(LOGO_FIELDS.map((k) => [k, style[k]]))));
 	};
 	const kitInUse = kits?.find((k) => k.id === inUse) ?? null;
 	const kitChanged = Boolean(kitInUse && lookKey(subtitle) !== lookKey(onThisVideo(kitInUse)));
@@ -1107,12 +1103,12 @@ export function ScriptView({
 		const kit = kits?.find((k) => k.id === id);
 		if (!kit) return;
 		if (kitChanged && !window.confirm(`Put "${kit.name}" on this video? The changes you made to "${kitInUse?.name}" here go.`)) return;
-		onSubtitleChange({ ...onThisVideo(kit), splits: subtitle.splits, spots: subtitle.spots });
+		onSubtitleChange(onThisVideo(kit));
 		remember(id);
 	}
 	async function saveBrand(fresh: boolean) {
 		if (!fresh && !kitInUse) return;
-		const name = fresh ? window.prompt("Name the new Brand Kit (a channel name, say):", `Brand Kit ${(kits?.length ?? 0) + 1}`) : null;
+		const name = fresh ? window.prompt("Name the new Logo (a channel name, say):", `Logo ${(kits?.length ?? 0) + 1}`) : null;
 		if (fresh && name === null) return;
 		setSavedNew(fresh);
 		setBrandSaved("saving");
@@ -1124,7 +1120,7 @@ export function ScriptView({
 		const data = res?.ok ? ((await res.json()) as { kits?: Kit[] }) : null;
 		setBrandSaved(data ? "saved" : "failed");
 		if (res?.status === 404) {
-			window.alert("That Brand Kit was deleted. Use Create New Brand Kit instead.");
+			window.alert("That Logo was deleted. Use Create new Logo instead.");
 			kitsAsked.current = false; // read the kits again next time the panel opens
 			setKits((list) => list?.filter((k) => k.id !== kitInUse?.id) ?? null);
 			setInUse(null);
@@ -1397,7 +1393,7 @@ if (!panel) return;
 								data-panel-opener
 								aria-pressed={on}
 								onClick={() => togglePanel(id)}
-								title={id === "import" ? "Put a picture or clip from My files on this video, or upload one" : "Give this video the look of one of your Brand Kits: subtitles, channel name and logo"}
+								title={id === "import" ? "Put a picture or clip from My files on this video, or upload one" : "Pick one of your logos for this video, and set where it shows, how big and how clear"}
 								className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm ${on ? "border-blue-600 bg-blue-600/15 font-medium" : "border-foreground/20 hover:bg-foreground/5"}`}
 							>
 								<span className="relative">
@@ -1706,11 +1702,11 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 									<div className="flex flex-col gap-2">
 										{kits && kits.length > 0 && (
 											<label className="flex flex-wrap items-center gap-2 text-sm">
-												<span className="text-foreground/70">Brand Kit for this video</span>
+												<span className="text-foreground/70">Logo for this video</span>
 												<select value={inUse ?? ""} onChange={(e) => applyKit(e.target.value)} className="rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm">
 													{!inUse && (
 														<option value="" disabled>
-															Custom look
+															Custom logo
 														</option>
 													)}
 													{kits.map((k) => (
@@ -1728,7 +1724,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 												<button
 													onClick={() => void saveBrand(false)}
 													disabled={brandSaved === "saving" || !kitChanged}
-													title={kitChanged ? `Your next videos with "${kitInUse.name}" start with this look` : "Nothing changed yet"}
+													title={kitChanged ? `Your next videos with "${kitInUse.name}" start with this logo` : "Nothing changed yet"}
 													className="rounded-md border border-foreground/20 px-2.5 py-1 hover:bg-foreground/5 disabled:opacity-50"
 												>
 													Save to &ldquo;{kitInUse.name}&rdquo;
@@ -1743,15 +1739,16 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 												disabled={brandSaved === "saving" || kits === null}
 												className="rounded-md border border-foreground/20 px-2.5 py-1 hover:bg-foreground/5 disabled:opacity-50"
 											>
-												Create New Brand Kit
+												Create new Logo
 											</button>
 											{savedNew && brandSaved === "saved" && <span className="text-xs font-medium text-green-600">Saved</span>}
 											{savedNew && brandSaved === "failed" && <span className="text-xs text-red-600">Could not save, try again</span>}
 										</div>
-										{/* Coach, 6 Nov: does a saved logo stay? 13 Nov: several Brand Kits, one per channel. */}
+										{/* Coach, 6 Nov: does a saved logo stay? 13 Nov: one per channel. 2 Dec: a Logo is only the logo. */}
 										<p className="text-xs text-foreground/60">
-											Brand Kits are looks kept in your account, one per channel if you like. New videos start with the starred one, or the one you pick when
-											uploading. Here you save only into the kit this video uses, or a new one; change other kits on the Brand Kit page. Videos you already made keep their own look, but your logo is one picture: Change picture
+											A Logo is your channel&apos;s logo, where it shows, how big and how clear. New videos start with the starred one, or the one you pick
+											when uploading. Here you save only into the logo this video uses, or a new one; change the others on the Logos page. Subtitle look, Banners
+											and the rest are kept in a Template. Videos you already made keep their own logo, but your logo picture is one picture: Change picture
 											uses the new one everywhere.
 										</p>
 									</div>

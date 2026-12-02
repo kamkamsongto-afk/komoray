@@ -42,7 +42,7 @@ const sendingKey = (file: File) => `${file.name}:${file.size}:${file.lastModifie
 const unused = (u?: Use) => !u || (u.kits.length === 0 && !u.templates?.length && !u.banners && u.projects === 0);
 const usedText = (u?: Use) => {
 	if (unused(u)) return "Not used";
-	const kits = u!.kits.length ? `Brand Kit${u!.kits.length > 1 ? "s" : ""}: ${u!.kits.join(", ")}` : "";
+	const kits = u!.kits.length ? `Logo${u!.kits.length > 1 ? "s" : ""}: ${u!.kits.join(", ")}` : "";
 	const templates = u!.templates?.length ? `Template${u!.templates.length > 1 ? "s" : ""}: ${u!.templates.join(", ")}` : "";
 	const banners = u!.banners ? `${u!.banners} saved banner${u!.banners > 1 ? "s" : ""}` : "";
 	const projects = u!.projects ? `${u!.projects} project${u!.projects > 1 ? "s" : ""}` : "";
@@ -176,7 +176,7 @@ export default function FilesPage() {
 		const kits = data.kits ?? [];
 		const projects = use[old.id]?.projects ?? 0;
 		setNote(
-			`Replaced "${old.name}".${kits.length ? ` Brand Kit${kits.length > 1 ? "s" : ""} now using the new one: ${kits.join(", ")}.` : ""}${projects ? ` The ${projects} project${projects > 1 ? "s" : ""} made before keep the old one.` : ""}`,
+			`Replaced "${old.name}".${kits.length ? ` Logo${kits.length > 1 ? "s" : ""} now using the new one: ${kits.join(", ")}.` : ""}${projects ? ` The ${projects} project${projects > 1 ? "s" : ""} made before keep the old one.` : ""}`,
 		);
 		load();
 	}
@@ -222,7 +222,7 @@ export default function FilesPage() {
 			<AccountBar user={user} />
 			<div className="flex flex-col gap-1">
 				<h1 className="text-2xl font-semibold">My files</h1>
-				<p className="text-sm text-foreground/60">Everything you upload is kept here once, ready for every video and Brand Kit: pictures, clips, logos and fonts.</p>
+				<p className="text-sm text-foreground/60">Everything you upload is kept here once, ready for every video and Logo: pictures, clips, logos and fonts.</p>
 			</div>
 
 			{storage && (
@@ -391,7 +391,7 @@ export default function FilesPage() {
 									<Pencil size={12} /> Rename
 								</button>
 								{KINDS[f.kind].accept && (
-									<label className={`flex cursor-pointer items-center gap-1 rounded-md border border-foreground/20 px-2 py-1 hover:bg-foreground/5 ${busy ? "pointer-events-none opacity-50" : ""}`} title="Upload a new file in its place. Brand Kits using it change to the new one; videos made before keep this one.">
+									<label className={`flex cursor-pointer items-center gap-1 rounded-md border border-foreground/20 px-2 py-1 hover:bg-foreground/5 ${busy ? "pointer-events-none opacity-50" : ""}`} title="Upload a new file in its place. Logos using it change to the new one; videos made before keep this one.">
 										<RefreshCw size={12} /> Replace
 										<input
 											type="file"
