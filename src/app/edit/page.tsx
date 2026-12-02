@@ -26,6 +26,9 @@ import type { VideoLayout } from "@/lib/layout";
 import type { RenderPart } from "@/lib/render-part";
 import { useCutout } from "@/lib/use-cutout";
 import { roomFrames } from "@/lib/topics";
+import { type ExportSettings, exportChanged, readExport } from "@/lib/export-settings";
+
+const EXPORT_KEY = "komoray-export"; // Make video's Settings, in this browser
 import type { Faces } from "@/lib/framing";
 import { type Pace, PADDING } from "@/lib/silences";
 import { ding } from "@/lib/ding";
@@ -177,6 +180,20 @@ export default function EditPage() {
 	const [desktopNotify, setDesktopNotify] = useState(false);
 	// What Make video makes, picked behind its gear. Not remembered: every visit starts with a video.
 	const [makeKind, setMakeKind] = useState<MakeKind>("video");
+	// Make video's Settings (bitrate, frames per second, sample rate): kept in this browser for the next video.
+	const [exportSettings, setExportSettings] = useState<ExportSettings>(() => {
+		try {
+			return typeof window === "undefined" ? {} : readExport(JSON.parse(localStorage.getItem(EXPORT_KEY) ?? "{}"));
+		} catch {
+			return {};
+		}
+	});
+	const changeExport = (settings: ExportSettings) => {
+		setExportSettings(settings);
+		try {
+			localStorage.setItem(EXPORT_KEY, JSON.stringify(settings));
+		} catch {}
+	};
 	// Download both: the video was asked for and its MP3 comes next (`sound`), then History opens with both.
 	const both = useRef<"video" | "sound" | null>(null);
 	const makeRef = useRef<(part?: RenderPart, again?: boolean, sound?: boolean) => Promise<void>>(async () => {});
@@ -888,7 +905,7 @@ export default function EditPage() {
 			const res = await fetch("/api/render", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ key, ...(part && { part }), ...(sound && { sound }), ...(again && { again }), ...(lines && { lines }) }),
+				body: JSON.stringify({ key, ...(part && { part }), ...(sound && { sound }), ...(again && { again }), ...(lines && { lines }), ...(exportChanged(exportSettings) && { export: exportSettings }) }),
 			});
 			const data = (await res.json()) as { error?: string; unchanged?: boolean };
 			if (data.unchanged && both.current === "video" && !sound) {
@@ -1261,6 +1278,8 @@ export default function EditPage() {
 								void makeVideo();
 							}}
 							onHistory={() => setShowHistory(true)}
+							settings={exportSettings}
+							onSettings={changeExport}
 						>
 							<div className="flex flex-col gap-2 border-t border-foreground/10 pt-2">
 								<button onClick={() => void downloadSrt()} className="inline-flex items-center gap-1 self-start rounded border border-foreground/20 px-2 py-1 hover:bg-foreground/5">

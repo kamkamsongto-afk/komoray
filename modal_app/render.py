@@ -1807,8 +1807,22 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
     looks the same, so a list that stands still is a few events. Shapes on TOPICS_LAYER, letters on the next one, each
     list's letters in its font (its own one by the name its copy here goes by; not here: Kanit, as the preview falls back)."""
     style = style or {}
-    events = []
-    for g in lists:
+    # libass draws the events of one layer in the order they are written, so they are written in drawing order: every
+    # list's shapes, then every list's letters, each list's parts in the order topics_frame gives them. Written as they
+    # ended, a part that changed later (the lit card) went over one that stays (its shaded bar) (2 Dec).
+    events = []  # (layer, list, part's place, first frame, event)
+    for number, g in enumerate(lists):
+        order: list = []  # every part of this list in drawing order, as the frames have them
+
+        def seen(keys):
+            at = -1
+            for key in keys:
+                if key in order:
+                    at = order.index(key)
+                else:
+                    at += 1
+                    order.insert(at, key)
+
         own = g.get("ownFont")
         if g.get("font") == "own" and own_font_path(style, own) and own_font_family(style, own):
             name, shown = own_font_family(style, own), {**style, "font": "own", "ownFont": own}
@@ -1826,18 +1840,18 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
                 top = min(y for _, y in points)
                 path = "m " + " l ".join(f"{round((x - left) * 8)} {round((y - top) * 8)}" for x, y in points)
                 alpha = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
-                events.append(f"Dialogue: {TOPICS_LAYER},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0\\bord0\\1c{ass_colour(colour)}\\pos({left:.2f},{top:.2f}){alpha}\\p4}}{path}{{\\p0}}")
+                events.append((TOPICS_LAYER, number, key, first, f"Dialogue: {TOPICS_LAYER},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0\\bord0\\1c{ass_colour(colour)}\\pos({left:.2f},{top:.2f}){alpha}\\p4}}{path}{{\\p0}}"))
             else:
                 words, x, y, size, sx, sy, colour, byte, anchor, clip = body
                 shift = middle_shift(face, size, size) * sy
                 alpha = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
                 an = 5 if anchor == "center" else 4
                 cut = "" if clip is None else f"\\clip({clip[0]:.2f},0,{clip[1]:.2f},{height})"
-                events.append(
+                events.append((TOPICS_LAYER + 1, number, key, first,
                     f"Dialogue: {TOPICS_LAYER + 1},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,"
                     f"{{\\an{an}{NO_WRAP}\\pos({x:.2f},{y + shift:.2f})\\fn{name}\\fs{size:.2f}\\fscx{sx * 100:.2f}\\fscy{sy * 100:.2f}"
                     f"\\1c{ass_colour(colour)}\\bord0\\shad0{alpha}{cut}}}{ass_text(words)}"
-                )
+                ))
 
         first, last = math.ceil(g["start"] * FPS - 1e-6), math.ceil(g["end"] * FPS - 1e-6)
         for f in range(first, last + 1):
@@ -1853,6 +1867,7 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
                     if byte < 255:
                         clip = t.get("clip")
                         now["t:" + t["id"]] = ("text", (t["text"], round(t["x"], 2), round(t["y"], 2), round(t["size"], 2), round(t["sx"], 4), round(t["sy"], 4), t["color"], byte, t["anchor"], None if clip is None else (round(clip[0], 2), round(clip[1], 2))))
+            seen(list(now))
             for key in list(runs):
                 if now.get(key) != runs[key][1]:
                     close(key, runs[key][0], runs[key][1], f)
@@ -1860,7 +1875,9 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
             for key, look in now.items():
                 if key not in runs:
                     runs[key] = (f, look)
-    return events
+        ranks = {key: k for k, key in enumerate(order)}
+        events[:] = [(layer, n, ranks[key] if n == number else key, first, line) for layer, n, key, first, line in events]
+    return [line for *_, line in sorted(events, key=lambda e: e[:4])]
 
 
 def graphic_events(graphics: list | None, width: int, height: int, style: dict | None = None) -> list[str]:
@@ -3680,8 +3697,10 @@ def ffmpeg_command(
     frames: list[dict] | None = None,
     layouts: list[dict] | None = None,
     watermark: dict | None = None,
+    bitrate: float | None = None,
 ) -> list[str]:
-    """part: only these frames of the final video [from, to), without sound, for picture_parts (made side
+    """bitrate: Mbps asked for in Make video's Settings (video_rate_args), None: by quality.
+    part: only these frames of the final video [from, to), without sound, for picture_parts (made side
     by side, then joined). Every layer goes by the time on the picture, so the part is moved to its place
     in the whole video and comes out exactly like that stretch of the whole one.
     logo: {"path", "size", "opacity", "at"}: a picture put in a corner under the subtitles.
@@ -3860,7 +3879,7 @@ def ffmpeg_command(
     if audio:
         # The sound people get when Audio optimization is off or polish_sound failed.
         cmd += ["-map", "[ca]", "-c:a", "aac", "-b:a", "320k"]
-    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p"]
+    cmd += ["-c:v", "libx264", "-preset", "veryfast", *video_rate_args(bitrate), "-pix_fmt", "yuv420p"]
     # The last fps filter can add a frame at the very end: exactly as many frames as the pieces have.
     cmd += ["-frames:v", str(part[1] - part[0] if part else sum(frames for _, _, frames in pieces))]
     if part:
@@ -4192,6 +4211,68 @@ def join_command(listing: Path, sound: Path | None, out: Path, colours: dict) ->
     return cmd + ["-c", "copy", "-bsf:v", label, "-movflags", "+faststart", str(out)]
 
 
+# Make video's Settings (coach 2 Dec): bitrate (Mbps; none: quality-led, CRF 21 as always), frames per second (the video
+# is made at FPS, then turned to this many, every frame the same length) and the sound's sample rate (Hz; none: as it
+# is). EXPORT in lib/export-settings.ts: the same limits and the same snapping.
+EXPORT = {"bitrate": (1, 60), "fps": (10, 60)}
+AAC_RATES = (8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200, 96000)  # what AAC can carry
+MP3_RATES = (8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000)  # and MP3
+FPS_EXACT = {23.976: "24000/1001", 29.97: "30000/1001", 59.94: "60000/1001"}  # the TV rates, as their exact fractions
+
+
+def read_export(raw) -> dict:
+    """readExport in lib/export-settings.ts: every setting inside its limits, or None (the default)."""
+    raw = raw if isinstance(raw, dict) else {}
+
+    def number(name, low, high):
+        n = raw.get(name)
+        ok = not isinstance(n, bool) and isinstance(n, (int, float)) and math.isfinite(n)
+        return min(high, max(low, float(n))) if ok else None
+
+    bitrate = number("bitrate", *EXPORT["bitrate"])
+    fps = number("fps", *EXPORT["fps"])
+    rate = number("rate", AAC_RATES[0], AAC_RATES[-1])
+    return {
+        "bitrate": None if bitrate is None else js_round(bitrate * 10) / 10,
+        "fps": None if fps is None or abs(fps - FPS) < 1e-3 else js_round(fps * 1000) / 1000,
+        "rate": None if rate is None else min(AAC_RATES, key=lambda r: (abs(r - rate), r)),
+    }
+
+
+def video_rate_args(bitrate: float | None) -> list[str]:
+    """How the picture is squeezed: by quality (CRF 21) or, with a bitrate asked for, near it on average and never far
+    over it (maxrate, bufsize), so a strict app (Facebook) never meets a burst it can't take."""
+    if not bitrate:
+        return ["-crf", "21"]
+    k = round(bitrate * 1000)
+    return ["-b:v", f"{k}k", "-maxrate", f"{round(k * 1.5)}k", "-bufsize", f"{k * 2}k"]
+
+
+def finish_export(video: Path, export: dict, source: Path) -> None:
+    """The finished video turned to the asked frames per second and sound sample rate: the picture made again only for
+    another frame rate (fps filter: every frame the same length, the source's colour labels kept as join_command does),
+    the sound only for another sample rate. Nothing to do: nothing is done."""
+    fps, rate = export.get("fps"), export.get("rate")
+    if not fps and not rate:
+        return
+    total = duration_of(video)
+    done = video.with_name("export.mp4")
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(video), "-map", "0:v:0", "-map", "0:a:0?"]
+    if fps:
+        label = "h264_metadata=" + ":".join(f"{name}={numbers.get(source_colours(source).get(key), 1)}" for name, (key, numbers) in COLOUR_LABELS.items())
+        cmd += ["-vf", f"fps={FPS_EXACT.get(fps, fps)}", "-c:v", "libx264", "-preset", "veryfast", *video_rate_args(export.get("bitrate")), "-pix_fmt", "yuv420p", "-bsf:v", label]
+    else:
+        cmd += ["-c:v", "copy"]
+    cmd += ["-c:a", "aac", "-b:a", "320k", "-ar", str(rate)] if rate else ["-c:a", "copy"]
+    cmd += ["-movflags", "+faststart", str(done)]
+    result = subprocess.run(cmd, cwd=video.parent, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"ffmpeg failed turning the video to its settings: {result.stderr[-600:]}")
+    if abs(duration_of(done) - total) > 0.1:
+        raise RuntimeError("the video changed length when it was turned to its settings")
+    done.replace(video)
+
+
 def join_parts(parts: list[Path], sound: Path | None, out: Path, frames: int, source: Path) -> None:
     """The final video from its parts (join_command)."""
     listing = out.with_name("parts.txt")
@@ -4256,7 +4337,7 @@ def clip_sound_graph(clips: list[dict], total: float, own: bool) -> str:
     return ";".join(parts)
 
 
-def mp3_command(track: Path | None, clips: list[dict], total: float, out: Path) -> list[str]:
+def mp3_command(track: Path | None, clips: list[dict], total: float, out: Path, rate: int | None = None) -> list[str]:
     """The final video's sound alone as an MP3: its own sound (`track`, None: the upload has none) with the clips' under
     it, mixed as in the video (clip_sound_graph), exactly as long as the video."""
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
@@ -4264,7 +4345,7 @@ def mp3_command(track: Path | None, clips: list[dict], total: float, out: Path) 
     for c in clips:
         cmd += [*clip_seek(c), "-i", str(c["path"])]
     graph = f"{clip_sound_graph(clips, total, True)};[a]atrim=duration={total:.3f}[mp3]"
-    return cmd + ["-filter_complex", graph, "-map", "[mp3]", "-vn", "-c:a", "libmp3lame", "-b:a", "192k", "-ar", "48000", str(out)]
+    return cmd + ["-filter_complex", graph, "-map", "[mp3]", "-vn", "-c:a", "libmp3lame", "-b:a", "192k", "-ar", str(min(MP3_RATES, key=lambda r: (abs(r - (rate or 48000)), r))), str(out)]
 
 
 def add_sound(video: Path, sound: Path) -> bool:
@@ -4317,6 +4398,7 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
                 hi = max(lo + 1, min(frames, js_round(float(edit["part"]["end"]) * FPS)))
             amount, polish = float(style.get("audioAmount", 1)), bool(style.get("audio", True))
             polishing = None
+            export = read_export(edit.get("export"))  # Make video's Settings: bitrate, frames per second, sample rate
             sound_only = bool(edit.get("soundOnly"))  # Make video set to MP3 (coach 2 Dec): no picture is made
             if sound_only or len(spans) > 1 or lo is not None:  # the parts have no sound: this makes it, polished or not
                 polishing = sound_worker.submit(parts_sound, src, keeps, workdir, polish, amount)
@@ -4408,7 +4490,7 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
                     raise RuntimeError("This video has no sound to save as an MP3.")
                 total = frames / FPS
                 mp3 = workdir / "final.mp3"
-                result = subprocess.run(mp3_command(track, clips, total, mp3), cwd=workdir, capture_output=True, text=True)
+                result = subprocess.run(mp3_command(track, clips, total, mp3, export["rate"]), cwd=workdir, capture_output=True, text=True)
                 if result.returncode != 0:
                     raise RuntimeError(f"ffmpeg failed making the MP3: {result.stderr[-600:]}")
                 if abs(duration_of(mp3) - total) > 0.2:
@@ -4456,6 +4538,7 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
                 frame_list,
                 layout_list,
                 mark,
+                export["bitrate"],
             )
             picture = lambda part: report(PROGRESS_READY + min(1.0, part) * (PROGRESS_PICTURE - PROGRESS_READY))
             if lo is not None:
@@ -4507,6 +4590,7 @@ def render(video_url: str, edit: dict, output_url: str, error_url: str | None = 
                 ]
             if clips:
                 mix_clip_sounds(out, clips)
+            finish_export(out, export, src)
             report(PROGRESS_SOUND, force=True)
             put(output_url, out.read_bytes(), "video/mp4")
             return {"ok": True, "seconds": round(sum(b - a for a, b in keeps), 2), "bytes": out.stat().st_size, "sound": sound}

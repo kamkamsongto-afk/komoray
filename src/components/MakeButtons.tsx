@@ -2,6 +2,7 @@
 
 import { Settings } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { BITRATES, EXPORT, type ExportSettings, FRAME_RATES, readExport, SAMPLE_RATES } from "@/lib/export-settings";
 
 export type MakeKind = "video" | "sound" | "both";
 
@@ -14,13 +15,80 @@ const CHOICES: { id: MakeKind; name: string; note: string }[] = [
 
 // Make video, with its settings behind the gear inside it and History under it (coach 2 Dec; the Export button's
 // things moved into the settings). What is picked there shows on the button itself, so nobody makes an MP3 by surprise.
-export function MakeButtons({ kind, onKind, label, busy, onMake, onHistory, children }: {
+// One setting: a list, its last choice "Custom" opening a box to type a number in (coach 2 Dec). value undefined: the default.
+function SettingRow({ label, value, base, choices, unit, min, max, step, onChange, note }: {
+	label: string;
+	value: number | undefined;
+	base: string; // the default's name
+	choices: { value: number; name: string }[];
+	unit: string;
+	min: number;
+	max: number;
+	step: number;
+	onChange: (value: number | undefined) => void;
+	note?: string;
+}) {
+	const listed = value === undefined || choices.some((c) => c.value === value);
+	const [typing, setTyping] = useState(!listed);
+	const [draft, setDraft] = useState(value === undefined ? "" : String(value));
+	const custom = typing || !listed;
+	return (
+		<label className="flex flex-col gap-1 text-xs text-foreground/80">
+			<span className="font-medium">{label}</span>
+			<span className="flex items-center gap-1.5">
+				<select
+					value={custom ? "custom" : value === undefined ? "" : String(value)}
+					onChange={(e) => {
+						if (e.target.value === "custom") return setTyping(true);
+						setTyping(false);
+						onChange(e.target.value === "" ? undefined : Number(e.target.value));
+					}}
+					className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-1.5 py-1"
+				>
+					<option value="">{base}</option>
+					{choices.map((c) => (
+						<option key={c.value} value={String(c.value)}>
+							{c.name}
+						</option>
+					))}
+					<option value="custom">Custom…</option>
+				</select>
+				{custom && (
+					<>
+						<input
+							type="number"
+							min={min}
+							max={max}
+							step={step}
+							value={draft}
+							autoFocus
+							onChange={(e) => setDraft(e.target.value)}
+							onBlur={() => {
+								const n = Number(draft);
+								onChange(draft.trim() && Number.isFinite(n) ? n : undefined);
+							}}
+							onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+							aria-label={`${label}, typed in`}
+							className="w-20 rounded-md border border-foreground/20 bg-background px-1.5 py-1 tabular-nums"
+						/>
+						<span className="text-foreground/60">{unit}</span>
+					</>
+				)}
+			</span>
+			{note && <span className="text-[11px] text-foreground/55">{note}</span>}
+		</label>
+	);
+}
+
+export function MakeButtons({ kind, onKind, label, busy, onMake, onHistory, settings, onSettings, children }: {
 	kind: MakeKind;
 	onKind: (kind: MakeKind) => void;
 	label: string;
 	busy: boolean;
 	onMake: () => void;
 	onHistory: () => void;
+	settings: ExportSettings; // bitrate, frames per second, sample rate (lib/export-settings.ts)
+	onSettings: (settings: ExportSettings) => void;
 	children?: ReactNode; // the settings that aren't about what is made: subtitle files, notifications
 }) {
 	const [open, setOpen] = useState(false);
@@ -87,6 +155,45 @@ export function MakeButtons({ kind, onKind, label, busy, onMake, onHistory, chil
 								</span>
 							</label>
 						))}
+					</fieldset>
+					<fieldset className="flex flex-col gap-2 border-t border-foreground/10 pt-2">
+						<legend className="sr-only">Quality</legend>
+						<SettingRow
+							label="Bitrate"
+							value={settings.bitrate}
+							base="Auto: best for its size"
+							choices={BITRATES.map((b) => ({ value: b, name: `${b} Mbps` }))}
+							unit="Mbps"
+							min={EXPORT.bitrate.min}
+							max={EXPORT.bitrate.max}
+							step={0.5}
+							onChange={(bitrate) => onSettings(readExport({ ...settings, bitrate }))}
+							note={settings.bitrate !== undefined ? `${EXPORT.bitrate.min}–${EXPORT.bitrate.max} Mbps. Higher: a bigger file, not always a sharper one.` : undefined}
+						/>
+						<SettingRow
+							label="Frames per second"
+							value={settings.fps}
+							base="30 (as it is made)"
+							choices={FRAME_RATES.filter((f) => f !== 30).map((f) => ({ value: f, name: `${f}` }))}
+							unit="fps"
+							min={EXPORT.fps.min}
+							max={EXPORT.fps.max}
+							step={0.001}
+							onChange={(fps) => onSettings(readExport({ ...settings, fps }))}
+							note={settings.fps !== undefined ? (settings.fps > 30 ? "Made at 30, then turned to this: frames are repeated, it won't move smoother. Takes a little longer." : "Made at 30, then turned to this. Takes a little longer.") : undefined}
+						/>
+						<SettingRow
+							label="Sample rate (Hz)"
+							value={settings.rate}
+							base="As recorded"
+							choices={SAMPLE_RATES.map((r) => ({ value: r, name: `${r.toLocaleString("en")} Hz` }))}
+							unit="Hz"
+							min={8000}
+							max={96000}
+							step={1}
+							onChange={(rate) => onSettings(readExport({ ...settings, rate }))}
+							note={settings.rate !== undefined && !SAMPLE_RATES.includes(settings.rate) ? `Made at ${settings.rate.toLocaleString("en")} Hz, the nearest a video's sound can carry.` : undefined}
+						/>
 					</fieldset>
 					{children}
 				</div>

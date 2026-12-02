@@ -21,6 +21,7 @@ const graphics = lib("src/lib/graphics");
 const graphicShapes = lib("src/lib/graphic-shapes");
 const graphicTiming = lib("src/lib/graphic-timing");
 const topicsLib = lib("src/lib/topics");
+const exportLib = lib("src/lib/export-settings");
 const { FPS } = timeline;
 
 // The same made-up cases every run.
@@ -166,6 +167,8 @@ const cases = {
 		{ kind: "behind", text: "hello", size: 200 },
 	],
 	two_rows: [-2, -20, -40].flatMap((spacing) => ["none", "pop"].map((motion) => ({ spacing, motion }))),
+	// Make video's Settings (2 Dec): the same bitrate, frame rate and sample rate read on both sides, nonsense left out.
+	export: [{}, { bitrate: 8 }, { bitrate: 0.2 }, { bitrate: 99 }, { bitrate: 7.25 }, { fps: 30 }, { fps: 29.97 }, { fps: 30.0004 }, { fps: 23.976 }, { fps: 5 }, { fps: 61 }, { rate: 44100 }, { rate: 45000 }, { rate: 46050 }, { rate: 30000 }, { rate: 1 }, { rate: 200000 }, { bitrate: "8", fps: true, rate: null }, { bitrate: 12, fps: 60, rate: 48000 }],
 	// An added clip's frame rates as ffprobe gives them, and how it must be brought to 30: blended, or only counted.
 	rates: [
 		["25/1", "25/1", true], ["24/1", "24/1", true], ["24000/1001", "24000/1001", true], ["50/1", "50/1", true],
@@ -326,6 +329,10 @@ const box = (b) => [b.x, b.y, b.w, b.h];
 const sorted = (o) => Object.fromEntries(Object.entries(o).sort());
 
 const web = {
+	export: (c) => {
+		const e = exportLib.readExport(c);
+		return { bitrate: e.bitrate ?? null, fps: e.fps ?? null, rate: e.rate ?? null };
+	},
 	constants: () => ({
 		FPS,
 		formats: Object.fromEntries(Object.entries(style.FORMATS).map(([k, f]) => [k, [f.width, f.height]])),
@@ -487,7 +494,10 @@ const web = {
 	topics: (c) => {
 		const g = graphics.readGraphics([c.graphic])[0];
 		const drawn = g && { ...g, ...(c.graphic.reveals && { reveals: c.graphic.reveals }) };
-		return { frames: c.frames.map((f) => (drawn ? topicsLib.topicsFrame(drawn, f / FPS, c.width, c.height) : null)) };
+		const frames = c.frames.map((f) => (drawn ? topicsLib.topicsFrame(drawn, f / FPS, c.width, c.height) : null));
+		// Each frame's shapes in drawing order, as the subtitle file must have them (render_side.py).
+		const order = frames.map((f) => (f ? f.shapes.filter((s) => Math.round((1 - s.opacity) * 255) < 255).map((s) => s.color.slice(1).toUpperCase()) : []));
+		return { frames, order };
 	},
 	draws: (c) => ({
 		frames: c.frames.map((f) => {
@@ -527,7 +537,7 @@ const web = {
 const cs = (t) => Math.round(t * 100) / 100;
 const plain = (lines, look) => lines.map((l) => ({ from: cs(l.from), to: cs(l.to), text: (look === "two" ? l.text.replace(/\s+/g, "") : l.text.replace(/\s+/g, " ").trim()).toLowerCase() })).filter((l) => l.to - l.from > 0.015);
 
-const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, front: 0.051, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, lines: 0.051, draws: 1.01, topics: 1e-6, speaker: 0, joined: 0, rates: 0 };
+const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, front: 0.051, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, lines: 0.051, draws: 1.01, topics: 1e-6, speaker: 0, joined: 0, rates: 0, export: 0 };
 let failed = 0;
 for (const name of Object.keys(cases)) {
 	const answer = python[name];

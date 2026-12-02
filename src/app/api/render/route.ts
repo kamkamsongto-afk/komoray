@@ -18,6 +18,7 @@ import { FPS, keepSegments, planFits, readLinePlan, totalFrames, withItemSpots }
 import { keepInHistory } from "@/lib/render-history";
 import type { Graphic } from "@/lib/graphics";
 import { withTopicReveals } from "@/lib/topics";
+import { exportChanged, readExport } from "@/lib/export-settings";
 import { jobFiles, PART_JOB, PART_RENDER, readRenderPart, type RenderPart, SOUND_JOB, WHOLE_JOB } from "@/lib/render-part";
 import { readStyle } from "@/lib/subtitle-style";
 import { takeRender } from "@/lib/render-limit";
@@ -56,7 +57,9 @@ export async function POST(request: Request) {
 	// (lib/render-part.ts), so the whole video made before stays, and the admin pages only see whole videos.
 	// again: Make it again anyway, after a press that changed nothing.
 	// sound: only the sound of the final video, as an MP3 (coach 2 Dec): no picture is made.
-	const { key: rawKey, part: rawPart, again, lines: rawLines, sound: rawSound } = (await request.json()) as { key?: string; part?: unknown; again?: boolean; lines?: unknown; sound?: unknown };
+	const { key: rawKey, part: rawPart, again, lines: rawLines, sound: rawSound, export: rawExport } = (await request.json()) as { key?: string; part?: unknown; again?: boolean; lines?: unknown; sound?: unknown; export?: unknown };
+	// Make video's Settings (coach 2 Dec): bitrate, frames per second, sample rate (lib/export-settings.ts).
+	const settings = readExport(rawExport);
 	const sound = rawSound === true && rawPart === undefined;
 	// The preview's subtitle lines: the video draws these and breaks none itself. None sent (a page open since before):
 	// render.py makes its own, as it did.
@@ -181,6 +184,8 @@ export async function POST(request: Request) {
 		part,
 		...(lines && !sound && { lines }),
 		...(sound && { sound }),
+		// Only when asked for, so every video made before keeps its fingerprint.
+		...(exportChanged(settings) && { settings }),
 		cutout: layers ? await getJson(siblingKey(key, "cutout.json")) : null,
 		font: ownFont ? await currentUser().then(({ user }) => (user ? getJson(fontKeys(user.id).info) : null)) : null,
 		// Only when it is on (agent review, 18 Nov): always adding the key changed every saved video's fingerprint, so each
@@ -263,7 +268,7 @@ export async function POST(request: Request) {
 			// Modal just removes every cut, so hand it the deleted words and the timeline's hand cuts as cuts too,
 			// and the words already fixed: it only uses them for subtitles.
 			// faces: frame wide videos around the speaker, as the preview does (lib/framing.ts).
-			edit: { ...edit, ...(lines && { lines }), graphics: withTopicReveals(edit.graphics, fixedWords(edit.words, edit.fixes, undefined, edit.deleted), keepSegments(edit.duration, allCuts(edit)), edit.language), cuts: allCuts(edit), words: fixedWords(edit.words, edit.fixes, cutThaiWords, edit.deleted), faces: await getJson<Faces>(siblingKey(key, "faces.json")), cutout, bannerFiles, frameFiles, ...(part && { part }), ...(sound && { soundOnly: true }) },
+			edit: { ...edit, ...(lines && { lines }), graphics: withTopicReveals(edit.graphics, fixedWords(edit.words, edit.fixes, undefined, edit.deleted), keepSegments(edit.duration, allCuts(edit)), edit.language), cuts: allCuts(edit), words: fixedWords(edit.words, edit.fixes, cutThaiWords, edit.deleted), faces: await getJson<Faces>(siblingKey(key, "faces.json")), cutout, bannerFiles, frameFiles, ...(part && { part }), ...(sound && { soundOnly: true }), ...(exportChanged(settings) && { export: settings }) },
 			// How the subtitles look, from the editor (lib/subtitle-style.ts).
 			style,
 			// Modal only ever gets these one-file, time-limited links, never our R2 keys.

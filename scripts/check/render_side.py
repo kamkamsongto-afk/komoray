@@ -434,8 +434,17 @@ def topics(cases):
     out = []
     for c in cases:
         g = r.read_graphic(c["graphic"])
-        r.graphic_events([c["graphic"]], c["width"], c["height"])
-        out.append({"frames": [r.topics_frame(g, f / r.FPS, c["width"], c["height"]) if g else None for f in c["frames"]]})
+        events = r.graphic_events([c["graphic"]], c["width"], c["height"])
+        # The shapes showing on each frame in the order the subtitle file has them (libass draws one layer in that
+        # order): the same colours in the same order as the preview draws them (2 Dec: a lit card went over its bar).
+        secs = lambda t: (lambda h, m, s: int(h) * 3600 + int(m) * 60 + float(s))(*t.split(":"))
+        shapes = []
+        for e in events:
+            m = re.match(r"Dialogue: (\d+),([^,]+),([^,]+),.*?\\1c&H00([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})&", e)
+            if m and int(m.group(1)) == r.TOPICS_LAYER:
+                shapes.append((secs(m.group(2)), secs(m.group(3)), m.group(6) + m.group(5) + m.group(4)))
+        order = [[colour for a, b, colour in shapes if a <= f / r.FPS + 0.001 < b] for f in c["frames"]]
+        out.append({"frames": [r.topics_frame(g, f / r.FPS, c["width"], c["height"]) if g else None for f in c["frames"]], "order": order})
     return out
 
 
@@ -498,6 +507,11 @@ def joined(cases):
     return out
 
 
+def export(cases):
+    """read_export: Make video's Settings as the final video takes them."""
+    return [r.read_export(c) for c in cases]
+
+
 def rates(cases):
     """How an added clip is brought to 30 fps, asked in each place one is read: Cutout (both ways), Frame Me, Layout,
     Banners. A 25 fps clip behind a frame shook when its frames were only repeated (29 Nov). No video is read."""
@@ -531,7 +545,7 @@ def rates(cases):
     return out
 
 
-SECTIONS = {f.__name__: f for f in (rates, joined, graphics, lines, draws, topics, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, front, framing, logo, words, layout_file, frame_back, wraps)}
+SECTIONS = {f.__name__: f for f in (export, rates, joined, graphics, lines, draws, topics, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, front, framing, logo, words, layout_file, frame_back, wraps)}
 
 if __name__ == "__main__":
     asked = json.loads(sys.stdin.buffer.read().decode("utf-8"))
