@@ -4,6 +4,7 @@ import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, ChevronDown, Ch
 import { useEffect, useId, useRef, useState } from "react";
 import { BANNER, BANNER_ANIMS, BANNER_FILE, BANNER_KINDS, BANNER_LINE_GAP, BANNER_OPACITY, BANNER_PADDING, BANNER_RADIUS, BANNER_ROTATE, BANNER_SCALE, BANNER_STROKE, BANNER_TOP, type Banner, type BannerAnim, type BannerKind, bannerFit, bannerInk, bannerPad, bannerTall, canBeBanner, cleanBannerText, keepBannerFile } from "@/lib/banners";
 import { fontChoice, ownValue, useMyFonts } from "@/lib/use-my-fonts";
+import { SLANT_FONT, slantParts } from "@/lib/slant";
 import { FontField } from "./FontField";
 import { EDGE_COLORS } from "@/lib/subtitle-style";
 import { ConfirmDelete } from "./ConfirmDelete";
@@ -190,7 +191,7 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 	}
 	// The banner's looks that My banners keeps; if they differ from the saved one, Update My banner shows (coach 23 Nov).
 	const looksOf = (b: Banner) =>
-		JSON.stringify([b.text, b.sub, b.color, b.ink, b.radius, b.opacity, b.anim, b.font, b.ownFont?.file, b.lineGap, b.noBox, b.align, b.scale, b.stroke, b.strokeColor, b.padding, b.rotate, b.fadeIn, b.fadeOut]);
+		JSON.stringify([b.text, b.sub, b.color, b.ink, b.radius, b.opacity, b.anim, b.font, b.ownFont?.file, b.lineGap, b.noBox, b.align, b.scale, b.stroke, b.strokeColor, b.padding, b.rotate, b.fadeIn, b.fadeOut, b.slant]);
 	const master = (b: Banner) => (b.templateId ? templates.find((t) => t.id === b.templateId) : undefined);
 	const changedFromMaster = (b: Banner) => {
 		const m = master(b);
@@ -391,6 +392,16 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 				{b.kind === "price" && (
 					<input value={b.sub} maxLength={BANNER.maxText} onChange={(e) => update(b.id, { sub: e.target.value })} placeholder="Small line under it (optional)" aria-label="Small line" className="rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
 				)}
+				{/* Slanted words (coach 3 Dec, from the Topics heading: "Matter For *Views*"): typed as they are written in the banner. */}
+				<label className="flex items-center gap-2 text-xs text-foreground/70">
+					<span className="shrink-0">Slanted word</span>
+					<input value={b.slant ?? ""} maxLength={SLANT_FONT.max} onChange={(e) => update(b.id, { slant: e.target.value.replace(/[\n\r\t]/g, " ") || undefined })} placeholder="e.g. Views" title="A word from your banner, typed as it is written there: it is drawn slanted, in a magazine-style font" aria-label="Slanted word" className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
+				</label>
+				{b.slant?.trim() &&
+					(() => {
+						const found = [...b.text.split("\n"), b.sub].some((line) => slantParts(line, b.slant).some((p) => p.slant));
+						return <span className={`text-[11px] ${found ? "text-foreground/55" : "text-amber-600"}`}>{found ? `"${b.slant.trim()}" is slanted.` : `"${b.slant.trim()}" is not in the banner, so nothing is slanted. Type it as it is written there.`}</span>;
+					})()}
 			</ToolGroup>
 
 			<ToolGroup tone={3} title="Font">

@@ -12,6 +12,7 @@ const bg = lib("src/lib/bg-motion");
 const layout = lib("src/lib/layout");
 const frame = lib("src/lib/frame-me");
 const banners = lib("src/lib/banners");
+const slant = lib("src/lib/slant");
 const behind = lib("src/lib/behind");
 const style = lib("src/lib/subtitle-style");
 const framing = lib("src/lib/framing");
@@ -181,6 +182,20 @@ const cases = {
 			{ file: "a.jpg", media: "image", stream: { avg_frame_rate: "25/1", r_frame_rate: "25/1", pix_fmt: "yuvj420p" }, blend: false },
 		]),
 	// The source's colour labels (as ffprobe names them) and the numbers every part's header must carry.
+	// A banner's slanted words (lib/slant.ts, slant_parts): where a line is cut, as typed, big or small letters alike.
+	slant: [
+		{ line: "Matter For Views", slant: "Views" },
+		{ line: "Matter For Views", slant: "views" },
+		{ line: "Matter For Views", slant: " For " },
+		{ line: "Views Views", slant: "Views" },
+		{ line: "ต้องรู้ เรื่องนี้", slant: "เรื่องนี้" },
+		{ line: "ต้องรู้", slant: "ไม่มี" },
+		{ line: "Привет мир", slant: "мир" },
+		{ line: "Straße ß", slant: "SS" },
+		{ line: "İstanbul", slant: "i̇" },
+		{ line: "a", slant: "" },
+		{ line: "Price 99", slant: "  99  " },
+	],
 	joined: [
 		{ colours: { color_primaries: "bt709", color_transfer: "bt709" }, numbers: [1, 1, 1] }, // the clip that froze: no matrix named
 		{ colours: {}, numbers: [1, 1, 1] },
@@ -455,6 +470,7 @@ const web = {
 		const read = [blend ? "framerate=fps=30" : "fps=30"];
 		return { cutout: read, frame: read, layout: read, banner: read };
 	},
+	slant: (c) => slant.slantParts(c.line, c.slant).map((p) => [p.text, p.slant]),
 	joined: ({ numbers: [p, t, m] }) => ({ video: "copy", label: `h264_metadata=colour_primaries=${p}:transfer_characteristics=${t}:matrix_coefficients=${m}` }),
 	wraps: (c) => {
 		const preview = readFileSync(join(repo, "src/components/PlayerFrame.tsx"), "utf8");
@@ -541,7 +557,7 @@ const web = {
 const cs = (t) => Math.round(t * 100) / 100;
 const plain = (lines, look) => lines.map((l) => ({ from: cs(l.from), to: cs(l.to), text: (look === "two" ? l.text.replace(/\s+/g, "") : l.text.replace(/\s+/g, " ").trim()).toLowerCase() })).filter((l) => l.to - l.from > 0.015);
 
-const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, front: 0.051, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, lines: 0.051, draws: 1.01, topics: 1e-6, speaker: 0, joined: 0, rates: 0, export: 0 };
+const TOLERANCE = { constants: 1e-9, segments: 0, subtitles: 0.0101, zoom: 4e-4, background: 2e-3, layouts: 2e-3, frames: 1e-6, banners: 1e-6, behind: 1e-3, front: 0.051, framing: 1e-6, logo: 2e-3, words: 1e-9, layout_file: 4.5, frame_back: 0.06, bounce: 0, wraps: 0, two_rows: 0, plan: 0.0101, heights: 1.01, graphics: 1e-6, lines: 0.051, draws: 1.01, topics: 1e-6, speaker: 0, joined: 0, slant: 0, rates: 0, export: 0 };
 let failed = 0;
 for (const name of Object.keys(cases)) {
 	const answer = python[name];

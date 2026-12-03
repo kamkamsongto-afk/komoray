@@ -73,12 +73,12 @@ survives("Layout", "src/lib/layout.ts", "VideoLayout", {
 
 survives("Banner (words)", "src/lib/banners.ts", "Banner", {
 	id: "a", kind: "price", text: "One\nTwo", sub: "small", start: 1, end: 4, place: "bottom", x: 0.3, y: 0.6, scale: 1.5, color: "#0A84FF", ink: "#FFFFFF", radius: 20, opacity: 0.8, anim: "pop",
-	font: "kanit", lineGap: 12, noBox: true, align: "left", name: "Mine", rotate: 15, padding: 10, templateId: "t-1", stroke: 4, strokeColor: "#FF3B30", ...FADES,
+	font: "kanit", lineGap: 12, noBox: true, align: "left", name: "Mine", rotate: 15, padding: 10, templateId: "t-1", stroke: 4, strokeColor: "#FF3B30", slant: "Two", ...FADES,
 }, (x) => banners.readBanners([x])?.[0], ["ownFont", "file", "media", "volume", "muted", "clipFrom"]);
 
 survives("Banner (a clip)", "src/lib/banners.ts", "Banner", {
 	id: "a", kind: "file", text: "Clip", sub: "", start: 1, end: 4, place: "middle", x: 0.3, y: 0.6, scale: 1.5, opacity: 0.8, anim: "slideUp", name: "Mine", rotate: 15, templateId: "t-1", file: "banner-abc.mp4", media: "video", ...CLIP, ...FADES,
-}, (x) => banners.readBanners([x])?.[0], ["color", "ink", "radius", "font", "ownFont", "lineGap", "noBox", "align", "padding", "stroke", "strokeColor"]);
+}, (x) => banners.readBanners([x])?.[0], ["color", "ink", "radius", "font", "ownFont", "lineGap", "noBox", "align", "padding", "stroke", "strokeColor", "slant"]);
 
 survives("Cutout picture or clip", "src/lib/behind.ts", "Insert", {
 	id: "a", kind: "video", file: "insert-abc.mp4", start: 1, end: 4, speakerScale: 0.6, speakerX: 0.7, hidden: true, name: "Mine", soft: 0.1, speakerLift: 0.1, picScale: 1.2, picX: 0.1, picY: -0.1, picRotate: 20,

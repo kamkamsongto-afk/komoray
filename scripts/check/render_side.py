@@ -489,6 +489,11 @@ def speaker(cases):
     return out
 
 
+def slant(cases):
+    """slant_parts on each line: where its slanted words start and end."""
+    return [[[text, lean] for text, lean in r.slant_parts(c["line"], c["slant"])] for c in cases]
+
+
 def joined(cases):
     """The command join_parts runs: copied, and every part given the source's colour labels. Facebook froze a video
     whose parts were labelled differently (29 Nov). No video is read or made."""
@@ -549,7 +554,7 @@ def rates(cases):
     return out
 
 
-SECTIONS = {f.__name__: f for f in (export, rates, joined, graphics, lines, draws, topics, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, front, framing, logo, words, layout_file, frame_back, wraps)}
+SECTIONS = {f.__name__: f for f in (export, rates, joined, graphics, lines, draws, topics, slant, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, front, framing, logo, words, layout_file, frame_back, wraps)}
 
 if __name__ == "__main__":
     asked = json.loads(sys.stdin.buffer.read().decode("utf-8"))

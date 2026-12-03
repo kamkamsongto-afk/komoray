@@ -3,6 +3,7 @@
 import { Pause, Play, RotateCw } from "lucide-react";
 import { Anton, Bebas_Neue, Chakra_Petch, Fira_Sans, Kanit, Mitr, Poppins, Prompt, Sarabun, Itim, Sriracha, Pattaya, Chonburi, Charm, Mali, Bai_Jamjuree, K2D, Krub, Kodchasan, Trirong, Maitree, Bangers, Pacifico, Lobster, Abril_Fatface, Alfa_Slab_One, Righteous, Archivo_Black, Titan_One } from "next/font/google";
 import { type CSSProperties, Fragment, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import { SLANT_FONT, slantParts } from "@/lib/slant";
 import { BANNER_ANIMS, BANNER_FILE, BANNER_SCALE, BANNER_TOP, type Banner, bannerFileSrc, bannerFit, bannerInk, bannerMotion, bannerPad, bannerReveal, bannerRoll, bannerRows, bannerStrokeShadow, bannerTall, UNROLL } from "@/lib/banners";
 import type { Graphic } from "@/lib/graphics";
 import { FrontOutline } from "./FrontOutline";
@@ -48,6 +49,8 @@ const k2d = K2D({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preloa
 const krub = Krub({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preload: false });
 const kodchasan = Kodchasan({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preload: false });
 const trirong = Trirong({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preload: false });
+// A banner's slanted words (lib/slant.ts; Trirong-Italic.ttf on the renderer).
+const trirongSlant = Trirong({ weight: "400", style: "italic", subsets: ["thai", "latin", "latin-ext"], preload: false });
 const maitree = Maitree({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preload: false });
 const bangers = Bangers({ weight: "400", subsets: ["latin", "latin-ext"], preload: false });
 const pacifico = Pacifico({ weight: "400", subsets: ["latin", "latin-ext"], preload: false });
@@ -1291,7 +1294,16 @@ lineHeight: `${row.size * size}px`,
 ...(b.stroke ? { textShadow: bannerStrokeShadow(b.stroke * size, b.strokeColor ?? "#000000") } : {}),
 													}}
 												>
-													{row.text}
+													{/* Slanted words in Trirong Italic, as big as libass draws them (SLANT_FONT; banner_events). */}
+													{slantParts(row.text, b.slant).map((p, k) =>
+														p.slant ? (
+															<span key={k} style={{ fontFamily: trirongSlant.style.fontFamily, fontStyle: "italic", fontWeight: 400, fontSize: (row.size / SLANT_FONT.em) * size }}>
+																{p.text}
+															</span>
+														) : (
+															p.text
+														),
+													)}
 												</span>
 											);
 										})}

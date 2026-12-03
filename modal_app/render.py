@@ -63,7 +63,7 @@ image = (
                 ("krub", "Krub-SemiBold.ttf"),
                 ("kodchasan", "Kodchasan-SemiBold.ttf"),
                 ("trirong", "Trirong-SemiBold.ttf"),
-                ("trirong", "Trirong-Italic.ttf"),  # a Topics heading's slanted words (HEADING_SLANT)
+                ("trirong", "Trirong-Italic.ttf"),  # a banner's slanted words (SLANT_FONT)
                 ("maitree", "Maitree-SemiBold.ttf"),
                 ("bangers", "Bangers-Regular.ttf"),
                 ("pacifico", "Pacifico-Regular.ttf"),
@@ -707,6 +707,22 @@ def banner_frames(b, rows, looks, box, fill_colour, ink, centre, box_middle, mid
     return events
 
 
+SLANT_FONT = ("Trirong", 1.734, "Trirong-Italic.ttf", 30)  # SLANT_FONT in src/lib/slant.ts: its name, height in ems, file, longest
+
+
+def slant_parts(line: str, slant: str) -> list[tuple[str, bool]]:
+    """slantParts in slant.ts: a line cut where its slanted words start and end (their first place, big or small letters
+    alike where that keeps the length); a line with Russian-style letters left whole."""
+    s = (slant or "").strip()
+    if not s or re.search("[Ѐ-ԯ]", line):
+        return [(line, False)]
+    same = len(line.lower()) == len(line) and len(s.lower()) == len(s)
+    at = line.lower().find(s.lower()) if same else line.find(s)
+    if at < 0:
+        return [(line, False)]
+    return [(text, lean) for text, lean in ((line[:at], False), (line[at:at + len(s)], True), (line[at + len(s):], False)) if text]
+
+
 def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16", own_font: bool = False, style: dict | None = None) -> list[str]:
     """Each banner's rows, as a box and its letters: in its place, or with its middle where it was dragged
     (x, y: share of the width / height), at its size (scale), arriving as picked (anim). Everything was
@@ -738,6 +754,7 @@ def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16"
             key = picked if picked in FONTS else "kanit"
             row_style, row_own, name = {**style, "font": key}, False, FONTS[key]
         size = min(BANNER_SCALE[1], max(BANNER_SCALE[0], float(b.get("scale") or 1)))
+        slant = ass_text(str(b.get("slant") or "")).strip()[: SLANT_FONT[3]].strip()  # readBanners: cleaned, at most SLANT_FONT's longest
         sub = ass_text(str(b.get("sub", ""))).strip()
         rows = [(line, BANNER["size"]) for line in lines] + ([(sub, BANNER["sub_size"])] if sub else [])
         # Smaller by itself when its rows would not fit the screen; Size then works on top of that (banner_fit).
@@ -778,7 +795,9 @@ def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16"
         for row_height in heights:
             middles.append(at + row_height / 2)
             at += row_height + gap
-        widths = [text_width(row_text, row_style, row_size * size) for row_text, row_size in rows]
+        # Its slanted words measured in Trirong Italic, the rest in its own font (the preview's spans).
+        lean_face = (FONT_FOLDER + SLANT_FONT[2], SLANT_FONT[1])
+        widths = [sum(font_width(lean_face, part, row_size * size) if lean else text_width(part, row_style, row_size * size) for part, lean in slant_parts(row_text, slant)) for row_text, row_size in rows]
         box_width = max(widths) + 2 * pad_x
         shifts = row_shifts(b.get("align"), widths)
         box = rounded_box(box_width, tall, radius)
@@ -790,6 +809,8 @@ def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16"
             # Each row's letters moved to where the preview draws them in this font; the box stays (middle_shift).
             drawn = row_size * size
             middles[k] += middle_shift(font_face(row_style, row_text, bool(font)), drawn, drawn * (CYRILLIC_SCALE if font else 1))
+        # Slanted words: Trirong Italic from where they start, back to its own font (an empty fn: the Banner style's) after.
+        rows = [("".join(f"{{\\fn{SLANT_FONT[0]}\\i1}}{part}{{\\fn{name}\\i0}}" if lean else part for part, lean in slant_parts(row_text, slant)), row_size) for row_text, row_size in rows]
         anim, seconds = b.get("anim") or "fade", end - start
         grows = anim in ("pop", "bounce", "pulse")
         layer += 2

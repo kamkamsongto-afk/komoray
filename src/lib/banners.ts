@@ -8,6 +8,7 @@ import { type FontId, type Format, readFont, readSubAt, type SubtitlePlace } fro
 import { readClipSound } from "./clip-sound";
 import { type Fades, fadesOn, readFades } from "./fades";
 import { MY_REF } from "./my-files";
+import { SLANT_FONT } from "./slant";
 
 // file: the customer's own finished banner, a picture or clip uploaded next to the video (12 Nov).
 export type BannerKind = "price" | "cta" | "follow" | "file";
@@ -44,6 +45,7 @@ export type Banner = {
 	templateId?: string; // the My banners entry it came from or was saved as, for "Update My banner" (coach 23 Nov)
 	stroke?: number; // a line round its letters, px at normal size (coach 23 Nov); strokeColor: its colour, without it black. Same in banner_events
 	strokeColor?: string;
+	slant?: string; // words of its lines drawn in a slanted serif (lib/slant.ts; coach 3 Dec). Same in banner_events
 	// kind "file": banner-<id>.<ext> next to the video. text is then only its name (the Timeline shows it).
 	// Always placed by x / y; scale 1 = BANNER_FILE.width of the video's width.
 	file?: string;
@@ -266,6 +268,7 @@ export function readBanners(value: unknown): Banner[] | null {
 			...(typeof raw.name === "string" && cleanBannerText(raw.name) && { name: cleanBannerText(raw.name).slice(0, 40) }),
 			...(!file && typeof raw.stroke === "number" && raw.stroke > 0 && { stroke: Math.round(Math.min(BANNER_STROKE.max, raw.stroke) * 10) / 10 }),
 			...(!file && typeof raw.strokeColor === "string" && HEX.test(raw.strokeColor) && { strokeColor: raw.strokeColor.toUpperCase() }),
+			...(!file && typeof raw.slant === "string" && cleanBannerText(raw.slant).slice(0, SLANT_FONT.max).trim() && { slant: cleanBannerText(raw.slant).slice(0, SLANT_FONT.max).trim() }),
 			...(!file && (raw.align === "left" || raw.align === "right") && { align: raw.align }),
 			...(!file && Number.isFinite(gap) && gap !== 0 && { lineGap: Math.round(Math.min(BANNER_LINE_GAP.max, Math.max(BANNER_LINE_GAP.min, gap))) }),
 			// An uploaded banner always sits where it was put (at first: the middle, near the top).
