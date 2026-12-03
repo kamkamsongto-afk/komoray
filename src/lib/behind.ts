@@ -13,12 +13,13 @@ import { type Fades, fadeLevel, fadesOn, readFades } from "./fades";
 import { MY_REF } from "./my-files";
 
 // How a text arrives. run*: slides across the screen all the time it shows (a news ticker).
-export type BehindFx = "fade" | "burst" | "drop" | "pulse" | "runLeft" | "runRight";
+export type BehindFx = "fade" | "burst" | "drop" | "pulse" | "slide" | "runLeft" | "runRight";
 export const BEHIND_FX: Record<BehindFx, string> = {
 	fade: "Fade in",
 	burst: "Burst from behind",
 	drop: "Drop and slam",
 	pulse: "Heartbeat",
+	slide: "Slide in",
 	runLeft: "Run right to left",
 	runRight: "Run left to right",
 };
@@ -152,11 +153,14 @@ const smooth = (p: number) => {
 	const q = Math.min(1, Math.max(0, p));
 	return q * q * (3 - 2 * q);
 };
+export const SLIDE = { time: 0.3, barDelay: 0.12 }; // Slide in: seconds (times the speed) to arrive, and how much later the bar sets off. SLIDE in render.py
+const easeOutCubic = (p: number) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 const easeOutBack = (p: number) => 1 + 2.9 * (p - 1) ** 3 + 1.9 * (p - 1) ** 2;
 
 // Where a text is at final-video second t, on a width x height video. align: which point x is
 // (its middle, or its left / right end for running text). ghosts: fading copies (Burst).
-export type Pose = { opacity: number; x: number; y: number; sx: number; sy: number; align: "center" | "left" | "right" };
+// barX: where the bar is when it is not with the letters (Slide in: the bar follows a moment later). None = with them.
+export type Pose = { opacity: number; x: number; y: number; sx: number; sy: number; align: "center" | "left" | "right"; barX?: number };
 export function behindMotion(b: BehindText, t: number, width: number, height: number): Pose[] {
 	if (t < b.start || t >= b.end) return [];
 	const s = t - b.start;
@@ -193,6 +197,12 @@ export function behindMotion(b: BehindText, t: number, width: number, height: nu
 			const q = s - fall;
 			const squash = Math.exp(-q / 0.07) * Math.cos(q * 45);
 			return [pose(1, y + 20 * squash, 1 + 0.12 * squash, 1 - 0.18 * squash)];
+		}
+		case "slide": {
+			// Slides in from the left fast, and stops; the bar (if any) sets off a moment later and stops later. Same in render.py.
+			const middle = (b.x ?? 0.5) * width;
+			const reach = (at: number) => middle - width * (1 - easeOutCubic(at / (SLIDE.time * k)));
+			return [{ ...pose(1, y, 1, 1, reach(s)), barX: reach(s - SLIDE.barDelay * k) }];
 		}
 		case "runLeft":
 			return [pose(arrive(Math.min(1, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED[b.speed] * s, "left")];

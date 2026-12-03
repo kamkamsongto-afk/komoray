@@ -2001,6 +2001,9 @@ def _smooth(p: float) -> float:
     return q * q * (3 - 2 * q)
 
 
+SLIDE = {"time": 0.3, "barDelay": 0.12}  # SLIDE in behind.ts
+
+
 def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
     """Where a text is at final-video second t (behindMotion in behind.ts): opacity, x, y, sx, sy, align."""
     start, end = float(b["start"]), float(b["end"])
@@ -2043,6 +2046,14 @@ def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
         q = s - fall
         squash = math.exp(-q / 0.07) * math.cos(q * 45)
         return [pose(1, y + 20 * squash, 1 + 0.12 * squash, 1 - 0.18 * squash)]
+    if fx == "slide":
+        middle = float(b["x"]) * width if b.get("x") is not None else width / 2
+
+        def reach(at):
+            p = min(1.0, max(0.0, at / (SLIDE["time"] * k)))
+            return middle - width * (1 - p) ** 3  # ease out: fast, then stops
+
+        return [{**pose(1, y, 1, 1, reach(s)), "barX": reach(s - SLIDE["barDelay"] * k)}]
     if fx == "runLeft":
         return [pose(arrive(min(1.0, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED.get(b.get("speed"), 300) * s, "left")]
     if fx == "runRight":
@@ -2148,7 +2159,7 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
                 if bar:
                     events.append(
                         f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,"
-                        f"{{\\an5\\pos({pose['x']:.1f},{pose['y']:.1f})\\fscx{pose['sx'] * 100:.2f}\\fscy{pose['sy'] * 100:.2f}\\bord0\\shad0\\1c{bar['colour']}\\1a{alpha_of(bar['opacity'] * pose['opacity'])}\\p1}}{bar_box}{{\\p0}}"
+                        f"{{\\an5\\pos({pose.get('barX', pose['x']):.1f},{pose['y']:.1f})\\fscx{pose['sx'] * 100:.2f}\\fscy{pose['sy'] * 100:.2f}\\bord0\\shad0\\1c{bar['colour']}\\1a{alpha_of(bar['opacity'] * pose['opacity'])}\\p1}}{bar_box}{{\\p0}}"
                     )
                 for r, row in enumerate(rows):
                     y = pose["y"] + ((r - (len(rows) - 1) / 2) * row_step + shift) * pose["sy"]

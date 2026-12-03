@@ -50,6 +50,7 @@ def constants(_):
         "bounce": [list(k) for k in r.BOUNCE],
         "bounceGap": r.BOUNCE_WORD_GAP,
         "behindBar": r.BEHIND_BAR,
+        "slide": r.SLIDE,
         "logo": [r.LOGO_MOTION[k] for k in ("show", "zoom_from", "flash", "glow")],
     }
 

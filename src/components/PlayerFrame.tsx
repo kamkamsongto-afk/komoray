@@ -2,7 +2,7 @@
 
 import { Pause, Play, RotateCw } from "lucide-react";
 import { Anton, Bebas_Neue, Chakra_Petch, Fira_Sans, Kanit, Mitr, Poppins, Prompt, Sarabun, Itim, Sriracha, Pattaya, Chonburi, Charm, Mali, Bai_Jamjuree, K2D, Krub, Kodchasan, Trirong, Maitree, Bangers, Pacifico, Lobster, Abril_Fatface, Alfa_Slab_One, Righteous, Archivo_Black, Titan_One } from "next/font/google";
-import { type CSSProperties, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import { type CSSProperties, Fragment, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { BANNER_ANIMS, BANNER_FILE, BANNER_SCALE, BANNER_TOP, type Banner, bannerFileSrc, bannerFit, bannerInk, bannerMotion, bannerPad, bannerReveal, bannerRoll, bannerRows, bannerStrokeShadow, bannerTall, UNROLL } from "@/lib/banners";
 import type { Graphic } from "@/lib/graphics";
 import { FrontOutline } from "./FrontOutline";
@@ -755,44 +755,51 @@ mode === "move"
 		const barRgb = bar ? [1, 3, 5].map((i) => parseInt((t.barColor ?? BEHIND_BAR.color).slice(i, i + 2), 16)).join(",") : "";
 		return behindMotion(t, outTime, W, H).map((pose, k) => {
 			const key = `${t.id}-${front ? "front-" : ""}${k}`;
+			// Slide in: the bar is its own box, a moment behind the words (pose.barX); else it is the words' own background.
+			const apart = bar !== null && pose.barX !== undefined;
+			const barLook = bar
+				? { background: `rgba(${barRgb},${t.barOpacity ?? BEHIND_BAR.opacity.start})`, padding: `${bar.padY}px ${bar.padX}px`, borderRadius: bar.radius, marginLeft: pose.align === "left" ? -bar.padX : pose.align === "right" ? bar.padX : undefined }
+				: {};
 			if (front?.kind === "outline")
 				return <FrontOutline key={key} rows={rows} align={t.align} step={rowStep} family={face.family} weight={face.weight} size={t.size / em} color={t.color} line={front.line} opacity={pose.opacity * front.strength} pose={pose} width={W} height={H} />;
+			const base: CSSProperties = {
+				position: "absolute",
+				left: pose.x,
+				top: pose.y,
+				transform: `translate(${pose.align === "center" ? "-50%" : pose.align === "right" ? "-100%" : "0"}, -50%) scale(${pose.sx}, ${pose.sy})`,
+				transformOrigin: pose.align === "center" ? "50% 50%" : pose.align === "right" ? "100% 50%" : "0 50%",
+				whiteSpace: "pre",
+				textAlign: t.align ?? "center", // rows within the widest one, as row_shifts in render.py
+				fontFamily: face.family,
+				fontWeight: face.weight,
+				fontSize: t.size / em,
+				lineHeight: `${rowStep}px`,
+				color: t.color,
+				textShadow: front ? "none" : roundOutline(t.stroke, t.strokeColor),
+				opacity: front ? (byRow ? 1 : pose.opacity * front.strength) : pose.opacity,
+			};
 			return (
-				<div
-					key={key}
-					style={{
-						position: "absolute",
-						left: pose.x,
-						top: pose.y,
-						transform: `translate(${pose.align === "center" ? "-50%" : pose.align === "right" ? "-100%" : "0"}, -50%) scale(${pose.sx}, ${pose.sy})`,
-						transformOrigin: pose.align === "center" ? "50% 50%" : pose.align === "right" ? "100% 50%" : "0 50%",
-						whiteSpace: "pre",
-						textAlign: t.align ?? "center", // rows within the widest one, as row_shifts in render.py
-						fontFamily: face.family,
-						fontWeight: face.weight,
-						fontSize: t.size / em,
-						lineHeight: `${rowStep}px`,
-						color: t.color,
-						textShadow: front ? "none" : roundOutline(t.stroke, t.strokeColor),
-						opacity: front ? (byRow ? 1 : pose.opacity * front.strength) : pose.opacity,
-						...(bar && {
-							background: `rgba(${barRgb},${t.barOpacity ?? BEHIND_BAR.opacity.start})`,
-							padding: `${bar.padY}px ${bar.padX}px`,
-							borderRadius: bar.radius,
-							marginLeft: pose.align === "left" ? -bar.padX : pose.align === "right" ? bar.padX : undefined,
-						}),
-					}}
-				>
-					{!front && t.textOpacity !== undefined ? (
-						<div style={{ opacity: t.textOpacity }}>{words}</div>
-					) : byRow
-						? rows.map((row, r) => (
+				<Fragment key={key}>
+					{apart && (
+						// The same box as the words' (so the same size), with the words clear: only the bar shows.
+						<div style={{ ...base, ...barLook, left: pose.barX, color: "transparent", textShadow: "none" }} aria-hidden>
+							{words}
+						</div>
+					)}
+					<div style={{ ...base, ...(apart ? {} : barLook) }}>
+						{!front && t.textOpacity !== undefined ? (
+							<div style={{ opacity: t.textOpacity }}>{words}</div>
+						) : byRow ? (
+							rows.map((row, r) => (
 								<div key={r} style={{ height: rowStep, opacity: pose.opacity * (front?.strength ?? 1) }}>
 									{row}
 								</div>
 							))
-						: words}
-				</div>
+						) : (
+							words
+						)}
+					</div>
+				</Fragment>
 			);
 		});
 	}

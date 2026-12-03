@@ -61,6 +61,7 @@ const FX_BUTTONS: Record<BehindFx, { name: string; note: string }> = {
 	burst: { name: "Burst", note: "Bursts out from behind you" },
 	drop: { name: "Drop", note: "Drops in and slams down" },
 	pulse: { name: "Heartbeat", note: "Beats while it shows" },
+	slide: { name: "Slide in", note: "Slides in fast and stops; a bar follows a moment later" },
 	runLeft: { name: "Run left", note: "Runs from right to left all the time it shows" },
 	runRight: { name: "Run right", note: "Runs from left to right all the time it shows" },
 };
