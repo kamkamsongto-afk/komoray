@@ -820,7 +820,7 @@ MAX_GRAPHICS = 20
 # Topics lists (src/lib/topics.ts): over the banners, under the arrows and lines. Every list's shapes on one layer and
 # every list's letters on the next, as TopicsLayer draws them in the preview.
 TOPICS_LAYER = 44
-TOPICS = {"max": 10, "maxText": 40, "maxCue": 24, "size": (0.4, 1), "text": (24, 200), "enter": 0.4, "fade": 0.25, "all": 0.08, "jelly": 0.75, "flash": 0.3, "shade": 0.7, "tint": 0.6, "type": {"letter": 0.035, "most": 0.9, "fade": 0.08, "lag": 0.1}, "glow": {"blur": 0.6, "solid": 1}}
+TOPICS = {"max": 10, "maxText": 40, "maxCue": 24, "size": (0.4, 1), "text": (24, 200), "enter": 0.4, "fade": 0.25, "all": 0.08, "jelly": 0.75, "flash": 0.3, "shade": 0.7, "tint": 0.6, "type": {"open": 0.25, "start": 0.15, "letter": 0.055, "most": 1.4, "fade": 0.02, "caret": 0.75, "blink": 0.25, "caretWide": 0.07, "caretTall": 0.8}, "glow": {"blur": 0.8, "near": 0.25, "solid": 1}}
 TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, corners, numbers) each look starts with
     "cards": ("#FFFFFF", "#111111", "#FFE600", "pop", 0.6, True),
     "plain": ("#FFFFFF", "#111111", "#2F80ED", "slide", 0.3, False),
@@ -1749,6 +1749,8 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
             type_in(a["typing"], s0, t0)
         if g.get("glow") and i == lit and len(shapes) > s0:  # a soft copy of the point's first shape under it (Glow)
             main = shapes[s0]
+            near = {"id": f"glowNear{i}", "points": main["points"], "color": g["accent"], "opacity": main["opacity"] * TOPICS["glow"]["solid"], "blur": rh * TOPICS["glow"]["near"]}
+            shapes.insert(s0, near)
             shapes.insert(s0, {"id": f"glow{i}", "points": main["points"], "color": g["accent"], "opacity": main["opacity"] * TOPICS["glow"]["solid"], "blur": rh * TOPICS["glow"]["blur"]})
         mine = shapes[s0:]
         if a["roll"] >= 1 or not mine:
@@ -1764,15 +1766,16 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
         shape(f"roll{i}", _round_rect(cut, (y0 + y1) / 2, max(4, tall * 0.14), tall * 1.1, max(2, tall * 0.07)), mine[0]["color"], a["opacity"])
 
     def type_in(since, s0, t0):
-        """typeIn in topics.ts: each text typed letter by letter, the point's shapes opening behind them a moment later."""
-        longest = 0.05
+        """typeIn in topics.ts: the point's shapes open from the left, then each text is typed behind a blinking cursor."""
+        typing = since - TOPICS["type"]["start"]
         for k in range(t0, len(texts)):
             count = len(topic_letters(texts[k]["text"]))
             whole = min(TOPICS["type"]["most"], TOPICS["type"]["letter"] * count)
-            longest = max(longest, whole)
-            if since < whole + TOPICS["type"]["fade"]:
-                texts[k] = {**texts[k], "type": (since, whole / max(1, count))}
-        p = min(1.0, max(0.0, (since - TOPICS["type"]["lag"]) / longest))
+            if typing >= whole + TOPICS["type"]["caret"]:
+                continue
+            blinking = typing > whole and math.floor((typing - whole) / TOPICS["type"]["blink"]) % 2 == 1
+            texts[k] = {**texts[k], "type": (typing, whole / max(1, count), 0 if blinking else 1)}
+        p = min(1.0, max(0.0, since / TOPICS["type"]["open"]))
         opened = 1 - (1 - p) ** 3
         mine = shapes[s0:]
         if opened >= 1 or not mine:
@@ -1884,11 +1887,25 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
     return {"shapes": shapes, "texts": texts}
 
 
-def typed_text(words: str, byte: int, typed: tuple) -> str:
+def typed_count(typed: tuple, count: int) -> int:
+    """typedCount in topics.ts: how many letters show at all (the cursor stands after them)."""
+    return sum(1 for k in range(count) if typed_letter(typed, k) > 0)
+
+
+def typed_text(words: str, byte: int, typed: tuple, size: float) -> str:
     """A text being typed in (Type in): every letter written (so the row sits where it will), each as solid as typed_letter
-    says, times the whole text's own (byte), as the preview's letters are."""
+    says, times the whole text's own (byte), as the preview's letters are; the cursor after the letters shown, an inline
+    drawing in the letters' colour as wide and tall as the preview's (caretWide, caretTall), standing on the baseline."""
     out, last = [], None
-    for k, c in enumerate(topic_letters(words)):
+    letters = topic_letters(words)
+    at = typed_count(typed, len(letters)) if typed[2] else -1
+    w, h = round(size * TOPICS["type"]["caretWide"]), round(size * TOPICS["type"]["caretTall"])
+    for k, c in enumerate(letters + [""]):
+        if k == at:
+            out.append(f"{{\\alpha&H{byte:02X}&\\p1}}m 0 0 l {w} 0 {w} {h} 0 {h}{{\\p0}}")
+            last = byte
+        if not c:
+            break
         a = round(255 - (255 - byte) * typed_letter(typed, k))
         if a != last:
             out.append(f"{{\\alpha&H{a:02X}&}}")
@@ -1945,7 +1962,7 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
                 events.append((TOPICS_LAYER + 1, number, key, first,
                     f"Dialogue: {TOPICS_LAYER + 1},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,"
                     f"{{\\an{an}{NO_WRAP}\\pos({x:.2f},{y + shift:.2f})\\fn{name}\\fs{size:.2f}\\fscx{sx * 100:.2f}\\fscy{sy * 100:.2f}"
-                    f"\\1c{ass_colour(colour)}\\bord0\\shad0{alpha}{cut}}}{typed_text(words, byte, typed) if typed else ass_text(words)}"
+                    f"\\1c{ass_colour(colour)}\\bord0\\shad0{alpha}{cut}}}{typed_text(words, byte, typed, size) if typed else ass_text(words)}"
                 ))
 
         first, last = math.ceil(g["start"] * FPS - 1e-6), math.ceil(g["end"] * FPS - 1e-6)

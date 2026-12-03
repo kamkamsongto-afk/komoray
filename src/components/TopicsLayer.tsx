@@ -2,7 +2,7 @@
 
 import { svgPath } from "@/lib/graphic-shapes";
 import type { Graphic } from "@/lib/graphics";
-import { GLOW_SIGMA, topicLetters, type TopicsGraphic, topicsFrame, typedLetter } from "@/lib/topics";
+import { GLOW_SIGMA, TOPICS, topicLetters, type TopicsGraphic, topicsFrame, typedCount, typedLetter } from "@/lib/topics";
 
 type Face = { family: string; weight: number; em: number };
 
@@ -53,13 +53,7 @@ export function TopicsLayer({ graphics, time, width, height, face }: { graphics:
 							}}
 						>
 							{/* Type in: every letter there from the start (so the row sits where it will), each showing as it is typed. */}
-							{t.type
-								? topicLetters(t.text).map((c, k) => (
-										<span key={k} style={{ opacity: typedLetter(t.type!, k) }}>
-											{c}
-										</span>
-									))
-								: t.text}
+							{t.type ? <Typed text={t.text} type={t.type} size={t.size} color={t.color} /> : t.text}
 						</div>
 					);
 					return t.clip ? (
@@ -72,5 +66,24 @@ export function TopicsLayer({ graphics, time, width, height, face }: { graphics:
 				}),
 			)}
 		</div>
+	);
+}
+
+// A text being typed in (Type in): every letter there from the start (so the row sits where it will), each showing as it is
+// typed, and the cursor after the letters shown: as wide and tall as render.py's inline drawing, standing on the baseline.
+function Typed({ text, type, size, color }: { text: string; type: [number, number, number]; size: number; color: string }) {
+	const letters = topicLetters(text);
+	const at = type[2] ? typedCount(type, letters.length) : -1;
+	const cursor = <span key="cursor" style={{ display: "inline-block", width: size * TOPICS.type.caretWide, height: size * TOPICS.type.caretTall, background: color, verticalAlign: "baseline" }} />;
+	return (
+		<>
+			{letters.map((c, k) => (
+				<span key={k}>
+					{k === at && cursor}
+					<span style={{ opacity: typedLetter(type, k) }}>{c}</span>
+				</span>
+			))}
+			{at === letters.length && cursor}
+		</>
 	);
 }

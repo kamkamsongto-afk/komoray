@@ -43,11 +43,13 @@ export const TOPIC_MOTIONS: Record<TopicMotion, { name: string; note: string }> 
 
 // Same as TOPICS in render.py. enter: seconds a point takes to come in. lead: it starts this long before the number is
 // said, so it has landed as it is heard. text: px of the topic's letters (coach: up to 200 since 3 Dec). jelly: seconds it wobbles.
-// type (Type in, coach 3 Dec "like Kallaway"): seconds a letter starts after the one before, the most a whole point
-// takes, how long each letter fades in, and how far behind the letters its card starts. glow: the lit point's glow, its
-// blur (a share of a row) and how strong. flash: seconds the white flash takes to fade. shade: how far toward the card's colour the last point's bar is. tint:
+// type (Type in, coach 3 Dec "like Kallaway"; the first try, letters racing ahead of their card, did not read as typing): its
+// card opens in `open` seconds, then from `start` the letters are typed one every `letter` seconds (a whole point at most `most`),
+// each popping in over `fade`, behind a cursor that blinks (every `blink`) for `caret` seconds after the last letter; the cursor
+// as wide and tall as those shares of the letters' size. glow: the lit point's glow, a wide soft one and a near one (blurs as
+// shares of a row) and how strong. flash: seconds the white flash takes to fade. shade: how far toward the card's colour the last point's bar is. tint:
 // how far toward it a lit Plain or Tag card is.
-export const TOPICS = { max: 10, maxText: 40, maxCue: 24, size: { min: 0.4, max: 1 }, text: { min: 24, max: 200 }, enter: 0.4, fade: 0.25, lead: 0.1, all: 0.08, jelly: 0.75, flash: 0.3, shade: 0.7, tint: 0.6, type: { letter: 0.035, most: 0.9, fade: 0.08, lag: 0.1 }, glow: { blur: 0.6, solid: 1 } };
+export const TOPICS = { max: 10, maxText: 40, maxCue: 24, size: { min: 0.4, max: 1 }, text: { min: 24, max: 200 }, enter: 0.4, fade: 0.25, lead: 0.1, all: 0.08, jelly: 0.75, flash: 0.3, shade: 0.7, tint: 0.6, type: { open: 0.25, start: 0.15, letter: 0.055, most: 1.4, fade: 0.02, caret: 0.75, blink: 0.25, caretWide: 0.07, caretTall: 0.8 }, glow: { blur: 0.8, near: 0.25, solid: 1 } };
 
 // start / end: its strip. x / y: its middle, shares of the video. size: its width, share of the video's width.
 // color: the shapes; ink: letters on them; accent: the point being talked about. dim: the ones before it fade back.
@@ -348,8 +350,9 @@ export function roomFrames<F extends { id: string; start: number; end: number }>
 // blur: drawn soft, px (Glow: libass \blur there, here a Gaussian of GLOW_SIGMA times it).
 export type TopicShape = { id: string; points: Point[]; color: string; opacity: number; blur?: number };
 // sx / sy: how much wider and taller than its size it is drawn (about x, y). clip: only from x0 to x1 shows (Unroll).
-// type: being typed in (Type in): [seconds since it started, seconds between letters]; letter k is typedLetter solid.
-export type TopicText = { id: string; text: string; x: number; y: number; size: number; sx: number; sy: number; color: string; opacity: number; anchor: "center" | "left"; clip?: [number, number]; type?: [number, number] };
+// type: being typed in (Type in): [seconds since the typing started, seconds between letters, 1 if the cursor shows now];
+// letter k is typedLetter solid; the cursor stands after the letters shown (typedCount).
+export type TopicText = { id: string; text: string; x: number; y: number; size: number; sx: number; sy: number; color: string; opacity: number; anchor: "center" | "left"; clip?: [number, number]; type?: [number, number, number] };
 export type TopicsFrame = { shapes: TopicShape[]; texts: TopicText[] };
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
@@ -412,7 +415,9 @@ export function topicLetters(text: string): string[] {
 	return out;
 }
 // How solid letter k of a typed text is (TopicText type), 0..1. Same as typed_letter in render.py.
-export const typedLetter = (type: [number, number], k: number) => clamp((type[0] - k * type[1]) / TOPICS.type.fade, 0, 1);
+export const typedLetter = (type: [number, number, number], k: number) => clamp((type[0] - k * type[1]) / TOPICS.type.fade, 0, 1);
+// How many letters show at all, so where the cursor stands. Same as typed_count in render.py.
+export const typedCount = (type: [number, number, number], count: number) => Array.from({ length: count }, (_, k) => k).filter((k) => typedLetter(type, k) > 0).length;
 // The preview's Gaussian sigma for a libass \blur of 1. Not yet measured against libass on the staging renderer.
 export const GLOW_SIGMA = 0.42;
 
@@ -495,7 +500,7 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 		// Glow: a soft copy of the point's first shape (its card, band or dot) under it, in the Now colour.
 		if (g.glow && i === lit && shapes.length > s0) {
 			const main = shapes[s0];
-			shapes.splice(s0, 0, { id: `glow${i}`, points: main.points, color: g.accent, opacity: main.opacity * TOPICS.glow.solid, blur: rh * TOPICS.glow.blur });
+			shapes.splice(s0, 0, { id: `glow${i}`, points: main.points, color: g.accent, opacity: main.opacity * TOPICS.glow.solid, blur: rh * TOPICS.glow.blur }, { id: `glowNear${i}`, points: main.points, color: g.accent, opacity: main.opacity * TOPICS.glow.solid, blur: rh * TOPICS.glow.near });
 		}
 		const mine = shapes.slice(s0);
 		if (a.roll >= 1 || !mine.length) return;
@@ -508,17 +513,18 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 		const tall = y1 - y0;
 		shape(`roll${i}`, roundRect(cut, (y0 + y1) / 2, Math.max(4, tall * 0.14), tall * 1.1, Math.max(2, tall * 0.07)), mine[0].color, a.opacity);
 	};
-	// Type in: each text of the point typed letter by letter (as fast as it is long, at most TOPICS.type.most), its shapes
-	// opening from the left behind them a moment later, as fast as its longest text is typed.
+	// Type in: the point's shapes open from the left, then each of its texts is typed letter by letter behind a cursor,
+	// which blinks a little after the last letter and goes.
 	const typeIn = (since: number, s0: number, t0: number) => {
-		let longest = 0.05;
+		const typing = since - TOPICS.type.start;
 		for (let k = t0; k < texts.length; k++) {
 			const count = topicLetters(texts[k].text).length;
 			const all = Math.min(TOPICS.type.most, TOPICS.type.letter * count);
-			longest = Math.max(longest, all);
-			if (since < all + TOPICS.type.fade) texts[k] = { ...texts[k], type: [since, all / Math.max(1, count)] };
+			if (typing >= all + TOPICS.type.caret) continue;
+			const blinking = typing > all && Math.floor((typing - all) / TOPICS.type.blink) % 2 === 1;
+			texts[k] = { ...texts[k], type: [typing, all / Math.max(1, count), blinking ? 0 : 1] };
 		}
-		const open = cubic(clamp((since - TOPICS.type.lag) / longest, 0, 1));
+		const open = cubic(clamp(since / TOPICS.type.open, 0, 1));
 		const mine = shapes.slice(s0);
 		if (open >= 1 || !mine.length) return;
 		const xs = mine.flatMap((s) => s.points.map((p) => p[0]));
