@@ -847,8 +847,6 @@ TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, c
     "path": ("#FFFFFF", "#111111", "#A78BFA", "slide", 0, True),
     "ranked": ("#333333", "#FFFFFF", "#E1121B", "rise", 0.15, True),
 }
-HEADING = {"fit": 0.92, "most": 0.11, "least": 1.2, "size": 2, "gap": 0.4, "line": 0.06, "padX": 0.14, "padY": 0.04, "word": 0.09, "fade": 0.15, "tag": 0.35, "open": 0.3}  # HEADING in topics.ts
-HEADING_SLANT = ("Trirong", 1.734, "Trirong-Italic.ttf")  # HEADING_SLANT in topics.ts: its name, height in ems, file
 RANKED = {"row": 1.6, "gap": 0.3, "sheen": 0.07, "glint": 0.4, "edge": 0.09, "num": 0.72, "shine": {"from": 0.15, "time": 0.7, "wide": 2.2, "slant": 0.6, "solid": 0.4, "blur": 0.3}, "lit": 0.16}  # RANKED in topics.ts
 TOPIC_OLD_LAYOUTS = {"bars": "plain", "ring": "tag"}  # OLD_LAYOUTS in topics.ts: the looks' names before 2 Dec's second round
 TOPIC_MOTIONS = ("pop", "slide", "rise", "board", "turn", "unroll", "flash", "jelly", "type")
@@ -1197,10 +1195,6 @@ def read_graphic(g) -> dict | None:
             "font": g.get("font") if g.get("font") in FONTS else "own" if g.get("font") == "own" and own else "kanit", "ownFont": own,
             "fadeIn": g.get("fadeIn"), "fadeOut": g.get("fadeOut"),
             "glow": g.get("glow") is True,
-            # the heading (readTopics): title and tag cleaned as points are, slant as a cue is
-            "title": clean_topic(g.get("title")) if isinstance(g.get("title"), str) and g["title"].strip() else "",
-            "tag": clean_topic(g.get("tag")) if isinstance(g.get("tag"), str) and g["tag"].strip() else "",
-            "slant": re.sub(r"[\n\r\t{}\\]", " ", g["slant"])[: TOPICS["maxCue"]].strip() if isinstance(g.get("slant"), str) and g["slant"].strip() else "",
         }
         reveals = g.get("reveals")
         ok = isinstance(reveals, list) and len(reveals) == len(topics) and all(not isinstance(t, bool) and isinstance(t, (int, float)) and math.isfinite(t) for t in reveals)
@@ -1718,46 +1712,6 @@ def _topic_arrival(motion: str, since: float, width: int, height: int) -> dict:
     return {**pose, "dy": height * 0.04 * (1 - q), "opacity": q}
 
 
-def heading_parts(line: str, slant: str) -> list:
-    """headingParts in topics.ts: a heading line cut into its words and where the slanted words start and end."""
-    s = (slant or "").strip()
-    same = len(line.lower()) == len(line) and len(s.lower()) == len(s)
-    at = (line.lower().find(s.lower()) if same else line.find(s)) if s else -1
-    a, b = (-1, -1) if at < 0 else (at, at + len(s))
-    out, pos = [], 0
-    for word, token in enumerate(re.findall(r"\S+\s*|\s+", line)):
-        cuts = [pos, *[c for c in (a, b) if pos < c < pos + len(token)], pos + len(token)]
-        for k in range(len(cuts) - 1):
-            out.append({"text": line[cuts[k]:cuts[k + 1]], "slant": a <= cuts[k] < b, "word": word})
-        pos += len(token)
-    return out
-
-
-def heading_at(g: dict, at: float, whole: float, cx: float, top: float, fit: float, wide: float) -> list:
-    """headingAt in topics.ts: the title's words coming in one by one, then the tag's box opening and its words."""
-    title, tag = (g.get("title") or "").strip(), (g.get("tag") or "").strip()
-    if not title and not tag:
-        return []
-    clamp = lambda v: min(1.0, max(0.0, v))
-    since = at - g["start"]
-    size = min(g["text"] * HEADING["size"], max(g["text"] * HEADING["least"], wide * HEADING["most"]))  # as headingAt
-    tall = size * (1 + 2 * HEADING["padY"])
-    out = []
-    in_title = bool(title) and any(p["slant"] for p in heading_parts(title, g.get("slant")))
-    tag_y = top - HEADING["gap"] * size - tall / 2
-    if title:
-        y = tag_y - tall / 2 - HEADING["line"] * size - size / 2 if tag else top - HEADING["gap"] * size - size / 2
-        parts = [{"text": p["text"], "slant": p["slant"], "opacity": whole * clamp((since - p["word"] * HEADING["word"]) / HEADING["fade"])} for p in heading_parts(title, g.get("slant"))]
-        out.append({"id": "title", "x": cx, "y": y, "size": size, "fit": fit, "color": "#FFFFFF", "parts": parts})
-    if tag:
-        start = HEADING["tag"] if title else 0
-        p = clamp((since - start) / HEADING["open"])
-        words = whole * clamp((since - start - HEADING["open"] / 2) / HEADING["fade"])
-        parts = [{"text": q["text"], "slant": q["slant"], "opacity": words} for q in heading_parts(tag, "" if in_title else g.get("slant"))]
-        out.append({"id": "tag", "x": cx, "y": tag_y, "size": size, "fit": fit, "color": g["ink"], "parts": parts, "box": {"color": g["accent"], "open": 1 - (1 - p) ** 3, "opacity": whole if since >= start else 0, "padX": HEADING["padX"], "padY": HEADING["padY"]}})
-    return out
-
-
 def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
     """topicsFrame in topics.ts: every shape and every bit of text of a Topics list on the frame at second t."""
     at = math.floor(t * FPS + 1e-6) / FPS
@@ -1861,18 +1815,8 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
     def row_y(i, step, tall):
         return cy - (n * tall + (n - 1) * (step - tall)) / 2 + i * step + tall / 2
 
-    # listTop in topics.ts: the list's top edge, the heading standing on it
-    if g["layout"] in ("pyramid", "funnel"):
-        cap = 1 if g["layout"] == "pyramid" else 0
-        list_top = cy - ((n + cap) * rh + (n + cap - 1) * rh * 0.12) / 2
-    elif g["layout"] == "ranked":
-        list_top = row_y(0, ts * RANKED["row"] * (1 + RANKED["gap"]), ts * RANKED["row"]) - ts * RANKED["row"] / 2
-    else:
-        list_top = row_y(0, rh + gap, rh) - rh / 2
-    heading = heading_at(g, at, whole, cx, list_top, width * HEADING["fit"], wide)
-
     def done():
-        return {"shapes": shapes, "texts": texts, **({"heading": heading} if heading else {})}
+        return {"shapes": shapes, "texts": texts}
 
     layout = g["layout"]
     if layout in ("pyramid", "funnel"):
@@ -2067,25 +2011,6 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
 
         def close(key, first, look, f):
             kind, body = look
-            if kind == "head":  # a heading line (heading_at): its tag's box measured round its letters, then its words
-                x, y, size, colour, parts, box, fit = body
-                slant = (FONT_FOLDER + HEADING_SLANT[2], HEADING_SLANT[1])
-                wide = sum(font_width(slant if lean else face, text, size) for text, lean, _ in parts)
-                # wider than it may be (fit): all of it drawn smaller, as the preview scales its line (Heading in TopicsLayer)
-                k = min(1.0, fit / max(1e-6, wide + (2 * box[3] * size if box else 0)))
-                size, wide = size * k, wide * k
-                if box and box[1] > 0 and box[2] < 255:
-                    tint, opened, byte, pad_x, pad_y = box
-                    bw, tall = wide + 2 * pad_x * size, size * (1 + 2 * pad_y)
-                    left, top = x - bw / 2, y - tall / 2
-                    alpha = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
-                    events.append((TOPICS_LAYER, number, key, first, f"Dialogue: {TOPICS_LAYER},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0\\bord0\\1c{ass_colour(tint)}\\pos({left:.2f},{top:.2f}){alpha}\\clip({left:.2f},0,{left + bw * opened:.2f},{height})\\p4}}m 0 0 l {round(bw * 8)} 0 {round(bw * 8)} {round(tall * 8)} 0 {round(tall * 8)}{{\\p0}}"))
-                if any(byte < 255 for *_, byte in parts):
-                    body_text = "".join(f"{{\\fn{HEADING_SLANT[0] if lean else name}\\i{1 if lean else 0}\\alpha&H{byte:02X}&}}{ass_text(text)}" for text, lean, byte in parts)
-                    events.append((TOPICS_LAYER + 1, number, key, first,
-                        f"Dialogue: {TOPICS_LAYER + 1},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,"
-                        f"{{\\an5{NO_WRAP}\\pos({x:.2f},{y + middle_shift(face, size, size):.2f})\\fs{size:.2f}\\1c{ass_colour(colour)}\\bord0\\shad0}}{body_text}"))
-                return
             if kind == "shape":
                 points, colour, byte, blur = body
                 left = min(x for x, _ in points)
@@ -2114,9 +2039,6 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
                     byte = round((1 - s["opacity"]) * 255)
                     if byte < 255:
                         now["s:" + s["id"]] = ("shape", (tuple((round(x, 2), round(y, 2)) for x, y in s["points"]), s["color"], byte, round(s.get("blur") or 0, 2)))
-                for h in frame.get("heading", []):
-                    box = h.get("box")
-                    now["h:" + h["id"]] = ("head", (round(h["x"], 2), round(h["y"], 2), round(h["size"], 2), h["color"], tuple((p["text"], p["slant"], round((1 - p["opacity"]) * 255)) for p in h["parts"]), None if not box else (box["color"], round(box["open"], 4), round((1 - box["opacity"]) * 255), box["padX"], box["padY"]), round(h["fit"], 2)))
                 for t in frame["texts"]:
                     byte = round((1 - t["opacity"]) * 255)
                     if byte < 255:

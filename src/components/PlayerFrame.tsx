@@ -48,8 +48,6 @@ const k2d = K2D({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preloa
 const krub = Krub({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preload: false });
 const kodchasan = Kodchasan({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preload: false });
 const trirong = Trirong({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preload: false });
-// A Topics heading's slanted words (HEADING_SLANT; Trirong-Italic.ttf on the renderer).
-const trirongSlant = Trirong({ weight: "400", style: "italic", subsets: ["thai", "latin", "latin-ext"], preload: false });
 const maitree = Maitree({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preload: false });
 const bangers = Bangers({ weight: "400", subsets: ["latin", "latin-ext"], preload: false });
 const pacifico = Pacifico({ weight: "400", subsets: ["latin", "latin-ext"], preload: false });
@@ -1351,7 +1349,7 @@ lineHeight: `${row.size * size}px`,
 						);
 					})}
 					{/* Topics, each list in its font, as topics_events in render.py writes them. */}
-					<TopicsLayer graphics={graphics} time={outTime} width={W} height={H} face={topicsFace} slant={trirongSlant.style.fontFamily} />
+					<TopicsLayer graphics={graphics} time={outTime} width={W} height={H} face={topicsFace} />
 					<GraphicLayer graphics={graphics} time={outTime} width={W} height={H} onChange={playing ? undefined : onGraphicsChange} />
 					{subtitle.logoImage ? (
 						// The logo picture, logoSize px wide, in its corner (the overlay in render.py). Keyed by the picture,

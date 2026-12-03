@@ -90,11 +90,6 @@ export type TopicsGraphic = {
 	ownFont?: OwnFont;
 	reveals?: number[];
 	glow?: true; // the point being talked about glows in the Now colour (coach 3 Dec); none = no glow, as lists made before
-	// Heading over the list (coach 3 Dec, Kallaway's "The 6 Metrics That / Matter For Views"): title, a white line; tag, a line
-	// on a box in the Now colour; slant, words of either drawn in a slanted serif (the first place they are found). None: no heading.
-	title?: string;
-	tag?: string;
-	slant?: string;
 } & Fades;
 
 export const newTopics = (start: number, end: number, layout: TopicLayout = "cards"): TopicsGraphic => {
@@ -154,9 +149,6 @@ export function readTopics(raw: Record<string, unknown>, shared: { id: string; s
 		...(typeof raw.name === "string" && raw.name.trim() && { name: raw.name.replace(/[\n\r\t]/g, " ").trim().slice(0, 40) }),
 		...(font && { font: font.font, ...(font.ownFont && { ownFont: font.ownFont }) }),
 		...(raw.glow === true && { glow: true as const }),
-		...(typeof raw.title === "string" && raw.title.trim() && { title: cleanTopic(raw.title) }),
-		...(typeof raw.tag === "string" && raw.tag.trim() && { tag: cleanTopic(raw.tag) }),
-		...(typeof raw.slant === "string" && raw.slant.trim() && { slant: cleanCue(raw.slant).trim() }),
 		...readFades(raw),
 	};
 }
@@ -377,38 +369,7 @@ export type TopicShape = { id: string; points: Point[]; color: string; opacity: 
 // type: being typed in (Type in): [seconds since the typing started, seconds between letters, 1 if the cursor shows now];
 // letter k is typedLetter solid; the cursor stands after the letters shown (typedCount).
 export type TopicText = { id: string; text: string; x: number; y: number; size: number; sx: number; sy: number; color: string; opacity: number; anchor: "center" | "left"; clip?: [number, number]; type?: [number, number, number] };
-// The heading's lines (title, tag), each drawn by each side with its own fonts, so that a tag's box fits its letters there:
-// centred on x, its middle on y, `size` px letters; parts: its words in turn, slanted ones in HEADING_SLANT's font; box: the
-// tag's box, padX / padY of size round the letters, opened from the left `open` of the way.
-export type HeadingPart = { text: string; slant: boolean; opacity: number };
-// fit: px it may be wide at most (with the box): wider, the whole line is drawn smaller to fit, each side measuring its own letters.
-export type HeadingLine = { id: "title" | "tag"; x: number; y: number; size: number; fit: number; color: string; parts: HeadingPart[]; box?: { color: string; open: number; opacity: number; padX: number; padY: number } };
-export type TopicsFrame = { shapes: TopicShape[]; texts: TopicText[]; heading?: HeadingLine[] };
-// Same as HEADING in render.py. size: the heading's letters, times the points'. gap: space under it, line: between its
-// lines, pad: round the tag's letters (shares of its size). word: seconds between the title's words coming in, fade: each
-// taking this long; tag: the tag's box starts opening this long after the title (with no title: at once), taking open, its
-// words fading in over fade after it is half open.
-export const HEADING = { fit: 0.92, most: 0.11, least: 1.2, size: 2, gap: 0.4, line: 0.06, padX: 0.14, padY: 0.04, word: 0.09, fade: 0.15, tag: 0.35, open: 0.3 };
-// The slanted words' font (Trirong Italic, Thai and English, as libass finds it on the renderer), its height in ems.
-export const HEADING_SLANT = { name: "Trirong", em: 1.734 };
-
-// A heading line cut into its words (a word keeps the spaces after it) and, inside, where the slanted words start and end.
-// word: which word each part is in. The slanted words are found as typed, big or small letters alike where that keeps the length.
-export function headingParts(line: string, slant: string | undefined): { text: string; slant: boolean; word: number }[] {
-	const s = (slant ?? "").trim();
-	const same = line.toLowerCase().length === line.length && s.toLowerCase().length === s.length;
-	const at = s ? (same ? line.toLowerCase().indexOf(s.toLowerCase()) : line.indexOf(s)) : -1;
-	const [a, b] = at < 0 ? [-1, -1] : [at, at + s.length];
-	const out: { text: string; slant: boolean; word: number }[] = [];
-	let pos = 0;
-	(line.match(/\S+\s*|\s+/g) ?? []).forEach((token, word) => {
-		const cuts = [pos, ...[a, b].filter((c) => c > pos && c < pos + token.length), pos + token.length];
-		for (let k = 0; k + 1 < cuts.length; k++) out.push({ text: line.slice(cuts[k], cuts[k + 1]), slant: cuts[k] >= a && cuts[k] < b, word });
-		pos += token.length;
-	});
-	return out;
-}
-
+export type TopicsFrame = { shapes: TopicShape[]; texts: TopicText[] };
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const cubic = (p: number) => 1 - (1 - p) ** 3;
 const back = (p: number) => 1 + 2.70158 * (p - 1) ** 3 + 1.70158 * (p - 1) ** 2;
@@ -507,43 +468,6 @@ function arrival(motion: TopicMotion, since: number, width: number, height: numb
 	return { sx: 1, sy: 1, dx: 0, dy: height * 0.04 * (1 - q), opacity: q, grow: q, roll: 1, flash: 0 };
 }
 
-// Where the list's top edge is (its first row, or the Pyramid's tip, the Funnel's top), the heading standing on it.
-function listTop(g: TopicsGraphic, n: number, cy: number, ts: number, rh: number, gap: number, rowY: (i: number, step: number, tall: number) => number) {
-	if (g.layout === "pyramid" || g.layout === "funnel") {
-		const cap = g.layout === "pyramid" ? 1 : 0;
-		return cy - ((n + cap) * rh + (n + cap - 1) * rh * 0.12) / 2;
-	}
-	if (g.layout === "ranked") return rowY(0, ts * RANKED.row * (1 + RANKED.gap), ts * RANKED.row) - (ts * RANKED.row) / 2;
-	return rowY(0, rh + gap, rh) - rh / 2;
-}
-
-// The heading at final-video second `at`: the title's words coming in one by one, then the tag's box opening and its words.
-function headingAt(g: TopicsGraphic, at: number, whole: number, cx: number, top: number, fit: number, wide: number): HeadingLine[] {
-	const [title, tag] = [g.title?.trim() ?? "", g.tag?.trim() ?? ""];
-	if (!title && !tag) return [];
-	const since = at - g.start;
-	// `most` of the list's width, but from `least` to `size` times the points' letters: always bigger than them, and never
-	// twice them when they are big already (coach 3 Dec: points at 124 px made a 248 px heading).
-	const size = Math.min(g.text * HEADING.size, Math.max(g.text * HEADING.least, wide * HEADING.most));
-	const tall = size * (1 + 2 * HEADING.padY);
-	const out: HeadingLine[] = [];
-	const inTitle = title && headingParts(title, g.slant).some((p) => p.slant);
-	const tagY = top - HEADING.gap * size - tall / 2;
-	if (title) {
-		const y = tag ? tagY - tall / 2 - HEADING.line * size - size / 2 : top - HEADING.gap * size - size / 2;
-		const parts = headingParts(title, g.slant).map((p) => ({ text: p.text, slant: p.slant, opacity: whole * clamp((since - p.word * HEADING.word) / HEADING.fade, 0, 1) }));
-		out.push({ id: "title", x: cx, y, size, fit, color: "#FFFFFF", parts });
-	}
-	if (tag) {
-		const from = title ? HEADING.tag : 0;
-		const open = cubic(clamp((since - from) / HEADING.open, 0, 1));
-		const words = whole * clamp((since - from - HEADING.open / 2) / HEADING.fade, 0, 1);
-		const parts = headingParts(tag, inTitle ? "" : g.slant).map((p) => ({ text: p.text, slant: p.slant, opacity: words }));
-		out.push({ id: "tag", x: cx, y: tagY, size, fit, color: g.ink, parts, box: { color: g.accent, open, opacity: since >= from ? whole : 0, padX: HEADING.padX, padY: HEADING.padY } });
-	}
-	return out;
-}
-
 // Everything the graphic shows on the frame at second t of the final video (the frame it falls in), in drawing order.
 export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: number): TopicsFrame {
 	const at = Math.floor(t * FPS + 1e-6) / FPS;
@@ -631,8 +555,7 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 	const barColor = (i: number, on: boolean) => (on ? g.accent : mixHex(g.accent, g.color, (TOPICS.shade * i) / Math.max(1, n - 1)));
 	const litCard = mixHex(g.accent, g.color, TOPICS.tint);
 	const rowY = (i: number, step: number, tall: number) => cy - (n * tall + (n - 1) * (step - tall)) / 2 + i * step + tall / 2;
-	const heading = headingAt(g, at, whole, cx, listTop(g, n, cy, ts, rh, gap, rowY), width * HEADING.fit, wide);
-	const done = (): TopicsFrame => ({ shapes, texts, ...(heading.length && { heading }) });
+	const done = (): TopicsFrame => ({ shapes, texts });
 
 	if (g.layout === "pyramid" || g.layout === "funnel") {
 		const band = rh;

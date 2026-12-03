@@ -9,7 +9,7 @@ import { EDGE_COLORS, TEXT_COLORS } from "@/lib/subtitle-style";
 import { BACKDROP, BEHIND, type BehindText, type CutoutLayers, INSERT } from "@/lib/behind";
 import { BORDER_COLORS, type FrameMe, FRAME, FRAME_SHAPES, NEW_FRAME } from "@/lib/frame-me";
 import { fontChoice, ownValue, useMyFonts } from "@/lib/use-my-fonts";
-import { cleanCue, cleanTopic, HEADING, headingParts, newTopics, roomId, TOPIC_LAYOUTS, TOPIC_MOTIONS, type TopicLayout, type TopicMotion, TOPICS, type TopicsGraphic, type TopicTiming, topicsFrame } from "@/lib/topics";
+import { cleanCue, cleanTopic, newTopics, roomId, TOPIC_LAYOUTS, TOPIC_MOTIONS, type TopicLayout, type TopicMotion, TOPICS, type TopicsGraphic, type TopicTiming, topicsFrame } from "@/lib/topics";
 import { FontField } from "./FontField";
 import { AppearanceCard, useSampleClock } from "./AppearanceCard";
 import { ConfirmDelete } from "./ConfirmDelete";
@@ -76,6 +76,7 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 	const [open, setOpen] = useState<string | null>(focus);
 	const [removing, setRemoving] = useState<TopicsGraphic | null>(null);
 	const [styleOpen, setStyleOpen] = useState(false);
+	const [pane, setPane] = useState<"topic" | "you">("topic"); // the list's own settings, or what happens to you (Make room)
 	const [seenFresh, setSeenFresh] = useState(fresh);
 	if (fresh !== seenFresh) {
 		setSeenFresh(fresh);
@@ -150,18 +151,18 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 	const cards = (g: TopicsGraphic) => {
 		const times = heard(g);
 		const setTopic = (i: number, text: string) => update(g.id, { topics: g.topics.map((t, k) => (k === i ? cleanTopic(text) : t)) });
-		// The heading changed: the video goes to where it has fully come in, so the change is seen at once.
-		const setHeading = (patch: Partial<TopicsGraphic>) => {
-			update(g.id, patch);
-			onShow?.(Math.min(g.end - 0.05, g.start + HEADING.tag + HEADING.open + HEADING.fade + 0.1));
-		};
-		const slantFound = Boolean(g.slant?.trim()) && [g.title, g.tag].some((line) => headingParts(line?.trim() ?? "", g.slant).some((p) => p.slant));
-		const example = !g.title?.trim() && !g.tag?.trim();
-		const [sampleTitle, sampleTag, sampleSlant] = example ? ["The 6 Metrics That", "Matter For Views", "Views"] : [g.title?.trim() ?? "", g.tag?.trim() ?? "", g.slant];
-		const titleSlants = headingParts(sampleTitle, sampleSlant).some((p) => p.slant);
-		const sample = { title: headingParts(sampleTitle, sampleSlant), tag: headingParts(sampleTag, titleSlants ? "" : sampleSlant) };
 		return (
 			<div className="flex flex-col gap-2">
+				{/* Coach 3 Dec: the box had grown too long; the list's own settings on Topic, Make room (what happens to you) on You. */}
+				<div role="tablist" aria-label="List settings" className="flex gap-1 border-b border-foreground/15 pb-1">
+					{([["topic", "Topic"], ["you", "You"]] as const).map(([id, name]) => (
+						<button key={id} role="tab" aria-selected={pane === id} onClick={() => setPane(id)} className={`flex-1 rounded-t-md px-3 py-1 text-sm font-semibold ${pane === id ? "bg-blue-600 text-white" : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10"}`}>
+							{name}
+						</button>
+					))}
+				</div>
+				{pane === "topic" && (
+				<>
 				<ToolGroup tone={1} title="Style">
 					{/* Folded to the look picked (coach 3 Dec: the seven looks took the whole box); open, all of them. */}
 					<button type="button" onClick={() => setStyleOpen(!styleOpen)} aria-expanded={styleOpen} className="flex items-center gap-2 rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm">
@@ -210,56 +211,6 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 
 				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
 
-				{/* Heading over the list (coach 3 Dec, like Kallaway's "The 6 Metrics That / Matter For Views"). Empty: none.
-				    Coach 3 Dec, first try: three bare boxes said nothing, so a picture of what each box becomes, an example to fill
-				    in, a line saying whether the slanted words were found, and the video put where the heading shows. */}
-				<ToolGroup tone={2} title="Heading over the list">
-					<p className="text-xs text-foreground/60">Up to two lines above your points, like a chapter title. Leave them empty for no heading.</p>
-					{/* What the two lines become (the example while both are empty), slanted words as the video slants them. */}
-					<div className="rounded-md bg-neutral-900 px-2 py-1.5 text-center leading-tight" aria-hidden>
-						{sample.title.length > 0 && (
-							<div className="text-sm font-semibold text-white">
-								{sample.title.map((p, k) => (
-									<span key={k} className={p.slant ? "font-serif font-normal italic" : undefined}>
-										{p.text}
-									</span>
-								))}
-							</div>
-						)}
-						{sample.tag.length > 0 && (
-							<span className="mt-0.5 inline-block px-1.5 text-sm font-semibold" style={{ background: g.accent, color: g.ink }}>
-								{sample.tag.map((p, k) => (
-									<span key={k} className={p.slant ? "font-serif font-normal italic" : undefined}>
-										{p.text}
-									</span>
-								))}
-							</span>
-						)}
-					</div>
-					<div className="flex flex-col gap-1">
-						<label className="flex items-center gap-2 text-xs text-foreground/70">
-							<span className="w-24 shrink-0">Line 1 (white)</span>
-							<input value={g.title ?? ""} maxLength={TOPICS.maxText} placeholder="The 6 Metrics That" title="The white line on top. Empty: none" onChange={(e) => setHeading({ title: cleanTopic(e.target.value) || undefined })} className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
-						</label>
-						<label className="flex items-center gap-2 text-xs text-foreground/70">
-							<span className="w-24 shrink-0">Line 2 (box)</span>
-							<input value={g.tag ?? ""} maxLength={TOPICS.maxText} placeholder="Matter For Views" title="The line under it, on a box in the Now color. Empty: none" onChange={(e) => setHeading({ tag: cleanTopic(e.target.value) || undefined })} className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
-						</label>
-						<label className="flex items-center gap-2 text-xs text-foreground/70">
-							<span className="w-24 shrink-0">Slanted word</span>
-							<input value={g.slant ?? ""} maxLength={TOPICS.maxCue} placeholder="Views" title="Type a word from line 1 or 2, as it is written there: it is drawn slanted, in a magazine-style font" onChange={(e) => setHeading({ slant: cleanCue(e.target.value) || undefined })} className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
-						</label>
-					</div>
-					{g.slant?.trim() && (
-						<p className={`text-xs ${slantFound ? "text-foreground/60" : "text-amber-600"}`}>{slantFound ? `"${g.slant.trim()}" is slanted.` : `"${g.slant.trim()}" is not in line 1 or 2, so nothing is slanted. Type it as it is written there.`}</p>
-					)}
-					{example && (
-						<button type="button" onClick={() => setHeading({ title: "The 6 Metrics That", tag: "Matter For Views", slant: "Views" })} className={`${PLAIN_BUTTON} self-start text-xs`}>
-							Try the example
-						</button>
-					)}
-				</ToolGroup>
-
 				<ToolGroup tone={3} title={`Points (${g.topics.length} of ${TOPICS.max})`}>
 					{g.topics.map((t, i) => (
 						<div key={i} className="flex items-center gap-1.5">
@@ -292,34 +243,21 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 				</ToolGroup>
 
 				<ToolGroup tone={1} title="When each point shows">
-					<fieldset className="flex flex-col gap-1 text-xs text-foreground/70">
-						<legend className="sr-only">When each point shows</legend>
-						{(
-							[
-								["all", "Still show all"],
-								["said", "When I say its number"],
-								["even", "Evenly over its strip"],
-								["word", "When I say"],
-							] as [TopicTiming, string][]
-						).map(([when, name]) => (
-							<label key={when} className="flex items-center gap-2">
-								<input type="radio" name={`when-${g.id}`} checked={g.when === when} onChange={() => update(g.id, { when })} className="accent-blue-600" />
-								{name}
-								{when === "word" && (
-									<input
-										value={g.cue}
-										maxLength={TOPICS.maxCue}
-										placeholder="ข้อที่ / Number"
-										onFocus={() => g.when !== "word" && update(g.id, { when: "word" })}
-										onChange={(e) => update(g.id, { when: "word", cue: e.target.value.replace(/[\n\r\t{}\\]/g, " ") })}
-										aria-label="The words said before each number"
-										className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm"
-									/>
-								)}
-							</label>
-						))}
-					</fieldset>
-					{(g.when === "said" || g.when === "word") && (
+					{/* A list, not four buttons (coach 3 Dec); Evenly over its strip went: When I say its number already spaces out the
+					    points no number was heard for. A list saved with it keeps it, and it shows here until changed. */}
+					<select value={g.when} onChange={(e) => update(g.id, { when: e.target.value as TopicTiming })} aria-label="When each point shows" className="rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm">
+						<option value="said">When I say its number</option>
+						<option value="word">When I say…</option>
+						<option value="all">Still show all</option>
+						{g.when === "even" && <option value="even">Evenly over its strip</option>}
+					</select>
+					{g.when === "word" && (
+						<label className="flex items-center gap-2 text-xs text-foreground/70">
+							<span className="shrink-0">I say</span>
+							<input value={g.cue} maxLength={TOPICS.maxCue} placeholder="ข้อที่ / Number" onChange={(e) => update(g.id, { cue: e.target.value.replace(/[\n\r\t{}\\]/g, " ") })} aria-label="The words said before each number" className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
+						</label>
+					)}
+					{(g.when === "word" || g.cues) && (
 						// Coach 2 Dec: someone says "First", then "Number two": each point's words can be typed in, for sure.
 						<span className="text-xs text-foreground/70">
 							<Switch on={Boolean(g.cues)} label="Type what I say for each point" onChange={(on) => update(g.id, { cues: on ? g.topics.map(() => "") : undefined })} />
@@ -336,7 +274,7 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 					</span>
 				</ToolGroup>
 
-				<ToolGroup tone={2} title="Look">
+				<ToolGroup tone={2} title="Design">
 					{range("Width", g.size, TOPICS.size.min, TOPICS.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }), 0.86)}
 					{range("Text size", g.text, TOPICS.text.min, TOPICS.text.max, 1, `${g.text}px`, (text) => update(g.id, { text }), 60)}
 					{(g.layout === "cards" || g.layout === "plain" || g.layout === "ranked") && range("Corners", g.round, 0, 1, 0.01, `${Math.round(g.round * 100)}%`, (r) => update(g.id, { round: r }), TOPIC_LAYOUTS[g.layout].round)}
@@ -376,6 +314,14 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 					{swatches("Now", TEXT_COLORS, g.accent, (accent) => update(g.id, { accent }))}
 				</ToolGroup>
 
+
+				<ToolGroup tone={3} title="Position">
+					{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
+					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
+				</ToolGroup>
+				</>
+				)}
+				{pane === "you" && (
 				<ToolGroup tone={1} title="Make room">
 					<span className="text-[11px] text-foreground/55">You get smaller while this list shows, so the list can be big. It also shows on the timeline as its own strip.</span>
 					<div role="radiogroup" aria-label="How you get smaller" className="flex flex-wrap items-center gap-1 text-xs">
@@ -454,11 +400,8 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 						);
 					})()}
 				</ToolGroup>
+				)}
 
-				<ToolGroup tone={3} title="Position">
-					{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
-					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
-				</ToolGroup>
 			</div>
 		);
 	};
