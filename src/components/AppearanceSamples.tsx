@@ -64,7 +64,6 @@ export function TextSample({ fx, speed, run }: { fx: BehindFx; speed: BehindSpee
 				</g>
 				</g>
 			))}
-			{fx === "unroll" && (behindMotion(t, at, 1080, 1080)[0]?.reveal ?? 1) < 1 && <rect x={200 + 680 * (behindMotion(t, at, 1080, 1080)[0]?.reveal ?? 0) - 15} y={300} width={30} height={480} rx={15} fill="currentColor" />}
 		</svg>
 	);
 }

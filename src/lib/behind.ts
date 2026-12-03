@@ -155,9 +155,11 @@ const smooth = (p: number) => {
 	return q * q * (3 - 2 * q);
 };
 export const SLIDE = { time: 0.3 }; // Slide in: seconds (times the speed) to arrive. SLIDE in render.py
-// Unroll: seconds it takes (times the speed), the margin the cut starts and ends outside the box (px, more with an outline) and, without a bar,
-// the room above and below the letters (a share of their size). The roll at the cut: as wide as a share of the box's height (at least min px), a bit taller than it. Same as UNROLL_TEXT in render.py.
-export const UNROLL_TEXT = { seconds: 1, margin: 16, rise: 0.35, roll: { width: 0.2, tall: 1.1, min: 8, light: [0.24, 0.46], lightSolid: 0.35, shade: [0.72, 1], shadeSolid: 0.4 } };
+// Unroll (coach 3 Dec, from the Topics heading's tag; the roll of paper before it did not please): with a bar, the bar opens from
+// its left edge in `open` seconds (times the speed, fast then slowing), and the words fade in over `fade` once it is half open;
+// words alone open from their left edge in `alone`. margin: px the cut starts and ends outside the box (more with an outline);
+// rise: without a bar, the room above and below the letters (a share of their size). Same as UNROLL_TEXT in render.py.
+export const UNROLL_TEXT = { open: 0.3, fade: 0.15, alone: 0.5, margin: 16, rise: 0.35 };
 export const BAR_LEAD = 0.2; // With a bar: seconds (times the speed) the bar arrives before the words, whatever the effect. BAR_LEAD in render.py
 const easeOutCubic = (p: number) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 const easeOutBack = (p: number) => 1 + 2.9 * (p - 1) ** 3 + 1.9 * (p - 1) ** 2;
@@ -172,6 +174,13 @@ export function behindMotion(b: BehindText, t: number, width: number, height: nu
 	const out = fadesOn(b).out ? Math.min(1, (b.end - t) / BEHIND.fade) : 1;
 	const poses = motionAt(b, s, out, width, height);
 	if (b.bar !== true || b.fx === "runLeft" || b.fx === "runRight") return poses;
+	if (b.fx === "unroll") {
+		// The bar opens; the words, not cut, fade in once it is half open.
+		const k = ARRIVE_TIME[b.speed];
+		const { reveal, ...bar } = poses[0];
+		const words = Math.min(1, Math.max(0, (s - (UNROLL_TEXT.open * k) / 2) / (UNROLL_TEXT.fade * k)));
+		return [{ ...bar, opacity: bar.opacity * words, barOpacity: bar.opacity, barX: bar.x, barY: bar.y, barSx: bar.sx, barSy: bar.sy, barReveal: reveal }];
+	}
 	// The bar goes the way the effect says; the words do the same BAR_LEAD later (a beating bar: its beat, with the words fading in later).
 	const later = motionAt(b, Math.max(0, s - BAR_LEAD * ARRIVE_TIME[b.speed]), out, width, height);
 	const words = b.fx === "pulse" ? poses.map((p) => ({ ...p, opacity: later[0].opacity })) : later;
@@ -219,9 +228,8 @@ function motionAt(b: BehindText, s: number, out: number, width: number, height: 
 			return [pose(1, y, 1, 1, middle - width * (1 - easeOutCubic(s / (SLIDE.time * k))))];
 		}
 		case "unroll": {
-			// Opens from its left edge to its right, gently (eased both ends), behind a roll of paper at the cut. Same in render.py.
-			const span = Math.max(0.05, Math.min(UNROLL_TEXT.seconds * k, b.end - b.start));
-			return [{ ...pose(1, y), reveal: smooth(s / span) }];
+			// Opens from its left edge to its right, fast then slowing (its bar, or the words alone). Same in render.py.
+			return [{ ...pose(1, y), reveal: easeOutCubic(s / ((b.bar === true ? UNROLL_TEXT.open : UNROLL_TEXT.alone) * k)) }];
 		}
 		case "runLeft":
 			return [pose(arrive(Math.min(1, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED[b.speed] * s, "left")];

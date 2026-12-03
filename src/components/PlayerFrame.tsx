@@ -752,8 +752,8 @@ mode === "move"
 		// The Letters card's bar (bar_of in render.py): one box round every row, the words keeping their own places. A left or right
 		// edge of the words stays where it was, so the box reaches past it by its room.
 		const bar = !front && t.bar ? { padX: BEHIND_BAR.padX * t.size, padY: BEHIND_BAR.padY * t.size, radius: (t.barRound ?? BEHIND_BAR.round.start) * t.size } : null;
-		// Unroll: the words (and bar) open from the left edge of one region (the bar's box, or the words' box with room above and below),
-		// a margin more all round, behind a small roll at the cut. unroll_clip and roll_event in render.py. Not the outline drawing in front.
+		// Unroll: the words (or the bar) open from the left edge of one region (the bar's box, or the words' box with room above and
+		// below), a margin more all round. unroll_clip in render.py. Not the outline drawing in front.
 		const unroll = t.fx === "unroll" && front?.kind !== "outline";
 		const cut = UNROLL_TEXT.margin + t.stroke;
 		const opened = (reveal: number | undefined, ex: number, ey: number): CSSProperties =>
@@ -805,29 +805,6 @@ mode === "move"
 							words
 						)}
 					</div>
-									{unroll && !front && (bar ? pose.barReveal : pose.reveal) !== undefined && (bar ? pose.barReveal : pose.reveal)! > 0 && (bar ? pose.barReveal : pose.reveal)! < 1 && (
-						// The roll at the cut: a box the size of the one opening (so the same room), the roll standing in it.
-						<div style={{ ...base, ...(bar ? { ...barLook, left: pose.barX, top: pose.barY, marginLeft: undefined } : {}), color: "transparent", textShadow: "none" }} aria-hidden>
-							{words}
-							<span
-								style={{
-									position: "absolute",
-									top: "50%",
-									left: `calc(${(bar ? pose.barReveal : pose.reveal)! * 100}% + ${cut * (2 * (bar ? pose.barReveal : pose.reveal)! - 1)}px)`,
-									width: Math.max(UNROLL_TEXT.roll.min, (rows.length * rowStep + (bar ? 2 * bar.padY : 0)) * UNROLL_TEXT.roll.width),
-									height: `${UNROLL_TEXT.roll.tall * 100}%`,
-									transform: "translate(-50%, -50%)",
-									borderRadius: 999,
-									background: bar ? `rgba(${barRgb},${t.barOpacity ?? BEHIND_BAR.opacity.start})` : t.color,
-								}}
-							>
-								{/* A roll of paper: a light stripe on it and a shaded edge (roll_event in render.py). */}
-								{([[UNROLL_TEXT.roll.light, "255,255,255", UNROLL_TEXT.roll.lightSolid], [UNROLL_TEXT.roll.shade, "0,0,0", UNROLL_TEXT.roll.shadeSolid]] as const).map(([[from, to], rgb, solid]) => (
-									<span key={rgb} style={{ position: "absolute", top: "5%", height: "90%", left: `${from * 100}%`, width: `${(to - from) * 100}%`, borderRadius: 999, background: `rgba(${rgb},${solid})` }} />
-								))}
-							</span>
-						</div>
-					)}
 				</Fragment>
 			);
 		});

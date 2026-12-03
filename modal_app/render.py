@@ -2143,7 +2143,7 @@ def _smooth(p: float) -> float:
 
 SLIDE = {"time": 0.3}  # SLIDE in behind.ts
 BAR_LEAD = 0.2  # BAR_LEAD in behind.ts
-UNROLL_TEXT = {"seconds": 1, "margin": 16, "rise": 0.35, "roll": {"width": 0.2, "tall": 1.1, "min": 8, "light": [0.24, 0.46], "lightSolid": 0.35, "shade": [0.72, 1], "shadeSolid": 0.4}}  # UNROLL_TEXT in behind.ts
+UNROLL_TEXT = {"open": 0.3, "fade": 0.15, "alone": 0.5, "margin": 16, "rise": 0.35}  # UNROLL_TEXT in behind.ts
 
 
 def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
@@ -2157,6 +2157,11 @@ def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
     poses = _motion_at(b, s, out, width, height)
     if b.get("bar") is not True or b.get("fx") in ("runLeft", "runRight"):
         return poses
+    if b.get("fx") == "unroll":  # the bar opens; the words, not cut, fade in once it is half open (behindMotion)
+        k = ARRIVE_TIME.get(b.get("speed"), 1)
+        bar = {key: v for key, v in poses[0].items() if key != "reveal"}
+        words = min(1.0, max(0.0, (s - UNROLL_TEXT["open"] * k / 2) / (UNROLL_TEXT["fade"] * k)))
+        return [{**bar, "opacity": bar["opacity"] * words, "barOpacity": bar["opacity"], "barX": bar["x"], "barY": bar["y"], "barSx": bar["sx"], "barSy": bar["sy"], "barReveal": poses[0]["reveal"]}]
     later = _motion_at(b, max(0.0, s - BAR_LEAD * ARRIVE_TIME.get(b.get("speed"), 1)), out, width, height)
     words = [{**p, "opacity": later[0]["opacity"]} for p in poses] if b.get("fx") == "pulse" else later
     bar = poses[0]
@@ -2204,8 +2209,8 @@ def _motion_at(b: dict, s: float, out: float, width: int, height: int) -> list[d
         p = min(1.0, max(0.0, s / (SLIDE["time"] * k)))
         return [pose(1, y, 1, 1, middle - width * (1 - p) ** 3)]  # ease out: fast, then stops
     if fx == "unroll":
-        span = max(0.05, min(UNROLL_TEXT["seconds"] * k, float(b["end"]) - float(b["start"])))
-        return [{**pose(1, y), "reveal": _smooth(s / span)}]  # opens from its left edge, gently
+        p = min(1.0, max(0.0, s / ((UNROLL_TEXT["open"] if b.get("bar") is True else UNROLL_TEXT["alone"]) * k)))
+        return [{**pose(1, y), "reveal": 1 - (1 - p) ** 3}]  # opens from its left edge, fast then slowing
     if fx == "runLeft":
         return [pose(arrive(min(1.0, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED.get(b.get("speed"), 300) * s, "left")]
     if fx == "runRight":
@@ -2290,8 +2295,7 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
         # text's own box with padding). Its middle is the rows' middle, so it moves and scales with them.
         bar = None if front else bar_of(b)
         solid_text = text_solid(b)
-        # Unroll: the words (and bar) come out from the left edge of one region, behind a small roll at the cut (a banner's Unroll,
-        # unroll_clip). The region is the bar's box, or without a bar the words' box with room above and below; a margin more all round.
+        # Unroll: the words (or the bar) come out from the left edge of one region (unroll_clip). The region is the bar's box, or without a bar the words' box with room above and below; a margin more all round.
         # Not for the outline drawing in front (the preview does not cut it).
         unroll = b.get("fx") == "unroll" and not (again and again["kind"] == "outline")
         widest = max(text_width(row, shown, int(b["size"])) for row in rows) if (bar or unroll) else 0.0
@@ -2303,21 +2307,6 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
             cut = UNROLL_TEXT["margin"] + stroke
             core_w, core_h = (bar_w, bar_h) if bar else (widest, len(rows) * row_step)
             up = cut if bar else cut + UNROLL_TEXT["rise"] * float(b["size"])
-
-            def roll_event(f: int, cx: float, cy: float, reveal: float) -> str:
-                """The small roll standing at the cut, as tall as the box, a bit taller (banner_events' roll), in the bar's colour or the letters'."""
-                roll_w, roll_h = max(UNROLL_TEXT["roll"]["min"], core_h * UNROLL_TEXT["roll"]["width"]), core_h * UNROLL_TEXT["roll"]["tall"]
-                at = cx - core_w / 2 - cut + (core_w + 2 * cut) * reveal
-                colour, solid = (bar["colour"], bar["opacity"]) if bar else (ass_colour(b.get("color", "#FFFFFF")), 1.0)
-                when = f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,"
-                roll = UNROLL_TEXT["roll"]
-
-                def part(x0: float, x1: float, shape_h: float, ink: str, solid: float) -> str:
-                    wide = (x1 - x0) * roll_w
-                    return f"{when}{{\\an5\\pos({at - roll_w / 2 + (x0 + x1) / 2 * roll_w:.1f},{cy:.1f})\\bord0\\shad0\\1c{ink}\\1a{alpha_of(solid)}\\p1}}{rounded_box(wide, shape_h, wide / 2)}{{\\p0}}"
-
-                # A roll of paper: the body in the colour, a light stripe on it and a shaded edge, as the preview's three parts.
-                return "\n".join([part(0, 1, roll_h, colour, solid), part(*roll["light"], roll_h * 0.9, "&HFFFFFF&", roll["lightSolid"] * solid), part(*roll["shade"], roll_h * 0.9, "&H000000&", roll["shadeSolid"] * solid)])
 
             def unroll_clip(cx: float, cy: float, reveal: float, room: float) -> str:
                 left = cx - core_w / 2 - cut
@@ -2338,10 +2327,6 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
                     )
                 shut = unroll and pose.get("reveal", 1) <= 0  # not opened at all yet: nothing of the words shows
                 cut_tag = unroll_clip(pose["x"], pose["y"], pose["reveal"], up) if unroll and pose.get("reveal", 1) < 1 else ""
-                if unroll and not again and bar is None and pose.get("reveal", 1) < 1 and pose["reveal"] > 0 and pose["opacity"] > 0.004:
-                    events.append(roll_event(f, pose["x"], pose["y"], pose["reveal"]))
-                elif unroll and not again and bar and pose.get("barReveal", 1) < 1 and pose.get("barReveal", 0) > 0 and pose["opacity"] > 0.004:
-                    events.append(roll_event(f, pose["barX"], pose["barY"], pose["barReveal"]))
                 if pose["opacity"] <= 0.004 or shut:
                     continue
                 an = {"center": 5, "left": 4, "right": 6}[pose["align"]]
