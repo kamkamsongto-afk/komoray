@@ -77,7 +77,7 @@ export default function TermsPage() {
 			<ul>
 				<li>
 					<strong>Free plan: 5 GB.</strong> If you don&apos;t open Komoray while signed in for 30 days in a row, we delete the files in
-					your storage. We email you 7 days before. Your account, your words (My words) and your Brand Kit stay.
+					your storage. We email you 7 days before. Your account, your words (My words), your Logos and your Templates stay.
 				</li>
 				<li>
 					<strong>Starter: 200 GB. Pro: 800 GB.</strong> While your plan is active, we never delete your files. You decide what to
@@ -87,7 +87,7 @@ export default function TermsPage() {
 					<strong>If your plan ends</strong> (you cancel, or a payment fails and isn&apos;t fixed), we keep all your files for 90 days
 					after the end of the period you paid for, even if they are more than the Free plan&apos;s 5 GB. During those 90 days you can
 					open and download everything, and new uploads follow the Free plan. From 20 days before the 90 days are up, we show you a
-					countdown and email you. After 90 days we delete the files. Your account, your words and your Brand Kit stay. If you start a
+					countdown and email you. After 90 days we delete the files. Your account, your words, your Logos and your Templates stay. If you start a
 					plan again before then, everything stays.
 				</li>
 				<li>You can delete any video, and everything made from it, at any time on the My projects page.</li>

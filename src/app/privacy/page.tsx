@@ -62,8 +62,9 @@ export default function PrivacyPage() {
 					</ul>
 				</li>
 				<li>
-					<strong>Your Brand Kit:</strong> the subtitle look you save (style, font, color), the channel name you type and the font
-					file you upload, if any, so your next videos start with it. Only your videos use your font.
+					<strong>Your Logos and Templates:</strong> the logos you save, and the Templates you save (a whole look: subtitle style, font,
+					color, the channel name you type and the font file you upload, if any), so your next videos start with them. Only your
+					videos use your font.
 				</li>
 				<li>
 					<strong>Your plan and payments:</strong> if you buy a plan, Polar (below) takes the payment. To open the checkout we give
@@ -139,9 +140,9 @@ export default function PrivacyPage() {
 					Your words stay with your account, so they keep working on your next videos. You can see, download and remove them at any
 					time on the My words page.
 				</li>
-				<li>Your Brand Kit stays with your account. You can change it any time on the Brand Kit page.</li>
+				<li>Your Logos and Templates stay with your account. You can change your Logos any time on the Logos page, and your Templates in the Templates box of the AI studio.</li>
 				<li>Shared word fixes are kept for as long as Komoray runs, without your name. If you want the ones you shared taken out, email us.</li>
-				<li>Your account stays until you ask us to delete it. Deleting your account also deletes your words and your Brand Kit.</li>
+				<li>Your account stays until you ask us to delete it. Deleting your account also deletes your words, your Logos and your Templates.</li>
 			</ul>
 
 			<h2>Your choices</h2>
