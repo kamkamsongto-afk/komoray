@@ -201,10 +201,10 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 								<input
 									value={g.cues[i] ?? ""}
 									maxLength={TOPICS.maxCue}
-									placeholder={g.when === "word" && g.cue.trim() ? `${g.cue.trim()} ${i + 1}` : i === 0 ? "First" : `Number ${i + 1}`}
+									placeholder={t.trim() || "What I say"}
 									onChange={(e) => update(g.id, { cues: g.topics.map((_, k) => (k === i ? cleanCue(e.target.value) : (g.cues?.[k] ?? ""))) })}
 									aria-label={`What you say for point ${i + 1}`}
-									title="What you say for this point. Empty: found as usual"
+									title="What you say for this point. Empty: the point's own words. Only these words bring it in"
 									className="w-24 shrink-0 rounded-md border border-foreground/20 bg-background px-1.5 py-0.5 text-xs"
 								/>
 							)}

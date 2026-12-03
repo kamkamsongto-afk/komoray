@@ -211,6 +211,12 @@ export function spokenNumber(word: string, language?: string): number | null {
 	return rest && rest !== t ? numberIn(rest, language) : null;
 }
 
+// Words as compared with what is typed for a point: plain, a number word 1 to 10 (Thai or English) written as its digits,
+// so "ข้อที่สอง" typed matches "ข้อที่ 2" heard. Both sides the same way, so a number inside a longer word does no harm.
+const NUMBER_FORMS = [...THAI_NUMBERS.map((w, i) => [w, String(i + 1)]), ...EN_NUMBERS.map((w, i) => [w, String(i + 1)])].sort((a, b) => b[0].length - a[0].length);
+const NUMBER_FORM = new RegExp(NUMBER_FORMS.map(([w]) => w).join("|"), "g");
+export const sayForm = (words: string) => plain(words).replace(NUMBER_FORM, (w) => NUMBER_FORMS.find(([f]) => f === w)?.[1] ?? w);
+
 const centi = (t: number) => Math.round(t * 100) / 100;
 
 // Evenly over the strip: the first one almost at once.
@@ -252,15 +258,18 @@ export function topicHeard(g: Pick<TopicsGraphic, "start" | "end" | "topics" | "
 		const at = toOutSeconds(w.start, segments);
 		if (at >= g.start - 0.05 && at < g.end) said.push({ at, k });
 	});
-	// A point with what is said for it typed in: those words, said one after another (up to 6 words), and nothing else.
-	const own = (g.cues ?? []).map(plain);
+	// "Type what I say for each point" on (coach 3 Dec: point 2 came in on "ต้องมี 2 ลายเซ็นต์" though "กฎข้อที่สอง" was typed):
+	// only what is typed counts, never a number heard on its own. A point's box left empty: the point's own words. Said one
+	// after another (up to 12 words); a number may be said as a word or in digits ("สอง" = "2"), nothing else is guessed.
+	const own = g.cues ? g.topics.map((t, i) => sayForm(g.cues?.[i]?.trim() ? (g.cues[i] as string) : t)) : [];
+	if (g.cues) said.length = 0;
 	for (let i = 0; i < n; i++) {
 		if (!own[i]) continue;
 		for (let k = said.length - 1; k >= 0; k--) if (said[k].k === i + 1) said.splice(k, 1);
 		heard.forEach((w, j) => {
 			let joined = "";
-			for (let m = j; m < Math.min(heard.length, j + 6); m++) {
-				joined += plain(heard[m].text);
+			for (let m = j; m < Math.min(heard.length, j + 12); m++) {
+				joined += sayForm(heard[m].text);
 				if (joined === own[i]) {
 					const at = toOutSeconds(heard[m].start, segments);
 					if (at >= g.start - 0.05 && at < g.end) said.push({ at, k: i + 1 });
