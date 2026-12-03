@@ -41,3 +41,10 @@ export async function aiProjects(key: string, most = 30): Promise<AiProject[]> {
 	if (error) throw new Error(`AI projects failed: ${error.message}`);
 	return (data as AiProject[] | null) ?? [];
 }
+
+// Something the person asked their AI for that Komoray can't do yet (supabase/migrations/005_ai_wishes.sql). True when kept.
+export async function aiWish(key: string, asked: string, offered?: string, video?: string) {
+	const { data, error } = await anon().rpc("ai_wish", { ai_key: key, asked, offered: offered ?? null, video: video ?? null });
+	if (error) throw new Error(`AI wish failed: ${error.message}`);
+	return data === true;
+}

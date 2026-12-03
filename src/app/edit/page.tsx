@@ -80,6 +80,7 @@ type Analysis = {
 	videoUrl: string; // the small preview copy once it exists, else the original
 	studio?: StudioMedia | null; // the preview copy and its sound, for the editor's own player
 	proxy?: "done" | "processing" | "failed" | "none";
+	aiStamp?: string; // when an AI connected to Komoray last changed it (lib/ai-edit.ts)
 };
 type RenderState = {
 	percent?: number; // how far Modal is, while status is processing (not there until the machine has started)
@@ -151,6 +152,10 @@ export default function EditPage() {
 	const [subtitle, setSubtitle] = useState<SubtitleStyle>(readStyle(null));
 	const [loadError, setLoadError] = useState("");
 	const [saveError, setSaveError] = useState("");
+	// An AI connected to Komoray (lib/ai-edit.ts) changed this video after the page loaded it: the page's banners and
+	// graphics are older, so it asks to load again (api/edit refuses to save them over the AI's: 409).
+	const aiSeen = useRef<string | null>(null);
+	const [aiChanged, setAiChanged] = useState(false);
 	const [translating, setTranslating] = useState<string | null>(null); // what the Translate menu shows while it works
 	// Whether the plan has translating (lib/plans.ts). Hidden for everyone for now (coach, 18 Nov): a separate .srt to
 	// upload by hand isn't worth its AI cost; the menu shows only once a plan turns it on. null: not known yet.
@@ -228,6 +233,7 @@ export default function EditPage() {
 			// No script yet: back to the upload page to find the silences first.
 			if (data.status !== "done") return void window.location.replace(`/upload?key=${encodeURIComponent(saved)}`);
 			setKey(saved);
+			aiSeen.current = data.aiStamp ?? null;
 			setAnalysis(data);
 			setSubtitle(readStyle(data.style));
 			// A video without its own look yet starts with the Brand Kit, then what was asked for when uploading
@@ -265,7 +271,7 @@ export default function EditPage() {
 				if (style) {
 					setSubtitle(style);
 					if (started) setAnalysis((a) => (a ? { ...a, ...started } : a));
-					void fetch("/api/edit", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: saved, style, ...started }) });
+					void fetch("/api/edit", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: saved, aiSeen: aiSeen.current, style, ...started }) });
 				}
 			}
 			if (!data.dictionaryApplied) {
@@ -361,6 +367,26 @@ export default function EditPage() {
 		makeRef.current = makeVideo;
 	});
 
+	// Back on this tab (from the AI's chat, often): did an AI change this video meanwhile?
+	useEffect(() => {
+		if (!key) return;
+		const check = () => {
+			if (document.hidden) return;
+			void fetch(`/api/edit?key=${encodeURIComponent(key)}`)
+				.then((r) => (r.ok ? (r.json() as Promise<{ aiStamp?: string | null }>) : null))
+				.then((d) => {
+					if (d && (d.aiStamp ?? null) !== aiSeen.current) setAiChanged(true);
+				})
+				.catch(() => {});
+		};
+		document.addEventListener("visibilitychange", check);
+		window.addEventListener("focus", check);
+		return () => {
+			document.removeEventListener("visibilitychange", check);
+			window.removeEventListener("focus", check);
+		};
+	}, [key]);
+
 	// Put the normal tab title back when the user returns to this tab.
 	useEffect(() => {
 		const restore = () => {
@@ -404,9 +430,14 @@ export default function EditPage() {
 							const res = await fetch("/api/edit", {
 								method: "PUT",
 								headers: { "Content-Type": "application/json" },
-								body: JSON.stringify({ key, ...patch }),
+								body: JSON.stringify({ key, aiSeen: aiSeen.current, ...patch }),
 							});
-							const data = (await res.json().catch(() => ({}))) as { error?: string };
+							const data = (await res.json().catch(() => ({}))) as { error?: string; aiChanged?: boolean };
+							// Not tried again: it would be refused again until the video is loaded again.
+							if (res.status === 409 && data.aiChanged) {
+								setAiChanged(true);
+								return false;
+							}
 							if (!res.ok) throw new Error(data.error ?? `server error ${res.status}`);
 							return true;
 						} catch (err) {
@@ -1045,6 +1076,21 @@ export default function EditPage() {
 	if (notifyBlocked)
 		notices.push({ id: "notify-blocked", tone: "warn", text: "Your browser is blocking notifications. Click the icon left of the address bar → Notifications → Allow, then tick the box again." });
 	if (saveError) notices.push({ id: `save-${saveError}`, tone: "error", text: saveError });
+	if (aiChanged)
+		notices.push({
+			id: "ai-changed",
+			tone: "warn",
+			text: "Your AI changed this video. Load it again to see its changes.",
+			body: (
+				<div className="flex flex-col gap-1">
+					<p className="font-medium">Your AI changed this video.</p>
+					<p>Load it again to see what it added. Changes to banners and lists made here since then can&apos;t be saved over it.</p>
+					<button onClick={() => window.location.reload()} className="mt-1.5 self-start rounded-lg border border-foreground/20 px-3 py-0.5 text-xs hover:bg-foreground/5">
+						Load again
+					</button>
+				</div>
+			),
+		});
 	if (analysis.words.length === 0) {
 		// Nothing heard, usually the wrong language picked: no script, subtitles or key moments, so say why (coach 26 Nov).
 		const heard = `No words were heard${analysis.language ? ` in ${LANGUAGES.find((l) => l.code === analysis.language)?.english ?? analysis.language}` : ""}, so there are no subtitles or key moments.`;

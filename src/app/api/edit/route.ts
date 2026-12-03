@@ -32,9 +32,19 @@ import { readZoomParts, type ZoomPart } from "@/lib/zoom";
 //   spellingApplied  the AI's spelling fixes were put on once (api/spelling)
 //   cutoutApplied  Cut person, ticked when uploading, was started once (never again by itself)
 // Any of them can be sent on its own.
+// What an AI connected to Komoray last changed (lib/ai-edit.ts stamps edit.json with aiStamp), for the AI studio: a page
+// opened before it asks to load the video again (api/edit GET, and the 409 below).
+export async function GET(request: Request) {
+	const key = new URL(request.url).searchParams.get("key") ?? "";
+	if (!VIDEO_KEY.test(key) || !(await ownsVideo(key))) return Response.json({ error: "Unknown video" }, { status: 404 });
+	const edit = await getJson<{ aiStamp?: string }>(siblingKey(key, "edit.json"));
+	return Response.json({ aiStamp: edit?.aiStamp ?? null }, { headers: { "Cache-Control": "no-store" } });
+}
+
 export async function PUT(request: Request) {
-	const { key, deleted, fixes, dictionaryApplied, takesApplied, badTakesApplied, spellingApplied, style, banners, pace, manual, keep, noZoom, zoomParts, zoomMomentsApplied, cutoutApplied, cutout, frames, layouts, graphics } = (await request.json()) as {
+	const { key, aiSeen, deleted, fixes, dictionaryApplied, takesApplied, badTakesApplied, spellingApplied, style, banners, pace, manual, keep, noZoom, zoomParts, zoomMomentsApplied, cutoutApplied, cutout, frames, layouts, graphics } = (await request.json()) as {
 		key?: string;
+		aiSeen?: string | null; // the aiStamp the page loaded with
 		pace?: unknown;
 		deleted?: unknown;
 		fixes?: unknown;
@@ -81,8 +91,13 @@ export async function PUT(request: Request) {
 		frames?: FrameMe[];
 		layouts?: VideoLayout[];
 		graphics?: Graphic[];
+		aiStamp?: string;
 	}>(editKey);
 	if (!edit) return Response.json({ error: "Find silences first" }, { status: 400 });
+	// An AI changed the banners or graphics after this page loaded them: saving the page's would take the AI's away. Refused
+	// as a whole (nothing of this save is written), and the page asks to load the video again (docs/bugs.md).
+	if ((banners !== undefined || graphics !== undefined) && edit.aiStamp && aiSeen !== edit.aiStamp)
+		return Response.json({ error: "Your AI changed this video. Load it again to see its changes.", aiChanged: true }, { status: 409 });
 
 	if (deleted !== undefined) {
 		const count = edit.words.length;

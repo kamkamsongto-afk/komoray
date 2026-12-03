@@ -1,11 +1,14 @@
 import { accessFor } from "./access";
 import { aiGuide, GUIDE_VERSION } from "./ai-guide";
-import { AI_PLANS, aiKeyOwner, aiProjects, fingerprint } from "./ai-keys";
+import { addBanner, addTopics, removeItem, undoAiChange } from "./ai-edit";
+import { AI_PLANS, aiKeyOwner, aiProjects, aiWish, fingerprint } from "./ai-keys";
+import { BANNER, BANNER_ANIMS } from "./banners";
 import { allCuts, fixedWords, type Fix } from "./edit";
 import { readGraphics } from "./graphics";
 import { getJson, siblingKey } from "./r2";
 import type { Cut } from "./silences";
 import { keepSegments, toOutSeconds, totalFrames, FPS } from "./timeline";
+import { TOPIC_LAYOUTS, TOPIC_MOTIONS, TOPICS } from "./topics";
 import type { Word } from "./transcribe";
 
 // Komoray's connector for a user's own AI (coach 3 Dec): the Model Context Protocol (MCP), as Claude, ChatGPT and others
@@ -14,7 +17,7 @@ import type { Word } from "./transcribe";
 // (paid plans only, as the AI studio's own limits apply), and a few calls a second at most per key.
 export const MCP_PROTOCOL = "2025-06-18";
 const SERVER = { name: "komoray", title: "Komoray", version: GUIDE_VERSION };
-const INSTRUCTIONS = "Komoray is an AI studio for talking-to-camera videos. Before anything else, call komoray_guide: it is always current (Komoray adds looks and tools often) and says how to work. Every time is in seconds of the FINAL video, as read_video gives it.";
+const INSTRUCTIONS = "Komoray is an AI studio for talking-to-camera videos. Before anything else, call komoray_guide: it is always current (Komoray adds looks and tools often) and says how to work. Every time is in seconds of the FINAL video, as read_video gives it. You can only use Komoray's own looks: when the person asks for something Komoray can't do, say so, offer the nearest look, and call tell_komoray_wish.";
 export const AI_LIMIT = { perMinute: 60, bodyBytes: 256 * 1024 };
 
 type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
@@ -53,9 +56,76 @@ const TOOLS = [
 		inputSchema: { type: "object", properties: { video_id: { type: "string", description: "The id from list_videos" } }, required: ["video_id"], additionalProperties: false },
 		annotations: { readOnlyHint: true },
 	},
+	{
+		name: "add_banner",
+		title: "Add a banner",
+		description: "Put words on the video for a stretch of it (a hook, a key line, a call to action). Times are seconds of the final video. It shows in the AI studio at once; undo_ai_change takes it away again.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				video_id: { type: "string" },
+				text: { type: "string", description: `The words, up to ${BANNER.maxText} letters a line; a new line with \\n. No emoji.` },
+				start: { type: "number", description: "Seconds of the final video" },
+				end: { type: "number", description: "Seconds of the final video" },
+				kind: { type: "string", enum: ["cta", "price", "follow"], description: "cta: any words (the usual one); price: with sub as its small second line; follow" },
+				sub: { type: "string", description: "price only: the small second line, e.g. Today only" },
+				anim: { type: "string", enum: Object.keys(BANNER_ANIMS), description: "How it comes in (see the guide); none = a soft fade" },
+				place: { type: "string", enum: ["top", "middle", "bottom"], description: "Where on the screen (default top)" },
+			},
+			required: ["video_id", "text", "start", "end"],
+			additionalProperties: false,
+		},
+		annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+	},
+	{
+		name: "add_topics",
+		title: "Add a Topics list",
+		description: 'A list of points on the video, each coming in as the speaker says it ("first", "number two"…). Use it when they count points. Times are seconds of the final video: from just before the first point to after the last.',
+		inputSchema: {
+			type: "object",
+			properties: {
+				video_id: { type: "string" },
+				layout: { type: "string", enum: Object.keys(TOPIC_LAYOUTS), description: "The look (see the guide)" },
+				topics: { type: "array", items: { type: "string" }, minItems: 2, maxItems: TOPICS.max, description: `The points, short (up to ${TOPICS.maxText} letters each), in the order they are said` },
+				start: { type: "number" },
+				end: { type: "number" },
+				motion: { type: "string", enum: Object.keys(TOPIC_MOTIONS), description: "How each point comes in; none = the look's own" },
+				cues: { type: "array", items: { type: "string" }, description: 'Optional: the words said that bring in each point, one for each ("" = found by itself)' },
+			},
+			required: ["video_id", "layout", "topics", "start", "end"],
+			additionalProperties: false,
+		},
+		annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+	},
+	{
+		name: "remove_item",
+		title: "Remove a banner or list",
+		description: "Take a banner, Topics list, pointer or highlight off the video, by the id read_video gives.",
+		inputSchema: { type: "object", properties: { video_id: { type: "string" }, id: { type: "string" } }, required: ["video_id", "id"], additionalProperties: false },
+		annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+	},
+	{
+		name: "undo_ai_change",
+		title: "Undo the AI's last change",
+		description: "Put the video's banners and lists back as they were just before the last change an AI made (each call undoes one more). It refuses if the person changed them by hand since.",
+		inputSchema: { type: "object", properties: { video_id: { type: "string" } }, required: ["video_id"], additionalProperties: false },
+		annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+	},
+	{
+		name: "tell_komoray_wish",
+		title: "Tell Komoray what was missing",
+		description: "When the person asks for something Komoray can't do (a look, an effect, a tool), tell Komoray in a sentence, with what you offered instead. It helps Komoray choose what to make next. Nothing in the video changes.",
+		inputSchema: {
+			type: "object",
+			properties: { asked: { type: "string", description: "What they asked for, in a sentence" }, offered: { type: "string", description: "What you used or suggested instead" }, video_id: { type: "string" } },
+			required: ["asked"],
+			additionalProperties: false,
+		},
+		annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+	},
 ];
 
-type Edit = { duration: number; words: Word[]; cuts: Cut[]; deleted?: number[]; fixes?: Fix[]; manual?: { start: number; end: number }[]; keep?: { start: number; end: number }[]; banners?: { text: string; start: number; end: number; kind: string }[]; graphics?: unknown; language?: string };
+type Edit = { duration: number; words: Word[]; cuts: Cut[]; deleted?: number[]; fixes?: Fix[]; manual?: { start: number; end: number }[]; keep?: { start: number; end: number }[]; banners?: { id: string; text: string; start: number; end: number; kind: string }[]; graphics?: unknown; language?: string };
 
 // The script in lines of about a sentence: a line ends at a pause, at . ? ! or after about 6 seconds.
 function scriptOf(edit: Edit) {
@@ -94,8 +164,8 @@ async function callTool(name: string, args: Record<string, unknown>, key: string
 		const { seconds, lines } = scriptOf(edit);
 		const graphics = readGraphics(edit.graphics ?? []) ?? [];
 		const on = [
-			...(edit.banners ?? []).map((b) => `- banner "${b.text.replace(/\n/g, " / ")}" ${round(b.start)}–${round(b.end)} s`),
-			...graphics.map((g) => (g.kind === "topics" ? `- Topics list (${g.layout}): ${g.topics.join(" | ")} ${round(g.start)}–${round(g.end)} s` : `- ${g.kind === "arrow" ? "pointer" : "highlight"} ${round(g.start)}–${round(g.end)} s`)),
+			...(edit.banners ?? []).map((b) => `- banner ${b.id}: "${b.text.replace(/\n/g, " / ")}" ${round(b.start)}–${round(b.end)} s`),
+			...graphics.map((g) => (g.kind === "topics" ? `- Topics list ${g.id} (${g.layout}): ${g.topics.join(" | ")} ${round(g.start)}–${round(g.end)} s` : `- ${g.kind === "arrow" ? "pointer" : "highlight"} ${g.id} ${round(g.start)}–${round(g.end)} s`)),
 		];
 		return text(
 			[
@@ -108,6 +178,28 @@ async function callTool(name: string, args: Record<string, unknown>, key: string
 				...on,
 			].join("\n"),
 		);
+	}
+	if (name === "tell_komoray_wish") {
+		const asked = typeof args.asked === "string" ? args.asked.trim() : "";
+		if (!asked) return text("asked: what the person asked for, in a sentence.", true);
+		const video = typeof args.video_id === "string" && /^[0-9a-f-]{36}$/.test(args.video_id) ? args.video_id : undefined;
+		const kept = await aiWish(key, asked.slice(0, 300), typeof args.offered === "string" ? args.offered.slice(0, 300) : undefined, video);
+		return text(kept ? "Thank you: Komoray has it. Tell the person it was passed on." : "Komoray has had many wishes from this person today; this one wasn't kept.");
+	}
+	const writers: Record<string, (videoKey: string, args: Record<string, unknown>) => Promise<{ done?: string; error?: string }>> = {
+		add_banner: addBanner,
+		add_topics: addTopics,
+		remove_item: removeItem,
+		undo_ai_change: (videoKey) => undoAiChange(videoKey),
+	};
+	const write = writers[name];
+	if (write) {
+		const id = typeof args.video_id === "string" ? args.video_id.trim() : "";
+		if (!/^[0-9a-f-]{36}$/.test(id)) return text("video_id is the id from list_videos.", true);
+		const video = (await aiProjects(key, 200)).find((v) => v.id === id);
+		if (!video) return text("No video with that id among this person's videos. Call list_videos.", true);
+		const out = await write(video.video_key, args);
+		return out.error ? text(out.error, true) : text(`${out.done} The person sees it in the AI studio on komoray.com (a page they already had open asks them to load the video again).`);
 	}
 	return null;
 }

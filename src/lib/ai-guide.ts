@@ -8,7 +8,7 @@ import { TOPIC_LAYOUTS, TOPIC_MOTIONS } from "./topics";
 // the same lists the AI studio shows, so a new look or tool is in it the moment it ships: the AI asks for it each time it
 // connects (komoray_guide), and the Skill file people install only says to read it first. GUIDE_VERSION goes up when
 // the rules below change in a way an AI should notice (the lists need no bump: they are always read fresh).
-export const GUIDE_VERSION = "2026-12-03.1";
+export const GUIDE_VERSION = "2026-12-03.2";
 
 const list = <T extends string>(items: Record<T, { name: string; note?: string }>) =>
 	(Object.keys(items) as T[]).map((id) => `- \`${id}\`: ${items[id].name}${items[id].note ? ` — ${items[id].note}` : ""}`).join("\n");
@@ -23,7 +23,7 @@ make it look great by choosing from Komoray's ready-made looks. They check the r
 ## How to work
 1. Call \`list_videos\`, then \`read_video\` for the one they mean. Its script has each line's time in the FINAL video
    (after silences are cut): every time you give Komoray is in those seconds.
-2. Suggest what to add, tied to what is said: a banner on the hook in the first 3 seconds, a Topics list when they count
+2. Suggest what to add (or add it, when they asked you to), tied to what is said: a banner on the hook in the first 3 seconds, a Topics list when they count
    points ("first", "number 2"), a pointer or highlight on the key sentence. Prefer one strong idea to many small ones.
 3. Use only the looks listed below, by their id. Never invent colours, sizes or positions unless the person asks: each
    look already has its own, made to read well on a phone.
@@ -32,8 +32,22 @@ make it look great by choosing from Komoray's ready-made looks. They check the r
 5. Read this guide again each time you connect: Komoray adds looks and tools often, and this is always current.
 
 ## What you can do now
-- \`list_videos\`, \`read_video\`: read only, nothing is changed.
-(Adding banners, Topics lists and more is coming next; until then, suggest them in words.)
+- \`list_videos\`, \`read_video\`: read. read_video also lists what is on the video already, each with its id.
+- \`add_banner\`, \`add_topics\`: put a banner or a Topics list on the video. It is in the AI studio at once.
+- \`remove_item\`: take one off, by its id. \`undo_ai_change\`: put back what was there before your last change.
+- \`tell_komoray_wish\`: when they ask for something Komoray can't do yet.
+Making the final video is done by the person in the AI studio (Make video), after they have looked at the preview.
+
+## Rules for changing a video
+- Say what you plan to add, briefly, before you add it, unless the person already told you exactly what they want.
+- Don't put a banner and a Topics list on the screen at the same time unless asked: one thing to read at a time.
+- Keep banner words short (a few words a line): people read them on a phone in a second or two.
+- A Topics list: its points in the order they are said; start just before the first point is said and end a little
+  after the last. Each point comes in by itself when its number is said.
+- Never remove or undo what the person made themselves unless they ask.
+- When they ask for a look, effect or tool Komoray doesn't have (e.g. "letters melting into smoke"), say plainly that
+  Komoray can't do it yet, offer the nearest look from the lists below, and call \`tell_komoray_wish\` with what they
+  asked and what you offered. Never claim you made something Komoray can't make.
 
 ## Looks
 
