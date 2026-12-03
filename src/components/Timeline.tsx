@@ -11,6 +11,7 @@ import { duplicateOf, pasteOf, spotInside } from "@/lib/layers";
 import { fitInRow, type LaneGroup, packRows, rowIsFree, type RowMemo, saveRows } from "@/lib/lane-rows";
 import { LAYOUT, layoutName, type VideoLayout } from "@/lib/layout";
 import type { TakeGroup } from "@/lib/takes";
+import { roomFrames } from "@/lib/topics";
 import { addSplits, FPS, pieceAt, type Segment, toOutSeconds, totalFrames } from "@/lib/timeline";
 import type { SubtitleSpot } from "@/lib/subtitle-style";
 import { loadPeaks, PEAKS_PER_SECOND } from "@/lib/waveform";
@@ -419,9 +420,13 @@ export function Timeline({
 			const kinds = new Set(entries.map(([item]) => item.kind));
 			const apply = <T extends { id: string }>(list: T[]) => list.flatMap((x) => (patches.has(x.id) ? (patches.get(x.id) ? [{ ...x, ...patches.get(x.id) }] : []) : [x]));
 			if (kinds.has("banner")) onBannersChange(apply(banners));
-			if (kinds.has("graphic")) onGraphicsChange(apply(graphics));
-			if (kinds.has("text") || kinds.has("insert")) onCutoutChange({ ...cutoutLayers, texts: apply(cutoutLayers.texts), inserts: apply(cutoutLayers.inserts) });
-			if (kinds.has("frame")) onFramesChange(apply(frames));
+			// A Topics list's Make room (a Frame Me or Cutout item, roomFrames) follows the list here too: the page does it for
+			// graphics alone, but the frames or Cutout sent next would put the old ones back (agent review 3 Dec).
+			const nextGraphics = kinds.has("graphic") ? apply(graphics) : null;
+			const room = <F extends { id: string; start: number; end: number }>(list: F[]) => (nextGraphics ? (roomFrames(list, nextGraphics) ?? list) : list);
+			if (nextGraphics) onGraphicsChange(nextGraphics);
+			if (kinds.has("text") || kinds.has("insert")) onCutoutChange({ ...cutoutLayers, texts: room(apply(cutoutLayers.texts)), inserts: apply(cutoutLayers.inserts) });
+			if (kinds.has("frame")) onFramesChange(room(apply(frames)));
 			if (kinds.has("layout")) onLayoutsChange(apply(layouts));
 		},
 		[banners, graphics, cutoutLayers, frames, layouts, onBannersChange, onGraphicsChange, onCutoutChange, onFramesChange, onLayoutsChange],

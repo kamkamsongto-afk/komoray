@@ -48,3 +48,11 @@ export async function aiWish(key: string, asked: string, offered?: string, video
 	if (error) throw new Error(`AI wish failed: ${error.message}`);
 	return data === true;
 }
+
+// One of the person's videos by its id (supabase/migrations/006_ai_keys_tighter.sql), however many they have; null if
+// it isn't theirs.
+export async function aiProject(key: string, id: string): Promise<AiProject | null> {
+	const { data, error } = await anon().rpc("ai_project", { ai_key: key, project: id });
+	if (error) throw new Error(`AI project failed: ${error.message}`);
+	return (data as AiProject[] | null)?.[0] ?? null;
+}

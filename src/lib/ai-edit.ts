@@ -1,7 +1,7 @@
 import { allCuts, type Fix } from "./edit";
 import { BANNER, BANNER_ANIMS, type Banner, type BannerAnim, readBanners } from "./banners";
 import { type Graphic, MAX_GRAPHICS, readGraphics } from "./graphics";
-import { getJson, putObject, siblingKey } from "./r2";
+import { getJson, siblingKey, updateJson } from "./r2";
 import type { Cut } from "./silences";
 import { keepSegments, totalFrames, FPS } from "./timeline";
 import { newTopics, TOPIC_LAYOUTS, TOPIC_MOTIONS, TOPICS, type TopicLayout, type TopicMotion } from "./topics";
@@ -48,20 +48,27 @@ function span(start: unknown, end: unknown, total: number): { start: number; end
 	return { start: round(a), end: round(e) };
 }
 
+// A stamp for each change: when, and a few random letters, so two changes in the same millisecond still differ.
+const stamp = () => `${new Date().toISOString()}#${crypto.randomUUID().slice(0, 8)}`;
+const BUSY = { error: "Komoray is busy with this video just now. Please try again in a moment." };
+
+// edit.json is changed with updateJson: written only if nobody wrote it since it was read, else read again and the change
+// worked out again on the newest (two AI calls at once, or an AI call and an AI studio save, can't drop each other's
+// work: agent review 3 Dec). Then the undo entry is added the same way.
 async function change(videoKey: string, what: string, apply: (edit: AiEdit, total: number) => string | { done: string; edit: AiEdit }) {
-	const editKey = siblingKey(videoKey, "edit.json");
-	const edit = await getJson<AiEdit>(editKey);
-	if (!edit) return { error: "This video's script isn't ready yet. Try again in a minute." };
-	const before: Undo = { at: new Date().toISOString(), what, banners: edit.banners ?? [], graphics: edit.graphics ?? [] };
-	const out = apply(edit, finalSeconds(edit));
-	if (typeof out === "string") return { error: out };
-	const undoKey = siblingKey(videoKey, AI_UNDO.file);
-	const undo = (await getJson<Undo[]>(undoKey)) ?? [];
-	const after = { banners: out.edit.banners ?? [], graphics: out.edit.graphics ?? [] };
-	await putObject(undoKey, JSON.stringify([...undo, { ...before, after }].slice(-AI_UNDO.most)), "application/json");
-	out.edit.aiStamp = before.at;
-	await putObject(editKey, JSON.stringify(out.edit, null, 2), "application/json");
-	return { done: out.done };
+	const at = stamp();
+	const res = await updateJson<AiEdit, { done?: string; error?: string; undo?: Undo }>(siblingKey(videoKey, "edit.json"), (edit) => {
+		if (!edit) return { result: { error: "This video's script isn't ready yet. Try again in a minute." } };
+		const out = apply(edit, finalSeconds(edit));
+		if (typeof out === "string") return { result: { error: out } };
+		const undo: Undo = { at, what, banners: edit.banners ?? [], graphics: edit.graphics ?? [], after: { banners: out.edit.banners ?? [], graphics: out.edit.graphics ?? [] } };
+		return { next: { ...out.edit, aiStamp: at }, result: { done: out.done, undo } };
+	});
+	if (!res) return BUSY;
+	const { done, error, undo } = res.result;
+	if (error || !undo) return { error: error ?? BUSY.error };
+	await updateJson<Undo[], null>(siblingKey(videoKey, AI_UNDO.file), (list) => ({ next: [...(list ?? []), undo].slice(-AI_UNDO.most), result: null }));
+	return { done };
 }
 
 export function addBanner(videoKey: string, args: Record<string, unknown>) {
@@ -91,12 +98,12 @@ export function addTopics(videoKey: string, args: Record<string, unknown>) {
 		if (topics.length < 2 || topics.length > TOPICS.max) return `topics: 2 to ${TOPICS.max} short points.`;
 		const graphics = edit.graphics ?? [];
 		if (graphics.length >= MAX_GRAPHICS) return `This video has ${MAX_GRAPHICS} lists, pointers and highlights already, the most it can have. Remove one first.`;
-		const cues = Array.isArray(args.cues) ? args.cues.map((c) => (typeof c === "string" ? c.trim() : "")) : [];
 		const list = {
 			...newTopics(at.start, at.end, args.layout as TopicLayout),
 			topics,
 			...(typeof args.motion === "string" && args.motion in TOPIC_MOTIONS && { motion: args.motion as TopicMotion }),
-			...(cues.some(Boolean) && { cues: topics.map((_, i) => cues[i] ?? "") }),
+			// No cues: with any typed, a point comes in only on its own words and numbers said are ignored (topicHeard), and
+			// an AI's short points are rarely said word for word, so they would come in at the wrong time (agent review 3 Dec).
 		};
 		const checked = readGraphics([...graphics, list]);
 		const made = checked?.find((g) => g.id === list.id);
@@ -118,19 +125,22 @@ export function removeItem(videoKey: string, args: Record<string, unknown>) {
 	});
 }
 
-// Back to just before the AI's last change: the banners and graphics as they were then (the rest is never touched).
+// Back to just before the AI's last change: the banners and graphics as they were then (the rest is never touched), only
+// while they are still as that change left them.
 export async function undoAiChange(videoKey: string) {
 	const undoKey = siblingKey(videoKey, AI_UNDO.file);
 	const undo = (await getJson<Undo[]>(undoKey)) ?? [];
 	const last = undo[undo.length - 1];
 	if (!last) return { error: "There is no change by an AI to undo on this video." };
-	const editKey = siblingKey(videoKey, "edit.json");
-	const edit = await getJson<AiEdit>(editKey);
-	if (!edit) return { error: "This video's script isn't ready yet." };
 	const same = (a: unknown, b: unknown) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
-	if (!last.after || !same(edit.banners, last.after.banners) || !same(edit.graphics, last.after.graphics))
-		return { error: "The banners or lists were changed by hand (or by another change) after the AI's last change, so undoing it here could take those away. Remove what you added one by one (remove_item), or the person can use the AI studio." };
-	await putObject(editKey, JSON.stringify({ ...edit, banners: last.banners, graphics: last.graphics, aiStamp: new Date().toISOString() }, null, 2), "application/json");
-	await putObject(undoKey, JSON.stringify(undo.slice(0, -1)), "application/json");
+	const res = await updateJson<AiEdit, string | null>(siblingKey(videoKey, "edit.json"), (edit) => {
+		if (!edit) return { result: "This video's script isn't ready yet." };
+		if (!last.after || !same(edit.banners, last.after.banners) || !same(edit.graphics, last.after.graphics))
+			return { result: "The banners or lists were changed by hand (or by another change) after the AI's last change, so undoing it here could take those away. Remove what you added one by one (remove_item), or the person can use the AI studio." };
+		return { next: { ...edit, banners: last.banners, graphics: last.graphics, aiStamp: stamp() }, result: null };
+	});
+	if (!res) return BUSY;
+	if (res.result) return { error: res.result };
+	await updateJson<Undo[], null>(undoKey, (list) => ({ next: (list ?? []).filter((u) => u.at !== last.at), result: null }));
 	return { done: `Undone: the ${last.what.replace("_", " ")} made at ${last.at.slice(0, 16).replace("T", " ")} UTC. ${undo.length - 1} earlier change${undo.length - 1 === 1 ? "" : "s"} can still be undone.` };
 }

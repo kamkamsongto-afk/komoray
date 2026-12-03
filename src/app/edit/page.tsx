@@ -255,8 +255,10 @@ export default function EditPage() {
 						const empty: TemplateLook = { style: style ?? readStyle(null), banners: [], frames: [], layouts: [], graphics: [] };
 						const put = putTemplateOn(empty, got.template.look, ALL_PARTS, got.template.seconds, length, thai);
 						style = put.look.style;
-						started = { banners: put.look.banners, frames: put.look.frames, layouts: put.look.layouts, graphics: put.look.graphics };
-						setTemplateUsed({ note: `Template "${got.template.name}" is on this video. ${leftOutText(got.left, put.dropped)}`.trim(), before: empty, cutout: undefined });
+						// What an AI connected to Komoray put on before this first open stays, the template's after it (agent review
+						// 3 Dec: the template's lists replaced them).
+						started = { banners: [...(data.banners ?? []), ...put.look.banners], frames: put.look.frames, layouts: put.look.layouts, graphics: [...(data.graphics ?? []), ...put.look.graphics] };
+						setTemplateUsed({ note: `Template "${got.template.name}" is on this video. ${leftOutText(got.left, put.dropped)}`.trim(), before: { ...empty, banners: data.banners ?? [], graphics: data.graphics ?? [] }, cutout: undefined });
 					}
 				}
 				const asked = data.options;

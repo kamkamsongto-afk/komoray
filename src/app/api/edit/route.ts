@@ -9,7 +9,7 @@ import { accessFor } from "@/lib/access";
 import { newPinsProblem, type Pins } from "@/lib/my-files-usage";
 import { type Fix, readFixes, readSpans } from "@/lib/edit";
 import { type Graphic, readGraphics } from "@/lib/graphics";
-import { getJson, putObject, siblingKey, VIDEO_KEY } from "@/lib/r2";
+import { getJson, readMarked, siblingKey, VIDEO_KEY, writeIfSame } from "@/lib/r2";
 import { readStyle } from "@/lib/subtitle-style";
 import { readZoomParts, type ZoomPart } from "@/lib/zoom";
 
@@ -41,8 +41,20 @@ export async function GET(request: Request) {
 	return Response.json({ aiStamp: edit?.aiStamp ?? null }, { headers: { "Cache-Control": "no-store" } });
 }
 
+// Written only if nobody wrote edit.json since it was read (an AI's change, lib/ai-edit.ts, or another save), else this
+// save is worked out again on the newest: it never puts back an older copy over theirs (agent review 3 Dec).
 export async function PUT(request: Request) {
-	const { key, aiSeen, deleted, fixes, dictionaryApplied, takesApplied, badTakesApplied, spellingApplied, style, banners, pace, manual, keep, noZoom, zoomParts, zoomMomentsApplied, cutoutApplied, cutout, frames, layouts, graphics } = (await request.json()) as {
+	const body: unknown = await request.json();
+	for (let turn = 0; turn < 6; turn++) {
+		const answer = await putOnce(body);
+		if (answer) return answer;
+		await new Promise((r) => setTimeout(r, 50 + Math.random() * 150 * (turn + 1)));
+	}
+	return Response.json({ error: "Busy saving this video, please try again" }, { status: 503 });
+}
+
+async function putOnce(body: unknown): Promise<Response | null> {
+	const { key, aiSeen, deleted, fixes, dictionaryApplied, takesApplied, badTakesApplied, spellingApplied, style, banners, pace, manual, keep, noZoom, zoomParts, zoomMomentsApplied, cutoutApplied, cutout, frames, layouts, graphics } = body as {
 		key?: string;
 		aiSeen?: string | null; // the aiStamp the page loaded with
 		pace?: unknown;
@@ -68,7 +80,7 @@ export async function PUT(request: Request) {
 	if (!key || !VIDEO_KEY.test(key) || !(await ownsVideo(key))) return Response.json({ error: "Unknown video" }, { status: 404 });
 
 	const editKey = siblingKey(key, "edit.json");
-	const edit = await getJson<{
+	const { value: edit, mark } = await readMarked<{
 		duration: number;
 		words: Word[];
 		cuts: Cut[];
@@ -180,6 +192,6 @@ export async function PUT(request: Request) {
 		edit.cuts = findSilences({ duration: edit.duration, words: edit.words }, checked);
 	}
 
-	await putObject(editKey, JSON.stringify(edit, null, 2), "application/json");
+	if (!(await writeIfSame(editKey, JSON.stringify(edit, null, 2), mark))) return null;
 	return Response.json({ ok: true, cuts: edit.cuts });
 }

@@ -8,7 +8,7 @@ import { TOPIC_LAYOUTS, TOPIC_MOTIONS } from "./topics";
 // the same lists the AI studio shows, so a new look or tool is in it the moment it ships: the AI asks for it each time it
 // connects (komoray_guide), and the Skill file people install only says to read it first. GUIDE_VERSION goes up when
 // the rules below change in a way an AI should notice (the lists need no bump: they are always read fresh).
-export const GUIDE_VERSION = "2026-12-03.2";
+export const GUIDE_VERSION = "2026-12-03.3";
 
 const list = <T extends string>(items: Record<T, { name: string; note?: string }>) =>
 	(Object.keys(items) as T[]).map((id) => `- \`${id}\`: ${items[id].name}${items[id].note ? ` — ${items[id].note}` : ""}`).join("\n");
@@ -24,7 +24,8 @@ make it look great by choosing from Komoray's ready-made looks. They check the r
 1. Call \`list_videos\`, then \`read_video\` for the one they mean. Its script has each line's time in the FINAL video
    (after silences are cut): every time you give Komoray is in those seconds.
 2. Suggest what to add (or add it, when they asked you to), tied to what is said: a banner on the hook in the first 3 seconds, a Topics list when they count
-   points ("first", "number 2"), a pointer or highlight on the key sentence. Prefer one strong idea to many small ones.
+   points ("first", "number 2"). Prefer one strong idea to many small ones. A pointer or highlight you can only suggest:
+   the person adds those in the AI studio (no tool for them yet).
 3. Use only the looks listed below, by their id. Never invent colours, sizes or positions unless the person asks: each
    look already has its own, made to read well on a phone.
 4. Tell the person what you did and that they can open the video in the AI studio on komoray.com to see it and fine-tune

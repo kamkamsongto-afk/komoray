@@ -1,7 +1,7 @@
 import { accessFor } from "./access";
 import { aiGuide, GUIDE_VERSION } from "./ai-guide";
 import { addBanner, addTopics, removeItem, undoAiChange } from "./ai-edit";
-import { AI_PLANS, aiKeyOwner, aiProjects, aiWish, fingerprint } from "./ai-keys";
+import { AI_PLANS, aiKeyOwner, aiProject, aiProjects, aiWish, fingerprint } from "./ai-keys";
 import { BANNER, BANNER_ANIMS } from "./banners";
 import { allCuts, fixedWords, type Fix } from "./edit";
 import { readGraphics } from "./graphics";
@@ -16,23 +16,28 @@ import type { Word } from "./transcribe";
 // Written by hand: no new package. Every call: the key is checked by the database (ai_key_owner), the plan is checked
 // (paid plans only, as the AI studio's own limits apply), and a few calls a second at most per key.
 export const MCP_PROTOCOL = "2025-06-18";
+// Older versions some AI apps still ask for (they speak the same tools): answered in their own version (agent review 3 Dec).
+const PROTOCOLS = [MCP_PROTOCOL, "2025-03-26", "2024-11-05"];
 const SERVER = { name: "komoray", title: "Komoray", version: GUIDE_VERSION };
 const INSTRUCTIONS = "Komoray is an AI studio for talking-to-camera videos. Before anything else, call komoray_guide: it is always current (Komoray adds looks and tools often) and says how to work. Every time is in seconds of the FINAL video, as read_video gives it. You can only use Komoray's own looks: when the person asks for something Komoray can't do, say so, offer the nearest look, and call tell_komoray_wish.";
-export const AI_LIMIT = { perMinute: 60, bodyBytes: 256 * 1024 };
+export const AI_LIMIT = { perMinute: 60, bodyBytes: 256 * 1024, batch: 20, missesPerMinute: 20 };
 
 type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
 type Answer = { jsonrpc: "2.0"; id: string | number | null; result?: unknown; error?: { code: number; message: string } };
 
-// A key used too often in one minute (in this copy of the Worker: a first guard; a Cloudflare rate rule is the real one).
+// Too much in one minute (in this copy of the Worker: a first guard; a Cloudflare rate rule is the real one). Each message
+// of a batch counts, and wrong keys are counted by internet address before the database is asked (agent review 3 Dec: a
+// batch was 20 calls for one count, and random keys each got their own counter and a database call).
 const recent = new Map<string, number[]>();
-function tooFast(id: string) {
+function count(id: string, n: number, most: number) {
 	const now = Date.now();
 	const times = (recent.get(id) ?? []).filter((t) => now - t < 60_000);
-	times.push(now);
+	for (let i = 0; i < n; i++) times.push(now);
 	recent.set(id, times);
-	if (recent.size > 5000) recent.clear();
-	return times.length > AI_LIMIT.perMinute;
+	if (recent.size > 5000) for (const [k, v] of recent) if (!v.length || now - v[v.length - 1] >= 60_000) recent.delete(k);
+	return times.length > most;
 }
+const misses = (ip: string) => (recent.get(`miss:${ip}`) ?? []).filter((t) => Date.now() - t < 60_000).length;
 
 const TOOLS = [
 	{
@@ -90,7 +95,6 @@ const TOOLS = [
 				start: { type: "number" },
 				end: { type: "number" },
 				motion: { type: "string", enum: Object.keys(TOPIC_MOTIONS), description: "How each point comes in; none = the look's own" },
-				cues: { type: "array", items: { type: "string" }, description: 'Optional: the words said that bring in each point, one for each ("" = found by itself)' },
 			},
 			required: ["video_id", "layout", "topics", "start", "end"],
 			additionalProperties: false,
@@ -157,7 +161,7 @@ async function callTool(name: string, args: Record<string, unknown>, key: string
 	if (name === "read_video") {
 		const id = typeof args.video_id === "string" ? args.video_id.trim() : "";
 		if (!/^[0-9a-f-]{36}$/.test(id)) return text("video_id is the id from list_videos.", true);
-		const video = (await aiProjects(key, 200)).find((v) => v.id === id);
+		const video = await aiProject(key, id);
 		if (!video) return text("No video with that id among this person's videos. Call list_videos.", true);
 		const edit = await getJson<Edit>(siblingKey(video.video_key, "edit.json"));
 		if (!edit) return text("This video's script isn't ready yet. Try again in a minute, or open it on komoray.com.", true);
@@ -196,7 +200,7 @@ async function callTool(name: string, args: Record<string, unknown>, key: string
 	if (write) {
 		const id = typeof args.video_id === "string" ? args.video_id.trim() : "";
 		if (!/^[0-9a-f-]{36}$/.test(id)) return text("video_id is the id from list_videos.", true);
-		const video = (await aiProjects(key, 200)).find((v) => v.id === id);
+		const video = await aiProject(key, id);
 		if (!video) return text("No video with that id among this person's videos. Call list_videos.", true);
 		const out = await write(video.video_key, args);
 		return out.error ? text(out.error, true) : text(`${out.done} The person sees it in the AI studio on komoray.com (a page they already had open asks them to load the video again).`);
@@ -211,8 +215,11 @@ async function answer(rpc: Rpc, key: string): Promise<Answer | null> {
 	if (rpc.jsonrpc !== "2.0" || typeof rpc.method !== "string") return fail(-32600, "Invalid request");
 	if (rpc.id === undefined) return null; // a notification (notifications/initialized…): nothing to answer
 	switch (rpc.method) {
-		case "initialize":
-			return ok({ protocolVersion: MCP_PROTOCOL, capabilities: { tools: { listChanged: false } }, serverInfo: SERVER, instructions: INSTRUCTIONS });
+		case "initialize": {
+			const asked = rpc.params?.protocolVersion;
+			const version = typeof asked === "string" && PROTOCOLS.includes(asked) ? asked : MCP_PROTOCOL;
+			return ok({ protocolVersion: version, capabilities: { tools: { listChanged: false } }, serverInfo: SERVER, instructions: INSTRUCTIONS });
+		}
 		case "ping":
 			return ok({});
 		case "tools/list":
@@ -239,17 +246,18 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 export async function mcpPost(request: Request, keyInPath?: string) {
 	const header = request.headers.get("authorization") ?? "";
 	const key = (header.match(/^Bearer\s+(\S+)$/i)?.[1] ?? keyInPath ?? "").trim();
-	const unauthorized = () => json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Komoray: this AI key is wrong or was revoked. Make a new one on komoray.com → AI keys." } }, 401);
+	const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+	const tooMany = () => json({ jsonrpc: "2.0", id: null, error: { code: -32002, message: "Komoray: too many requests. Please wait a minute." } }, 429, { "Retry-After": "60" });
+	const unauthorized = () => {
+		count(`miss:${ip}`, 1, Infinity);
+		return json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Komoray: this AI key is wrong or was revoked. Make a new one on komoray.com → AI keys." } }, 401);
+	};
+	if (misses(ip) >= AI_LIMIT.missesPerMinute) return tooMany();
 	if (!key) return unauthorized();
-	const id = await fingerprint(key);
-	if (tooFast(id)) return json({ jsonrpc: "2.0", id: null, error: { code: -32002, message: "Komoray: too many requests. Please wait a minute." } }, 429, { "Retry-After": "60" });
-	const owner = await aiKeyOwner(key).catch(() => undefined);
-	if (owner === undefined) return json({ jsonrpc: "2.0", id: null, error: { code: -32603, message: "Komoray: please try again in a moment." } }, 503);
-	if (!owner) return unauthorized();
-	const access = await accessFor(owner.email);
-	if (!AI_PLANS.includes(access.plan)) return json({ jsonrpc: "2.0", id: null, error: { code: -32003, message: "Komoray: connecting your own AI comes with a paid plan. Upgrade on komoray.com → Pricing." } }, 403);
+	// The size before reading it all (Content-Length), then in bytes (Thai letters are 3 each).
+	if (Number(request.headers.get("content-length") ?? 0) > AI_LIMIT.bodyBytes) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } }, 413);
 	const raw = await request.text();
-	if (raw.length > AI_LIMIT.bodyBytes) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } }, 413);
+	if (new TextEncoder().encode(raw).length > AI_LIMIT.bodyBytes) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } }, 413);
 	let body: unknown;
 	try {
 		body = JSON.parse(raw);
@@ -257,8 +265,19 @@ export async function mcpPost(request: Request, keyInPath?: string) {
 		return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
 	}
 	const many = Array.isArray(body);
-	const messages = (many ? (body as unknown[]) : [body]).slice(0, 20) as Rpc[];
-	const answers = (await Promise.all(messages.map((m) => answer(m && typeof m === "object" ? m : {}, key)))).filter((a): a is Answer => a !== null);
+	const messages = (many ? (body as unknown[]) : [body]).slice(0, AI_LIMIT.batch) as Rpc[];
+	if (count(await fingerprint(key), Math.max(1, messages.length), AI_LIMIT.perMinute)) return tooMany();
+	const owner = await aiKeyOwner(key).catch(() => undefined);
+	if (owner === undefined) return json({ jsonrpc: "2.0", id: null, error: { code: -32603, message: "Komoray: please try again in a moment." } }, 503);
+	if (!owner) return unauthorized();
+	const access = await accessFor(owner.email);
+	if (!AI_PLANS.includes(access.plan)) return json({ jsonrpc: "2.0", id: null, error: { code: -32003, message: "Komoray: connecting your own AI comes with a paid plan. Upgrade on komoray.com → Pricing." } }, 403);
+	// One after another, in order: changes to the same video then build on each other (agent review 3 Dec).
+	const answers: Answer[] = [];
+	for (const m of messages) {
+		const a = await answer(m && typeof m === "object" ? m : {}, key);
+		if (a) answers.push(a);
+	}
 	if (!answers.length) return new Response(null, { status: 202 });
 	return json(many ? answers : answers[0]);
 }

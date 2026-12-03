@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { bgStyle } from "@/lib/bg-motion";
 
 type Window = { s: number; x: number; y: number };
@@ -21,7 +21,9 @@ const RESYNC = 0.09; // seconds the move may be off the player's time before it 
 // (moved, turned, blurred), or a browser without the pieces it needs: the move is handed to the browser as an animation, or
 // set in the style. follow: a clip's move (the second it starts at, clipFrom). Same positions as bgStyle at every moment, so
 // the final video (render.py) still agrees. If this is replaced by CSS again, the unevenness comes back (docs/bugs.md).
-export function BgMove({ windowAt, start, end, outTime, playing, rate, canvas, follow, className, children }: { windowAt: (t: number) => Window; start: number; end: number; outTime: number; playing: boolean; rate: number; canvas?: boolean; follow?: number; className?: string; children: ReactNode }) {
+// canvasLook: a still look put on the canvas itself (Layout's Blur: a CSS blur and a little bigger), as the picture under it
+// had; a fixed filter doesn't bring the unevenness back, only a moving zoom does (agent review 3 Dec).
+export function BgMove({ windowAt, start, end, outTime, playing, rate, canvas, canvasLook, follow, className, children }: { windowAt: (t: number) => Window; start: number; end: number; outTime: number; playing: boolean; rate: number; canvas?: boolean; canvasLook?: CSSProperties; follow?: number; className?: string; children: ReactNode }) {
 	const box = useRef<HTMLDivElement>(null);
 	const paint = useRef<HTMLCanvasElement>(null);
 	const move = useRef<Animation | null>(null);
@@ -153,7 +155,7 @@ export function BgMove({ windowAt, start, end, outTime, playing, rate, canvas, f
 	return (
 		<div ref={box} className={className} style={drawn ? undefined : still ? bgStyle(windowAt(outTime)) : { ...first, transformOrigin: "0 0" }}>
 			{children}
-			{canvas && !still && <canvas ref={paint} className="pointer-events-none absolute inset-0 h-full w-full" />}
+			{canvas && !still && <canvas ref={paint} className="pointer-events-none absolute inset-0 h-full w-full" style={canvasLook} />}
 		</div>
 	);
 }

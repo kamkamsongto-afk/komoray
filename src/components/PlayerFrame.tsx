@@ -1040,7 +1040,7 @@ mode === "move"
 		return (
 			<div className="pointer-events-none overflow-hidden" style={{ ...at(box), background: l.color }}>
 				{/* Zoom, pan or tilt (layoutFileWindow, lib/bg-motion.ts), as layout_file_zoom in render.py. */}
-<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => layoutFileWindow(l, t)} start={l.start} end={l.end} outTime={outTime} playing={playing} rate={speed} canvas={!place && blur <= 0} follow={l.media === "video" ? (l.clipFrom ?? 0) : undefined}>
+<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => layoutFileWindow(l, t)} start={l.start} end={l.end} outTime={outTime} playing={playing} rate={speed} canvas={!place} canvasLook={blur > 0 ? { filter: `blur(${blur}px)`, transform: `scale(${grow})` } : undefined} follow={l.media === "video" ? (l.clipFrom ?? 0) : undefined}>
 					<div className="absolute inset-0" style={blur > 0 ? { filter: `blur(${blur}px)`, transform: `scale(${grow})` } : undefined}>
 					{src &&
 						(l.media === "video" ? (

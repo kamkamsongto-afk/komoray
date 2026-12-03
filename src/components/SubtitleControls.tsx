@@ -20,6 +20,7 @@ import {
 	LIMITS,
 	LOGO_CORNERS,
 	type LogoCorner,
+	MAX_LOGO_LENGTH,
 	type Look,
 	LOOKS,
 	type SubtitleStyle,
@@ -301,7 +302,23 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 					{logoClash && <ClashNote clash={logoClash} what="logo" onUse={() => void uploadLogo(logoClash.file, "use")} onKeep={() => void uploadLogo(logoClash.file, "keep")} onCancel={() => setLogoClash(null)} />}
 				</div>
 			</div>
-			{style.logoImage && (
+			{/* A channel name typed before 2 Dec (the Colour and name card went: a Logo is a picture now). It still shows in the
+			    video, so it can still be changed or taken off here (agent review 3 Dec). */}
+			{style.logo && (
+				<label className="flex items-center gap-3 text-sm text-foreground/70">
+					<span className="w-24 shrink-0">Channel name</span>
+					<input
+						value={style.logo}
+						maxLength={MAX_LOGO_LENGTH}
+						onChange={(e) => onChange({ ...style, logo: e.target.value })}
+						className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-1 text-foreground"
+					/>
+					<button type="button" onClick={() => onChange({ ...style, logo: "" })} className="shrink-0 rounded-md border border-foreground/20 px-2 py-1 text-xs hover:bg-foreground/5">
+						Remove
+					</button>
+				</label>
+			)}
+			{(style.logoImage || style.logo) && (
 				<>
 					<label className="flex items-center gap-3 text-sm text-foreground/70">
 						<span className="w-24 shrink-0">Corner</span>
@@ -318,6 +335,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 							))}
 						</select>
 					</label>
+					{style.logoImage && (
 					<label className="flex items-center gap-3 text-sm text-foreground/70">
 						<span className="w-24 shrink-0">Logo size</span>
 						<input
@@ -332,6 +350,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 						/>
 						<span className="w-8 text-right tabular-nums">{style.logoSize}</span>
 					</label>
+					)}
 				</>
 			)}
 			{(style.logo || style.logoImage) && (
