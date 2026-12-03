@@ -499,5 +499,20 @@ if (bugs.includes("`ALL_JOBS`")) {
 	});
 }
 
+	// An added picture or clip that zooms, pans or tilts in the preview is drawn on a canvas (BgMove), never moved with a CSS transform
+	// on its <video> / <img>: measured 3 Dec, CSS moved it unevenly (6.4x jumps at a slow zoom, canvas 1.0x), which showed as shaking
+	// while the page itself was smooth. docs/bugs.md. bgStyle (lib/bg-motion.ts) is the CSS way; only BgMove's fallback may use it.
+	check("Preview: a picture's or clip's zoom is drawn on a canvas by BgMove, not moved by CSS (3 Dec)", () => {
+		const read = (f) => readFileSync(join(repo, f), "utf8");
+		const frame = read("src/components/PlayerFrame.tsx");
+		const bad = [];
+		if (/\bbgStyle\s*\(/.test(frame)) bad.push("PlayerFrame.tsx moves a picture or clip with bgStyle (CSS): use <BgMove>");
+		const uses = (frame.match(/<BgMove\b/g) ?? []).length;
+		if (uses < 3) bad.push(`PlayerFrame.tsx has ${uses} <BgMove> (Frame Me, Layout and inserted pictures need one each)`);
+		const move = read("src/components/BgMove.tsx");
+		if (!/drawImage\(/.test(move) || !/getContext\("2d"\)/.test(move)) bad.push("BgMove.tsx no longer draws on a canvas");
+		return bad.length ? bad.join("; ") : null;
+	});
+
 console.log(failed ? `\n${failed} rule check(s) failed.` : "\nAll rule checks pass.");
 process.exit(failed ? 1 : 0);
