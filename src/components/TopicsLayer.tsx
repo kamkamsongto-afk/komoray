@@ -2,6 +2,7 @@
 
 import { svgPath } from "@/lib/graphic-shapes";
 import type { Graphic } from "@/lib/graphics";
+import { useLayoutEffect, useRef, useState } from "react";
 import { GLOW_SIGMA, HEADING_SLANT, type HeadingLine, TOPICS, topicLetters, type TopicsGraphic, topicsFrame, typedCount, typedLetter } from "@/lib/topics";
 
 type Face = { family: string; weight: number; em: number };
@@ -76,13 +77,26 @@ export function TopicsLayer({ graphics, time, width, height, face, slant }: { gr
 // opened from the left. render.py measures the letters to draw the same box (topics_events).
 function Heading({ line, face, slant }: { line: HeadingLine; face: Face; slant: string }) {
 	const { size, box } = line;
+	// Wider than it may be (fit): the whole line drawn smaller about its middle, as render.py draws it (k there).
+	const el = useRef<HTMLDivElement>(null);
+	const [k, setK] = useState(1);
+	const words = line.parts.map((p) => `${p.slant ? 1 : 0}${p.text}`).join("|");
+	useLayoutEffect(() => {
+		const measure = () => {
+			const w = el.current?.offsetWidth ?? 0;
+			setK(w > 0 ? Math.min(1, line.fit / w) : 1);
+		};
+		measure();
+		document.fonts?.ready.then(measure); // again once the fonts are in, they change the width
+	}, [words, size, line.fit, face.family, slant]);
 	return (
 		<div
+			ref={el}
 			style={{
 				position: "absolute",
 				left: line.x,
 				top: line.y,
-				transform: "translate(-50%, -50%)",
+				transform: `translate(-50%, -50%) scale(${k})`,
 				whiteSpace: "pre",
 				fontFamily: face.family,
 				fontWeight: face.weight,

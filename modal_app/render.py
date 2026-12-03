@@ -847,7 +847,7 @@ TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, c
     "path": ("#FFFFFF", "#111111", "#A78BFA", "slide", 0, True),
     "ranked": ("#333333", "#FFFFFF", "#E1121B", "rise", 0.15, True),
 }
-HEADING = {"size": 2, "gap": 0.4, "line": 0.06, "padX": 0.14, "padY": 0.04, "word": 0.09, "fade": 0.15, "tag": 0.35, "open": 0.3}  # HEADING in topics.ts
+HEADING = {"fit": 0.92, "size": 2, "gap": 0.4, "line": 0.06, "padX": 0.14, "padY": 0.04, "word": 0.09, "fade": 0.15, "tag": 0.35, "open": 0.3}  # HEADING in topics.ts
 HEADING_SLANT = ("Trirong", 1.734, "Trirong-Italic.ttf")  # HEADING_SLANT in topics.ts: its name, height in ems, file
 RANKED = {"row": 1.6, "gap": 0.3, "sheen": 0.07, "glint": 0.4, "edge": 0.09, "num": 0.72, "shine": {"from": 0.15, "time": 0.7, "wide": 2.2, "slant": 0.6, "solid": 0.4, "blur": 0.3}, "lit": 0.16}  # RANKED in topics.ts
 TOPIC_OLD_LAYOUTS = {"bars": "plain", "ring": "tag"}  # OLD_LAYOUTS in topics.ts: the looks' names before 2 Dec's second round
@@ -1733,7 +1733,7 @@ def heading_parts(line: str, slant: str) -> list:
     return out
 
 
-def heading_at(g: dict, at: float, whole: float, cx: float, top: float) -> list:
+def heading_at(g: dict, at: float, whole: float, cx: float, top: float, fit: float) -> list:
     """headingAt in topics.ts: the title's words coming in one by one, then the tag's box opening and its words."""
     title, tag = (g.get("title") or "").strip(), (g.get("tag") or "").strip()
     if not title and not tag:
@@ -1748,13 +1748,13 @@ def heading_at(g: dict, at: float, whole: float, cx: float, top: float) -> list:
     if title:
         y = tag_y - tall / 2 - HEADING["line"] * size - size / 2 if tag else top - HEADING["gap"] * size - size / 2
         parts = [{"text": p["text"], "slant": p["slant"], "opacity": whole * clamp((since - p["word"] * HEADING["word"]) / HEADING["fade"])} for p in heading_parts(title, g.get("slant"))]
-        out.append({"id": "title", "x": cx, "y": y, "size": size, "color": "#FFFFFF", "parts": parts})
+        out.append({"id": "title", "x": cx, "y": y, "size": size, "fit": fit, "color": "#FFFFFF", "parts": parts})
     if tag:
         start = HEADING["tag"] if title else 0
         p = clamp((since - start) / HEADING["open"])
         words = whole * clamp((since - start - HEADING["open"] / 2) / HEADING["fade"])
         parts = [{"text": q["text"], "slant": q["slant"], "opacity": words} for q in heading_parts(tag, "" if in_title else g.get("slant"))]
-        out.append({"id": "tag", "x": cx, "y": tag_y, "size": size, "color": g["ink"], "parts": parts, "box": {"color": g["accent"], "open": 1 - (1 - p) ** 3, "opacity": whole if since >= start else 0, "padX": HEADING["padX"], "padY": HEADING["padY"]}})
+        out.append({"id": "tag", "x": cx, "y": tag_y, "size": size, "fit": fit, "color": g["ink"], "parts": parts, "box": {"color": g["accent"], "open": 1 - (1 - p) ** 3, "opacity": whole if since >= start else 0, "padX": HEADING["padX"], "padY": HEADING["padY"]}})
     return out
 
 
@@ -1869,7 +1869,7 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
         list_top = row_y(0, ts * RANKED["row"] * (1 + RANKED["gap"]), ts * RANKED["row"]) - ts * RANKED["row"] / 2
     else:
         list_top = row_y(0, rh + gap, rh) - rh / 2
-    heading = heading_at(g, at, whole, cx, list_top)
+    heading = heading_at(g, at, whole, cx, list_top, width * HEADING["fit"])
 
     def done():
         return {"shapes": shapes, "texts": texts, **({"heading": heading} if heading else {})}
@@ -2068,9 +2068,12 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
         def close(key, first, look, f):
             kind, body = look
             if kind == "head":  # a heading line (heading_at): its tag's box measured round its letters, then its words
-                x, y, size, colour, parts, box = body
+                x, y, size, colour, parts, box, fit = body
                 slant = (FONT_FOLDER + HEADING_SLANT[2], HEADING_SLANT[1])
                 wide = sum(font_width(slant if lean else face, text, size) for text, lean, _ in parts)
+                # wider than it may be (fit): all of it drawn smaller, as the preview scales its line (Heading in TopicsLayer)
+                k = min(1.0, fit / max(1e-6, wide + (2 * box[3] * size if box else 0)))
+                size, wide = size * k, wide * k
                 if box and box[1] > 0 and box[2] < 255:
                     tint, opened, byte, pad_x, pad_y = box
                     bw, tall = wide + 2 * pad_x * size, size * (1 + 2 * pad_y)
@@ -2113,7 +2116,7 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
                         now["s:" + s["id"]] = ("shape", (tuple((round(x, 2), round(y, 2)) for x, y in s["points"]), s["color"], byte, round(s.get("blur") or 0, 2)))
                 for h in frame.get("heading", []):
                     box = h.get("box")
-                    now["h:" + h["id"]] = ("head", (round(h["x"], 2), round(h["y"], 2), round(h["size"], 2), h["color"], tuple((p["text"], p["slant"], round((1 - p["opacity"]) * 255)) for p in h["parts"]), None if not box else (box["color"], round(box["open"], 4), round((1 - box["opacity"]) * 255), box["padX"], box["padY"])))
+                    now["h:" + h["id"]] = ("head", (round(h["x"], 2), round(h["y"], 2), round(h["size"], 2), h["color"], tuple((p["text"], p["slant"], round((1 - p["opacity"]) * 255)) for p in h["parts"]), None if not box else (box["color"], round(box["open"], 4), round((1 - box["opacity"]) * 255), box["padX"], box["padY"]), round(h["fit"], 2)))
                 for t in frame["texts"]:
                     byte = round((1 - t["opacity"]) * 255)
                     if byte < 255:

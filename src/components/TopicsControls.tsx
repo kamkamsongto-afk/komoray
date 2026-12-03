@@ -9,7 +9,7 @@ import { EDGE_COLORS, TEXT_COLORS } from "@/lib/subtitle-style";
 import { BACKDROP, BEHIND, type BehindText, type CutoutLayers, INSERT } from "@/lib/behind";
 import { BORDER_COLORS, type FrameMe, FRAME, FRAME_SHAPES, NEW_FRAME } from "@/lib/frame-me";
 import { fontChoice, ownValue, useMyFonts } from "@/lib/use-my-fonts";
-import { cleanCue, cleanTopic, newTopics, roomId, TOPIC_LAYOUTS, TOPIC_MOTIONS, type TopicLayout, type TopicMotion, TOPICS, type TopicsGraphic, type TopicTiming, topicsFrame } from "@/lib/topics";
+import { cleanCue, cleanTopic, HEADING, headingParts, newTopics, roomId, TOPIC_LAYOUTS, TOPIC_MOTIONS, type TopicLayout, type TopicMotion, TOPICS, type TopicsGraphic, type TopicTiming, topicsFrame } from "@/lib/topics";
 import { FontField } from "./FontField";
 import { AppearanceCard, useSampleClock } from "./AppearanceCard";
 import { ConfirmDelete } from "./ConfirmDelete";
@@ -75,6 +75,7 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 	const lists = graphics.filter(isTopics);
 	const [open, setOpen] = useState<string | null>(focus);
 	const [removing, setRemoving] = useState<TopicsGraphic | null>(null);
+	const [styleOpen, setStyleOpen] = useState(false);
 	const [seenFresh, setSeenFresh] = useState(fresh);
 	if (fresh !== seenFresh) {
 		setSeenFresh(fresh);
@@ -149,31 +150,51 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 	const cards = (g: TopicsGraphic) => {
 		const times = heard(g);
 		const setTopic = (i: number, text: string) => update(g.id, { topics: g.topics.map((t, k) => (k === i ? cleanTopic(text) : t)) });
+		// The heading changed: the video goes to where it has fully come in, so the change is seen at once.
+		const setHeading = (patch: Partial<TopicsGraphic>) => {
+			update(g.id, patch);
+			onShow?.(Math.min(g.end - 0.05, g.start + HEADING.tag + HEADING.open + HEADING.fade + 0.1));
+		};
+		const slantFound = Boolean(g.slant?.trim()) && [g.title, g.tag].some((line) => headingParts(line?.trim() ?? "", g.slant).some((p) => p.slant));
+		const example = !g.title?.trim() && !g.tag?.trim();
+		const [sampleTitle, sampleTag, sampleSlant] = example ? ["The 6 Metrics That", "Matter For Views", "Views"] : [g.title?.trim() ?? "", g.tag?.trim() ?? "", g.slant];
+		const titleSlants = headingParts(sampleTitle, sampleSlant).some((p) => p.slant);
+		const sample = { title: headingParts(sampleTitle, sampleSlant), tag: headingParts(sampleTag, titleSlants ? "" : sampleSlant) };
 		return (
 			<div className="flex flex-col gap-2">
 				<ToolGroup tone={1} title="Style">
-					<div role="radiogroup" aria-label="Look" className="grid grid-cols-3 gap-1">
-						{(Object.keys(TOPIC_LAYOUTS) as TopicLayout[]).map((layout) => {
-							const look = TOPIC_LAYOUTS[layout];
-							return (
-								<button
-									key={layout}
-									role="radio"
-									aria-checked={g.layout === layout}
-									title={look.note}
-									// A look comes with its own colours and movement (a template); both can be changed after.
-									onClick={() => {
-										update(g.id, { layout, color: look.color, ink: look.ink, accent: look.accent, motion: look.motion, round: look.round, numbers: look.numbers });
-										showAll(g);
-									}}
-									className={`flex flex-col items-center gap-0.5 rounded-lg border bg-background px-0.5 pt-1.5 pb-1 text-[11px] leading-tight ${g.layout === layout ? PICKED : "border-foreground/20"}`}
-								>
-									<Picture g={sampleOf(g, { layout, color: look.color, ink: look.ink, accent: look.accent })} at={5} />
-									{look.name}
-								</button>
-							);
-						})}
-					</div>
+					{/* Folded to the look picked (coach 3 Dec: the seven looks took the whole box); open, all of them. */}
+					<button type="button" onClick={() => setStyleOpen(!styleOpen)} aria-expanded={styleOpen} className="flex items-center gap-2 rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm">
+						{styleOpen ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
+						<span aria-hidden>
+							<Picture g={sampleOf(g, {})} at={5} size={32} />
+						</span>
+						{TOPIC_LAYOUTS[g.layout].name}
+					</button>
+					{styleOpen && (
+						<div role="radiogroup" aria-label="Look" className="grid grid-cols-3 gap-1">
+							{(Object.keys(TOPIC_LAYOUTS) as TopicLayout[]).map((layout) => {
+								const look = TOPIC_LAYOUTS[layout];
+								return (
+									<button
+										key={layout}
+										role="radio"
+										aria-checked={g.layout === layout}
+										title={look.note}
+										// A look comes with its own colours and movement (a template); both can be changed after.
+										onClick={() => {
+											update(g.id, { layout, color: look.color, ink: look.ink, accent: look.accent, motion: look.motion, round: look.round, numbers: look.numbers });
+											showAll(g);
+										}}
+										className={`flex flex-col items-center gap-0.5 rounded-lg border bg-background px-0.5 pt-1.5 pb-1 text-[11px] leading-tight ${g.layout === layout ? PICKED : "border-foreground/20"}`}
+									>
+										<Picture g={sampleOf(g, { layout, color: look.color, ink: look.ink, accent: look.accent })} at={5} />
+										{look.name}
+									</button>
+								);
+							})}
+						</div>
+					)}
 				</ToolGroup>
 
 				<AppearanceCard
@@ -189,22 +210,54 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 
 				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
 
-				{/* Heading over the list (coach 3 Dec, like Kallaway's "The 6 Metrics That / Matter For Views"). Empty: none. */}
-				<ToolGroup tone={2} title="Heading">
+				{/* Heading over the list (coach 3 Dec, like Kallaway's "The 6 Metrics That / Matter For Views"). Empty: none.
+				    Coach 3 Dec, first try: three bare boxes said nothing, so a picture of what each box becomes, an example to fill
+				    in, a line saying whether the slanted words were found, and the video put where the heading shows. */}
+				<ToolGroup tone={2} title="Heading over the list">
+					<p className="text-xs text-foreground/60">Up to two lines above your points, like a chapter title. Leave them empty for no heading.</p>
+					{/* What the two lines become (the example while both are empty), slanted words as the video slants them. */}
+					<div className="rounded-md bg-neutral-900 px-2 py-1.5 text-center leading-tight" aria-hidden>
+						{sample.title.length > 0 && (
+							<div className="text-sm font-semibold text-white">
+								{sample.title.map((p, k) => (
+									<span key={k} className={p.slant ? "font-serif font-normal italic" : undefined}>
+										{p.text}
+									</span>
+								))}
+							</div>
+						)}
+						{sample.tag.length > 0 && (
+							<span className="mt-0.5 inline-block px-1.5 text-sm font-semibold" style={{ background: g.accent, color: g.ink }}>
+								{sample.tag.map((p, k) => (
+									<span key={k} className={p.slant ? "font-serif font-normal italic" : undefined}>
+										{p.text}
+									</span>
+								))}
+							</span>
+						)}
+					</div>
 					<div className="flex flex-col gap-1">
 						<label className="flex items-center gap-2 text-xs text-foreground/70">
-							<span className="w-14 shrink-0">Title</span>
-							<input value={g.title ?? ""} maxLength={TOPICS.maxText} placeholder="The 6 things that" title="A white line over the list. Empty: none" onChange={(e) => update(g.id, { title: cleanTopic(e.target.value) || undefined })} className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
+							<span className="w-24 shrink-0">Line 1 (white)</span>
+							<input value={g.title ?? ""} maxLength={TOPICS.maxText} placeholder="The 6 Metrics That" title="The white line on top. Empty: none" onChange={(e) => setHeading({ title: cleanTopic(e.target.value) || undefined })} className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
 						</label>
 						<label className="flex items-center gap-2 text-xs text-foreground/70">
-							<span className="w-14 shrink-0">Red tag</span>
-							<input value={g.tag ?? ""} maxLength={TOPICS.maxText} placeholder="Matter for views" title="A line on a box in the Now color, under the title. Empty: none" onChange={(e) => update(g.id, { tag: cleanTopic(e.target.value) || undefined })} className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
+							<span className="w-24 shrink-0">Line 2 (box)</span>
+							<input value={g.tag ?? ""} maxLength={TOPICS.maxText} placeholder="Matter For Views" title="The line under it, on a box in the Now color. Empty: none" onChange={(e) => setHeading({ tag: cleanTopic(e.target.value) || undefined })} className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
 						</label>
 						<label className="flex items-center gap-2 text-xs text-foreground/70">
-							<span className="w-14 shrink-0">Slanted</span>
-							<input value={g.slant ?? ""} maxLength={TOPICS.maxCue} placeholder="views" title="Words of the title or tag drawn slanted, like handwriting in a magazine" onChange={(e) => update(g.id, { slant: cleanCue(e.target.value) || undefined })} className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
+							<span className="w-24 shrink-0">Slanted word</span>
+							<input value={g.slant ?? ""} maxLength={TOPICS.maxCue} placeholder="Views" title="Type a word from line 1 or 2, as it is written there: it is drawn slanted, in a magazine-style font" onChange={(e) => setHeading({ slant: cleanCue(e.target.value) || undefined })} className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
 						</label>
 					</div>
+					{g.slant?.trim() && (
+						<p className={`text-xs ${slantFound ? "text-foreground/60" : "text-amber-600"}`}>{slantFound ? `"${g.slant.trim()}" is slanted.` : `"${g.slant.trim()}" is not in line 1 or 2, so nothing is slanted. Type it as it is written there.`}</p>
+					)}
+					{example && (
+						<button type="button" onClick={() => setHeading({ title: "The 6 Metrics That", tag: "Matter For Views", slant: "Views" })} className={`${PLAIN_BUTTON} self-start text-xs`}>
+							Try the example
+						</button>
+					)}
 				</ToolGroup>
 
 				<ToolGroup tone={3} title={`Points (${g.topics.length} of ${TOPICS.max})`}>
