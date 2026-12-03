@@ -410,6 +410,11 @@
 	background: transparent;
 	box-shadow: none;
 }
+/* The + sits beside the tab, not inside it, so on the selected (light-blue) tab it must take that tab's dark ink,
+   or it stays white on the dark theme (coach 3 Dec: still white after the first fix). */
+.glass-ui .g-panel .g-tab[aria-selected="true"] + .g-tab-add {
+	color: var(--g-sel-ink);
+}
 .glass-ui .g-panel .g-tab-add:hover:not(:disabled) {
 	opacity: 1;
 	background: rgba(var(--g-sh), 0.08);
