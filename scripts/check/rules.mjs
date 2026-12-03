@@ -466,10 +466,13 @@ if (bugs.includes("`ALL_JOBS`")) {
 				t.topicHeard(list(), say("one", "of", "them", "two", "three"), seg),
 				t.topicHeard(list(), say("number", "one", "two", "three"), seg),
 				t.topicHeard(list({ when: "word", cue: "ข้อที่" }), say("ที่", "1", "ข้อ", "ที่", "1", "ข้อที่2", "สาม", "ข้อที่", "สาม"), seg),
-				// Typed in for each point (2 Dec): "First", then "Number two" said apart; the third found as usual.
+				// Typed in for each point (2 Dec): "First", then "Number two" said apart. Since 3 Dec (coach: only what is typed counts)
+				// the third, its box empty, waits for its own words ("c"), not "three".
 				t.topicHeard(list({ when: "said", cues: ["First", "Number two", ""] }), say("first", "x", "number", "two", "three"), seg),
+				// Coach 3 Dec: point 2 typed "กฎข้อที่สอง" (box empty) came in on "ต้องมี 2 ลายเซ็นต์". Only "กฎ ข้อ ที่ 2" may bring it.
+				t.topicHeard(list({ topics: ["ข้อที่ 1", "กฎข้อที่สอง", "c"], cues: ["", "", ""] }), say("ข้อ", "ที่", "1", "ต้อง", "มี", "2", "ลายเซ็นต์", "กฎ", "ข้อ", "ที่", "2"), seg),
 			],
-			[[9, 3, null, 3, 3, null, 1], [null, 2.5, 3], [1.5, 2, 2.5], [3, 3.5, 5], [1, 2.5, 3]],
+			[[9, 3, null, 3, 3, null, 1], [null, 2.5, 3], [1.5, 2, 2.5], [3, 3.5, 5], [1, 2.5, null], [2, 6, null]],
 		);
 	});
 	check("Polar: the live shop's four products are set and tell plan and period right; none shared with the sandbox (2 Dec)", () => {
