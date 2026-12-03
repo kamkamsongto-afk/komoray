@@ -87,7 +87,7 @@ export type TopicsGraphic = {
 
 export const newTopics = (start: number, end: number, layout: TopicLayout = "cards"): TopicsGraphic => {
 	const look = TOPIC_LAYOUTS[layout];
-	return { id: crypto.randomUUID(), kind: "topics", start, end, layout, motion: look.motion, topics: ["First point", "Second point", "Third point"], x: 0.5, y: 0.4, size: 0.86, text: 60, color: look.color, ink: look.ink, accent: look.accent, when: "said", dim: true, round: look.round, numbers: look.numbers, order: "bottom", cue: "" }; // a new list starts At the base (coach 3 Dec; lists saved before keep what they had)
+	return { id: crypto.randomUUID(), kind: "topics", start, end, layout, motion: look.motion, topics: ["First point", "Second point", "Third point"], x: 0.5, y: 0.4, size: 0.86, text: 60, color: look.color, ink: look.ink, accent: look.accent, when: "said", dim: true, round: look.round, numbers: look.numbers, order: "bottom", cue: "", glow: true }; // a new list starts At the base and with Glow on (coach 3 Dec; lists saved before keep what they had)
 };
 export const topicsName = (g: Pick<TopicsGraphic, "layout"> & { name?: string }) => g.name?.trim() || topicsNameOf(g);
 const topicsNameOf = (g: Pick<TopicsGraphic, "layout">) => `${(TOPIC_LAYOUTS[g.layout] ?? TOPIC_LAYOUTS[OLD_LAYOUTS[g.layout] ?? "cards"]).name} list`; // a look saved under its old name too
@@ -568,10 +568,12 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 			const w = widthAt(top + band);
 			shape("tip", [[cx, top], [cx + w / 2, top + band], [cx - w / 2, top + band]], g.color, whole * (reveals[next] <= at + 1e-9 ? 1 : 0));
 		} else {
+			// The spout (coach 3 Dec): none until the last point is talked about (a faint one early only puzzled people), then it
+			// comes in with that point, as wide as the funnel's last band at its foot, narrowing a little.
 			const y0 = top + total + rh * 0.12;
-			const [w0, w1] = [wide * narrow * 0.5, wide * narrow * 0.4];
-			const done = reveals[n - 1] <= at + 1e-9;
-			shape("spout", [[cx - w0 / 2, y0], [cx + w0 / 2, y0], [cx + w1 / 2, y0 + rh * 0.7], [cx - w1 / 2, y0 + rh * 0.7]], g.color, whole * (done ? 1 : 0.35));
+			const [w0, w1] = [wide * narrow, wide * narrow * 0.88];
+			const last = pose(n - 1);
+			if (last) shape("spout", [[cx - w0 / 2, y0], [cx + w0 / 2, y0], [cx + w1 / 2, y0 + rh * 0.7], [cx - w1 / 2, y0 + rh * 0.7]], g.color, last.opacity);
 		}
 		for (let i = 0; i < n; i++) {
 			const a = pose(i);

@@ -1816,9 +1816,10 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
             shape("tip", [(cx, top), (cx + w / 2, top + band), (cx - w / 2, top + band)], g["color"], whole * (1 if reveals[nxt] <= at + 1e-9 else 0))
         else:
             y0 = top + total + rh * 0.12
-            w0, w1 = wide * narrow * 0.5, wide * narrow * 0.4
-            done = reveals[n - 1] <= at + 1e-9
-            shape("spout", [(cx - w0 / 2, y0), (cx + w0 / 2, y0), (cx + w1 / 2, y0 + rh * 0.7), (cx - w1 / 2, y0 + rh * 0.7)], g["color"], whole * (1 if done else 0.35))
+            w0, w1 = wide * narrow, wide * narrow * 0.88  # none until the last point comes, then with it (spout in topics.ts)
+            last = pose(n - 1)
+            if last:
+                shape("spout", [(cx - w0 / 2, y0), (cx + w0 / 2, y0), (cx + w1 / 2, y0 + rh * 0.7), (cx - w1 / 2, y0 + rh * 0.7)], g["color"], last["opacity"])
         for i in range(n):
             a = pose(i)
             if not a:
