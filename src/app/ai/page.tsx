@@ -59,8 +59,13 @@ export default function AiPage() {
 				<Bot className="h-7 w-7" aria-hidden /> Connect your AI
 			</h1>
 			<p className="text-sm text-foreground/70">
-				Use the Claude or ChatGPT you already have to work on your Komoray videos: ask it to read a video&apos;s script and suggest banners, Topics lists and more from Komoray&apos;s looks. It works inside your plan, as the AI studio does. You can see and change everything it does in the AI studio.
+				Use the Claude or ChatGPT you already have to work on your Komoray videos: ask it to read a video&apos;s script and put banners and Topics lists on it, from Komoray&apos;s looks. It works inside your plan, as the AI studio does. You see everything it does in the AI studio, change anything by hand, and make the video there when you like it.
 			</p>
+			<ul className="list-disc pl-5 text-xs text-foreground/60">
+				<li>For the best ideas, use a strong model (in Claude: Sonnet or better). A fast, small one can do simple asks.</li>
+				<li>Start a new chat for each video: a long chat makes your AI read everything again each time.</li>
+				<li>Ask it to undo, and it puts back what was there before its last change.</li>
+			</ul>
 
 			{data && data.allowed === false && (
 				<p className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm">Connecting your own AI comes with a paid plan. See the Pricing page.</p>
