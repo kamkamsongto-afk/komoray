@@ -19,7 +19,7 @@ import { SubtitlesCard, type SubtitlesHere } from "./SubtitlesCard";
 import { FontField } from "./FontField";
 import { fontChoice, ownValue, useMyFonts } from "@/lib/use-my-fonts";
 import { newClipSound } from "@/lib/clip-sound";
-import { TabGroup, ToolGroup } from "./ToolGroup";
+import { FinePart, FineTune, TabGroup, ToolGroup } from "./ToolGroup";
 import { type Clock, FINAL_CLOCK, ON_TIMELINE, rangeText, TimeRange } from "./TimeField";
 import { ViewSwitch, useListView } from "./ViewSwitch";
 import { addToLibrary, clipLength, hasClearParts, type LibraryItem } from "@/lib/media-library";
@@ -601,21 +601,6 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 						</ToolGroup>
 						<ToolGroup tone={1} title="Letters">
 							{row("Size", range(t.size, BEHIND.size.min, BEHIND.size.max, 10, `${t.size}px`, (size) => updateText(t.id, { size }), BEHIND.size.start))}
-							{t.text.includes("\n") && row("Line gap", range(t.lineGap ?? 0, BEHIND.lineGap.min, BEHIND.lineGap.max, 5, `${t.lineGap ?? 0}px`, (lineGap) => updateText(t.id, { lineGap }), 0))}
-							{/* As a banner's Align: the rows within the widest one; one row has nothing to line up. */}
-							{t.text.includes("\n") &&
-								t.fx !== "runLeft" &&
-								t.fx !== "runRight" &&
-								choiceRow(
-									"Align",
-									<span className="flex gap-1">
-										{ALIGNS.map(([align, Icon, name]) => (
-											<button key={name} onClick={() => updateText(t.id, { align })} aria-pressed={t.align === align} title={name} aria-label={`Align ${name.toLowerCase()}`} className={`rounded border p-1 ${t.align === align ? "border-blue-600 bg-blue-600/10" : "border-foreground/20"}`}>
-												<Icon className="h-3.5 w-3.5" aria-hidden />
-											</button>
-										))}
-									</span>,
-								)}
 							{row("Color", swatches(TEXT_COLORS, t.color, (color) => updateText(t.id, { color }), "Text color"))}
 							{/* Words alone or on a bar (BehindText bar, coach 3 Dec): one bar behind every row, its own colour and solidity; the letters' solidity is their own. */}
 							{t.fx !== "runLeft" && t.fx !== "runRight" &&
@@ -630,18 +615,6 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 									</span>,
 								)}
 							{t.bar && t.fx !== "runLeft" && t.fx !== "runRight" && row("Bar color", swatches(EDGE_COLORS, t.barColor ?? BEHIND_BAR.color, (barColor) => updateText(t.id, { barColor }), "Bar color"))}
-							{t.bar && t.fx !== "runLeft" && t.fx !== "runRight" && row("Bar opacity", range(t.barOpacity ?? BEHIND_BAR.opacity.start, BEHIND_BAR.opacity.min, BEHIND_BAR.opacity.max, 0.05, `${Math.round((t.barOpacity ?? BEHIND_BAR.opacity.start) * 100)}%`, (barOpacity) => updateText(t.id, { barOpacity }), BEHIND_BAR.opacity.start))}
-							{t.bar && t.fx !== "runLeft" && t.fx !== "runRight" && row("Bar corners", range(t.barRound ?? BEHIND_BAR.round.start, BEHIND_BAR.round.min, BEHIND_BAR.round.max, 0.02, (t.barRound ?? BEHIND_BAR.round.start) <= 0 ? "Square" : `${Math.round((t.barRound ?? BEHIND_BAR.round.start) * 100)}%`, (barRound) => updateText(t.id, { barRound }), BEHIND_BAR.round.start))}
-							{row("Text opacity", range(t.textOpacity ?? 1, BEHIND_BAR.text.min, BEHIND_BAR.text.max, 0.05, `${Math.round((t.textOpacity ?? 1) * 100)}%`, (textOpacity) => updateText(t.id, { textOpacity: textOpacity >= 1 ? undefined : textOpacity }), 1))}
-						</ToolGroup>
-						<ToolGroup tone={2} title="Stroke">
-							{row("Outline", range(t.stroke, 0, BEHIND.stroke.max, 1, `${t.stroke}px`, (stroke) => updateText(t.id, { stroke }), 8))}
-							{t.stroke > 0 && row("Outline color", swatches(EDGE_COLORS, t.strokeColor, (strokeColor) => updateText(t.id, { strokeColor }), "Outline color"))}
-						</ToolGroup>
-						<ToolGroup tone={1} title="Position">
-							{/* Running text goes right across the screen: only its height can be set. */}
-							{t.fx !== "runLeft" && t.fx !== "runRight" && row("Left / right", range(t.x ?? 0.5, 0, 1, 0.005, `${Math.round((t.x ?? 0.5) * 100)}%`, (x) => updateText(t.id, { x: x === 0.5 ? undefined : x })), () => updateText(t.id, { x: undefined }))}
-							{row("Up / down", range(t.y, 0.03, 0.97, 0.005, `${Math.round(t.y * 100)}%`, (y) => updateText(t.id, { y: Math.round(y * 1000) / 1000 })), () => updateText(t.id, { y: 0.5 }))}
 						</ToolGroup>
 						<AppearanceCard
 							choices={(Object.keys(BEHIND_FX) as BehindFx[]).map((fx) => ({ id: fx, name: FX_BUTTONS[fx].name, note: FX_BUTTONS[fx].note, sample: (run: number) => <TextSample fx={fx} speed={t.speed} run={run} /> }))}
@@ -666,6 +639,37 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 						<ToolGroup tone={1} title="When">
 							{times(t, (patch) => updateText(t.id, patch))}
 						</ToolGroup>
+						<FineTune note="Position, line gap, align, see-through, bar edges, outline">
+						<FinePart title="Position">
+							{/* Running text goes right across the screen: only its height can be set. */}
+							{t.fx !== "runLeft" && t.fx !== "runRight" && row("Left / right", range(t.x ?? 0.5, 0, 1, 0.005, `${Math.round((t.x ?? 0.5) * 100)}%`, (x) => updateText(t.id, { x: x === 0.5 ? undefined : x })), () => updateText(t.id, { x: undefined }))}
+							{row("Up / down", range(t.y, 0.03, 0.97, 0.005, `${Math.round(t.y * 100)}%`, (y) => updateText(t.id, { y: Math.round(y * 1000) / 1000 })), () => updateText(t.id, { y: 0.5 }))}
+						</FinePart>
+							<FinePart title="Letters">
+							{t.text.includes("\n") && row("Line gap", range(t.lineGap ?? 0, BEHIND.lineGap.min, BEHIND.lineGap.max, 5, `${t.lineGap ?? 0}px`, (lineGap) => updateText(t.id, { lineGap }), 0))}
+							{/* As a banner's Align: the rows within the widest one; one row has nothing to line up. */}
+							{t.text.includes("\n") &&
+								t.fx !== "runLeft" &&
+								t.fx !== "runRight" &&
+								choiceRow(
+									"Align",
+									<span className="flex gap-1">
+										{ALIGNS.map(([align, Icon, name]) => (
+											<button key={name} onClick={() => updateText(t.id, { align })} aria-pressed={t.align === align} title={name} aria-label={`Align ${name.toLowerCase()}`} className={`rounded border p-1 ${t.align === align ? "border-blue-600 bg-blue-600/10" : "border-foreground/20"}`}>
+												<Icon className="h-3.5 w-3.5" aria-hidden />
+											</button>
+										))}
+									</span>,
+								)}
+							{row("Text opacity", range(t.textOpacity ?? 1, BEHIND_BAR.text.min, BEHIND_BAR.text.max, 0.05, `${Math.round((t.textOpacity ?? 1) * 100)}%`, (textOpacity) => updateText(t.id, { textOpacity: textOpacity >= 1 ? undefined : textOpacity }), 1))}
+							{t.bar && t.fx !== "runLeft" && t.fx !== "runRight" && row("Bar opacity", range(t.barOpacity ?? BEHIND_BAR.opacity.start, BEHIND_BAR.opacity.min, BEHIND_BAR.opacity.max, 0.05, `${Math.round((t.barOpacity ?? BEHIND_BAR.opacity.start) * 100)}%`, (barOpacity) => updateText(t.id, { barOpacity }), BEHIND_BAR.opacity.start))}
+							{t.bar && t.fx !== "runLeft" && t.fx !== "runRight" && row("Bar corners", range(t.barRound ?? BEHIND_BAR.round.start, BEHIND_BAR.round.min, BEHIND_BAR.round.max, 0.02, (t.barRound ?? BEHIND_BAR.round.start) <= 0 ? "Square" : `${Math.round((t.barRound ?? BEHIND_BAR.round.start) * 100)}%`, (barRound) => updateText(t.id, { barRound }), BEHIND_BAR.round.start))}
+							</FinePart>
+						<FinePart title="Stroke">
+							{row("Outline", range(t.stroke, 0, BEHIND.stroke.max, 1, `${t.stroke}px`, (stroke) => updateText(t.id, { stroke }), 8))}
+							{t.stroke > 0 && row("Outline color", swatches(EDGE_COLORS, t.strokeColor, (strokeColor) => updateText(t.id, { strokeColor }), "Outline color"))}
+						</FinePart>
+						</FineTune>
 						</>
 						)}
 						{pane === "you" && (
@@ -673,10 +677,7 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 						{/* Smaller over the video itself while this text shows (coach 29 Nov). */}
 						<ToolGroup tone={2} title="You">
 							{row("Your size", range(t.speakerScale ?? 1, INSERT.scale.min, INSERT.scale.max, 0.05, `${Math.round((t.speakerScale ?? 1) * 100)}%`, (speakerScale) => updateText(t.id, { speakerScale, ...softened(t, speakerScale) })), () => updateText(t.id, { speakerScale: undefined, speakerX: undefined, speakerLift: undefined, soft: undefined }))}
-							{row("Left / right", range(t.speakerX ?? 0.5, INSERT.stand.min, INSERT.stand.max, 0.01, `${Math.round((t.speakerX ?? 0.5) * 100)}%`, (speakerX) => updateText(t.id, { speakerX, speakerScale: t.speakerScale ?? 1 })), () => updateText(t.id, { speakerX: 0.5 }))}
-							{row("Up / down", range(-(t.speakerLift ?? 0), -INSERT.lift.max, -INSERT.lift.min, 0.01, `${Math.round(-(t.speakerLift ?? 0) * 100)}%`, (down) => updateText(t.id, { speakerLift: down ? -down : 0, speakerScale: t.speakerScale ?? 1 })), () => updateText(t.id, { speakerLift: 0 }))}
-							{t.speakerScale !== undefined && row("Soft edges", range(t.soft ?? INSERT.edgeFade, 0, INSERT.soft.max, 0.01, `${Math.round((t.soft ?? INSERT.edgeFade) * 100)}%`, (soft) => updateText(t.id, { soft }), INSERT.edgeFade))}
-							<span className="text-xs text-foreground/60">Smaller, you stand in front of the video itself: darken or blur it below.</span>
+							<span className="text-xs text-foreground/60">Smaller, you stand in front of the video itself: move yourself, or darken or blur the video, in Fine-tune.</span>
 						</ToolGroup>
 						{/* The words once more over you, lightly (BehindText front, coach 29 Nov): readable where you cover them. */}
 						<ToolGroup tone={1} title="In front of you">
@@ -690,15 +691,26 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 									))}
 								</span>,
 							)}
-							{t.front && row("Strength", range(t.frontStrength ?? FRONT.strength[t.front], FRONT.strength.min, FRONT.strength.max, 0.05, `${Math.round((t.frontStrength ?? FRONT.strength[t.front]) * 100)}%`, (frontStrength) => updateText(t.id, { frontStrength }), t.front ? FRONT.strength[t.front] : undefined))}
-							{t.front === "outline" && row("Line", range(t.frontLine ?? FRONT.line.start, FRONT.line.min, FRONT.line.max, 1, `${t.frontLine ?? FRONT.line.start}px`, (frontLine) => updateText(t.id, { frontLine }), FRONT.line.start))}
 							<span className="text-xs text-foreground/60">Your words show lightly over you too, so they can be read where you cover them.</span>
 						</ToolGroup>
+						<FineTune note="Where you stand, soft edges, background">
+							<FinePart title="You">
+							{row("Left / right", range(t.speakerX ?? 0.5, INSERT.stand.min, INSERT.stand.max, 0.01, `${Math.round((t.speakerX ?? 0.5) * 100)}%`, (speakerX) => updateText(t.id, { speakerX, speakerScale: t.speakerScale ?? 1 })), () => updateText(t.id, { speakerX: 0.5 }))}
+							{row("Up / down", range(-(t.speakerLift ?? 0), -INSERT.lift.max, -INSERT.lift.min, 0.01, `${Math.round(-(t.speakerLift ?? 0) * 100)}%`, (down) => updateText(t.id, { speakerLift: down ? -down : 0, speakerScale: t.speakerScale ?? 1 })), () => updateText(t.id, { speakerLift: 0 }))}
+							{t.speakerScale !== undefined && row("Soft edges", range(t.soft ?? INSERT.edgeFade, 0, INSERT.soft.max, 0.01, `${Math.round((t.soft ?? INSERT.edgeFade) * 100)}%`, (soft) => updateText(t.id, { soft }), INSERT.edgeFade))}
+							</FinePart>
+							{t.front && (
+								<FinePart title="In front of you">
+							{t.front && row("Strength", range(t.frontStrength ?? FRONT.strength[t.front], FRONT.strength.min, FRONT.strength.max, 0.05, `${Math.round((t.frontStrength ?? FRONT.strength[t.front]) * 100)}%`, (frontStrength) => updateText(t.id, { frontStrength }), t.front ? FRONT.strength[t.front] : undefined))}
+							{t.front === "outline" && row("Line", range(t.frontLine ?? FRONT.line.start, FRONT.line.min, FRONT.line.max, 1, `${t.frontLine ?? FRONT.line.start}px`, (frontLine) => updateText(t.id, { frontLine }), FRONT.line.start))}
+								</FinePart>
+							)}
 						{/* Everything but you, while this text shows (BehindText dim / blur). */}
-						<ToolGroup tone={3} title="Background">
+						<FinePart title="Background">
 							{row("Darken", range(t.dim ?? 0, 0, BACKDROP.dim.max, 0.05, `${Math.round((t.dim ?? 0) * 100)}%`, (dim) => updateText(t.id, { dim: dim || undefined }), 0))}
 							{row("Blur", range(t.blur ?? 0, 0, BACKDROP.blur.max, 1, `${t.blur ?? 0}px`, (blur) => updateText(t.id, { blur: blur || undefined }), 0))}
-						</ToolGroup>
+						</FinePart>
+						</FineTune>
 						</>
 						)}
 				</div>
@@ -777,16 +789,25 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 										{i.seeThrough ? "Put it in front of me" : "Hide me"}
 									</label>
 									{!i.hidden && row("Your size", range(i.speakerScale, INSERT.scale.min, INSERT.scale.max, 0.05, `${Math.round(i.speakerScale * 100)}%`, (speakerScale) => updateInsert(i.id, { speakerScale, ...(i.seeThrough && softened(i, speakerScale)) }), i.seeThrough ? 1 : INSERT.scale.start))}
+									{!i.hidden && <span className="text-xs text-foreground/60">Or pause the video and drag yourself on it.</span>}
+									{(!i.hidden || i.seeThrough) && (
+										<FineTune note="Where you stand, soft edges, the video behind">
+										{!i.hidden && (
+											<FinePart title="You">
 									{!i.hidden && row("Left / right", range(i.speakerX, INSERT.stand.min, INSERT.stand.max, 0.01, `${Math.round((i.speakerX) * 100)}%`, (speakerX) => updateInsert(i.id, { speakerX })), () => updateInsert(i.id, { speakerX: 0.5 }))}
 									{!i.hidden && row("Up / down", range(-(i.speakerLift ?? 0), -INSERT.lift.max, -INSERT.lift.min, 0.01, `${Math.round(-(i.speakerLift ?? 0) * 100)}%`, (down) => updateInsert(i.id, { speakerLift: down ? -down : 0 })), () => updateInsert(i.id, { speakerLift: 0 }))}
 									{!i.hidden && row("Soft edges", range(i.soft ?? INSERT.edgeFade, 0, INSERT.soft.max, 0.01, `${Math.round((i.soft ?? INSERT.edgeFade) * 100)}%`, (soft) => updateInsert(i.id, { soft }), INSERT.edgeFade))}
-									{!i.hidden && <span className="text-xs text-foreground/60">Or pause the video and drag yourself on it.</span>}
+											</FinePart>
+										)}
 									{i.seeThrough && (
 										<>
-											<span className="text-xs font-medium text-foreground/70">The video behind the picture</span>
+											<FinePart title="The video behind the picture">
 											{row("Darken", range(i.dim ?? 0, 0, BACKDROP.dim.max, 0.05, `${Math.round((i.dim ?? 0) * 100)}%`, (dim) => updateInsert(i.id, { dim: dim || undefined }), 0))}
 											{row("Blur", range(i.blur ?? 0, 0, BACKDROP.blur.max, 1, `${i.blur ?? 0}px`, (blur) => updateInsert(i.id, { blur: blur || undefined }), 0))}
+											</FinePart>
 										</>
+									)}
+										</FineTune>
 									)}
 							</>
 						)}
@@ -819,11 +840,13 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 								/>
 							)}
 							{row("Size", range(i.picScale ?? 1, INSERT.picture.scale.min, INSERT.picture.scale.max, 0.05, `${Math.round((i.picScale ?? 1) * 100)}%`, (picScale) => updateInsert(i.id, { picScale }), 1))}
+								{/* Not in a <label>: Mute has its own. */}
+								{i.kind === "video" && <div className="flex items-center gap-2 text-xs text-foreground/70"><span className="w-16 shrink-0">Sound</span><ClipSound sound={i} onChange={(patch) => updateInsert(i.id, patch)} /></div>}
+								<FineTune note="Move, rotate">
 							{row("Left / right", range(i.picX ?? 0, -INSERT.picture.move, INSERT.picture.move, 0.01, `${Math.round((i.picX ?? 0) * 100)}%`, (picX) => updateInsert(i.id, { picX })), () => updateInsert(i.id, { picX: 0 }))}
 							{row("Up / down", range(i.picY ?? 0, -INSERT.picture.move, INSERT.picture.move, 0.01, `${Math.round((i.picY ?? 0) * 100)}%`, (picY) => updateInsert(i.id, { picY })), () => updateInsert(i.id, { picY: 0 }))}
 							{row("Rotate", range(i.picRotate ?? 0, -INSERT.picture.rotate, INSERT.picture.rotate, 1, `${i.picRotate ?? 0}°`, (picRotate) => updateInsert(i.id, { picRotate })), () => updateInsert(i.id, { picRotate: 0 }))}
-								{/* Not in a <label>: Mute has its own. */}
-								{i.kind === "video" && <div className="flex items-center gap-2 text-xs text-foreground/70"><span className="w-16 shrink-0">Sound</span><ClipSound sound={i} onChange={(patch) => updateInsert(i.id, patch)} /></div>}
+								</FineTune>
 								{i.kind === "video" && <ClipTrim id={i.id} file={i.file} start={i.start} end={i.end} clipFrom={i.clipFrom} total={total} onChange={(patch) => updateInsert(i.id, patch)} />}
 							</>
 						)}

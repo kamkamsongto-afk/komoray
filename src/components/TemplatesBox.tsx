@@ -16,7 +16,7 @@ type Props = {
 type Answer = { templates?: TemplateCard[]; limit?: number; template?: { name: string; seconds: number; look: TemplateLook }; left?: LeftOut; error?: string };
 type Asking = { kind: "use" | "update" | "delete"; card: TemplateCard };
 
-const INCLUDES = "Includes the subtitle look and font, the video's shape and sound, Banners, Frame Me, Layout, Point Out and Topics. Not included: Cutout, zoom and your logo.";
+const INCLUDES = "Includes the subtitle look and font, the video's shape and sound, Banners, Frame Me, Layout, Pointer, Highlight and Topics. Not included: Cutout, zoom and your logo.";
 // What a template can bring, and which of them this one has (coach 2 Dec: all of it, or only some).
 const KINDS: { id: keyof TemplateParts; name: string; count?: (c: TemplateCard) => number }[] = [
 	{ id: "style", name: "Subtitle look & font" },
@@ -24,7 +24,7 @@ const KINDS: { id: keyof TemplateParts; name: string; count?: (c: TemplateCard) 
 	{ id: "banners", name: "Banners", count: (c) => c.banners },
 	{ id: "frames", name: "Frame Me", count: (c) => c.frames },
 	{ id: "layouts", name: "Layout", count: (c) => c.layouts },
-	{ id: "graphics", name: "Point Out & Topics", count: (c) => c.graphics },
+	{ id: "graphics", name: "Pointer, Highlight & Topics", count: (c) => c.graphics },
 ];
 const offered = (card: TemplateCard) => KINDS.filter((k) => !k.count || k.count(card) > 0);
 const count = (n: number, one: string, many = `${one}s`) => (n ? `${n} ${n > 1 ? many : one}` : "");
@@ -216,7 +216,7 @@ function TemplatesBox({ look, seconds, checkingTakes, onUse, onClose }: Props & 
 										{c.name}
 									</p>
 								)}
-								<p className="text-xs text-foreground/60">{[c.shape, count(c.banners, "banner"), count(c.frames, "Frame Me", "Frame Me"), count(c.layouts, "layout"), count(c.graphics, "Point Out / Topics item", "Point Out / Topics items")].filter(Boolean).join(" · ")}</p>
+								<p className="text-xs text-foreground/60">{[c.shape, count(c.banners, "banner"), count(c.frames, "Frame Me", "Frame Me"), count(c.layouts, "layout"), count(c.graphics, "Pointer / Highlight / Topics item", "Pointer / Highlight / Topics items")].filter(Boolean).join(" · ")}</p>
 								<p className="text-[11px] text-foreground/50">Everything on it can come, except Cutout, zoom and logo.</p>
 								{c.locked && <p className="text-xs text-(--warn)">Over your plan&apos;s count. Upgrade to use it again.</p>}
 								<div className="mt-auto flex flex-wrap gap-2 text-xs">

@@ -12,7 +12,7 @@ import { ConfirmDelete } from "./ConfirmDelete";
 import { AppearanceCard, useSampleClock } from "./AppearanceCard";
 import { TransitionCard } from "./FadeSwitches";
 import { Arrow, DrawnArrow } from "./GraphicLayer";
-import { PICKED, ToolGroup } from "./ToolGroup";
+import { FinePart, FineTune, PICKED, ToolGroup } from "./ToolGroup";
 
 type Props = {
 	graphics: Graphic[]; // arrows and lines together (their order is their layers); this box shows the arrows
@@ -164,6 +164,31 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 					value={g.anim}
 					onPick={(anim) => update(g.id, { anim })}
 				>
+					<span className="text-[11px] text-foreground/55">Drag its strip on the timeline to set when it starts and ends.</span>
+				</AppearanceCard>
+
+				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
+
+				<ToolGroup tone={2} title="Direction">
+					<AngleDial angle={g.angle} onChange={(angle) => update(g.id, { angle })} />
+				</ToolGroup>
+
+				<ToolGroup tone={3} title="Pointer">
+					{range("Size", g.size, GRAPHIC.size.min, GRAPHIC.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }), 0.35)}
+					{swatches("Color", TEXT_COLORS, g.color, (color) => update(g.id, { color }))}
+				</ToolGroup>
+
+				<FineTune note="Position, outline, how often it shows">
+					<FinePart title="Position">
+						{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
+						{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
+						<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>
+					</FinePart>
+					<FinePart title="Outline">
+					{range("Outline", g.edge, GRAPHIC.edge.min, GRAPHIC.edge.max, 1, g.edge ? `${g.edge}px` : "Off", (edge) => update(g.id, { edge }), 0)}
+					{(g.edge > 0 || g.style === "hand") && swatches("Line color", EDGE_COLORS, g.edgeColor, (edgeColor) => update(g.id, { edgeColor }))}
+					</FinePart>
+					<FinePart title="How often it shows">
 					<fieldset className="flex flex-col gap-1 text-xs text-foreground/70">
 						<legend className="sr-only">How often it appears</legend>
 						<label className="flex items-center gap-2">
@@ -186,27 +211,8 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 					</fieldset>
 					{range("Show for", timing.show, GRAPHIC_SHOW.min, 30, GRAPHIC_SHOW.step, `${timing.show}s`, (show) => setTiming({ show: round(show) }))}
 					{!(timing.mode === "times" && timing.times === 1) && range("Gap", timing.gap, GRAPHIC_GAP.min, 30, GRAPHIC_GAP.step, `${timing.gap}s`, (gap) => setTiming({ gap }))}
-					<span className="text-[11px] text-foreground/55">Drag its strip on the timeline to set when it starts and ends.</span>
-				</AppearanceCard>
-
-				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
-
-				<ToolGroup tone={2} title="Direction">
-					<AngleDial angle={g.angle} onChange={(angle) => update(g.id, { angle })} />
-				</ToolGroup>
-
-				<ToolGroup tone={3} title="Pointer">
-					{range("Size", g.size, GRAPHIC.size.min, GRAPHIC.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }), 0.35)}
-					{swatches("Color", TEXT_COLORS, g.color, (color) => update(g.id, { color }))}
-					{range("Outline", g.edge, GRAPHIC.edge.min, GRAPHIC.edge.max, 1, g.edge ? `${g.edge}px` : "Off", (edge) => update(g.id, { edge }), 0)}
-					{(g.edge > 0 || g.style === "hand") && swatches("Line color", EDGE_COLORS, g.edgeColor, (edgeColor) => update(g.id, { edgeColor }))}
-				</ToolGroup>
-
-				<ToolGroup tone={1} title="Position">
-					{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
-					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
-					<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>
-				</ToolGroup>
+					</FinePart>
+				</FineTune>
 			</div>
 		);
 	};

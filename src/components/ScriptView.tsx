@@ -265,37 +265,33 @@ type Panel = ControlSection | "banners" | "graphic" | "highlight" | "topics" | "
 const SCRIPT_HEIGHT = "komoray.scriptHeight"; // the script box's dragged height, px
 const SCRIPT_ROOM = 280; // px of script (about seven lines) kept before the timeline shows more rows of strips
 const AROUND_ROOM = 490; // px of what else is on the screen then: the header, the buttons over the script, the timeline without its rows
-// group "focus" (shown as Point Out): tools that draw the eye to something, folded under one button so the bar stays short (coach 30 Nov;
-// Circle joins them when it is built). They must stay next to each other here.
-const PANELS: { id: Panel; icon: LucideIcon; name: string; group?: "focus" }[] = [
+// group: the side menu in three labelled groups (coach 3 Dec: nine buttons in a row had grown hard to read): Text (words on
+// the video), Focus (what draws the eye: Zoom, Pointer, Highlight; Point Out's folded button before) and You (the speaker:
+// cut out, framed, beside a picture). New tools go into one of them. Each group's tools stand together, in this order.
+type RailGroup = "text" | "focus" | "you";
+const RAIL_GROUPS: { id: RailGroup; name: string }[] = [
+	{ id: "text", name: "Text" },
+	{ id: "focus", name: "Focus" },
+	{ id: "you", name: "You" },
+];
+const PANELS: { id: Panel; icon: LucideIcon; name: string; group?: RailGroup }[] = [
 	// My files and the Logo are buttons in the header (coach 2 Dec), not in the side menu: TOP_PANELS. Pictures and clips:
 	// My files (coach 21 Nov; was Import, Yoshi 12 Nov).
 	// Named for what they do to this video (coach 2 Dec: not mixed up with the My files and Logos pages, where they
 	// are kept): verbs here, nouns there.
 	{ id: "import", icon: FolderInput, name: "Add media" },
-	{ id: "text", icon: Type, name: "Subtitles" },
-	{ id: "zoom", icon: ZoomIn, name: "Zoom" },
-	{ id: "banners", icon: Tag, name: "Banners" },
+	{ id: "text", icon: Type, name: "Subtitles", group: "text" },
+	{ id: "banners", icon: Tag, name: "Banners", group: "text" },
+	{ id: "topics", icon: ListOrdered, name: "Topics", group: "text" }, // points that come in as their number is said (coach 2 Dec)
+	{ id: "zoom", icon: ZoomIn, name: "Zoom", group: "focus" },
 	{ id: "graphic", icon: MoveUpRight, name: "Pointer", group: "focus" }, // arrows that point at things (coach 29 Nov)
 	{ id: "highlight", icon: Highlighter, name: "Highlight", group: "focus" }, // lines under what matters (coach 30 Nov)
-	{ id: "topics", icon: ListOrdered, name: "Topics" }, // points that come in as their number is said (coach 2 Dec)
-	{ id: "cutout", icon: Layers, name: "Cutout" }, // only for people with Cutout on (/admin)
-	{ id: "frame", icon: Shapes, name: "Frame Me" }, // the speaker in a shape, nothing cut out (coach, 12 Nov)
-	{ id: "layout", icon: Columns2, name: "Layout" }, // the screen split: you and a picture or clip (coach, 14 Nov)
+	{ id: "cutout", icon: Layers, name: "Cutout", group: "you" }, // only for people with Cutout on (/admin)
+	{ id: "frame", icon: Shapes, name: "Frame Me", group: "you" }, // the speaker in a shape, nothing cut out (coach, 12 Nov)
+	{ id: "layout", icon: Columns2, name: "Layout", group: "you" }, // the screen split: you and a picture or clip (coach, 14 Nov)
 	{ id: "brand", icon: Palette, name: "Logo" }, // the channel's logo and where it shows (coach 2 Dec; it was Use Brand Kit)
 ];
 const TOP_PANELS: Panel[] = ["import", "brand"];
-
-// Point Out: two rings and a dot, like a target being pointed out (coach 2 Dec).
-function PointOutIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className} aria-hidden>
-			<circle cx="12" cy="12" r="10" />
-			<circle cx="12" cy="12" r="5.5" />
-			<circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none" />
-		</svg>
-	);
-}
 
 const PREVIEW_PREF = "komoray.previewWidth"; // remembers how wide the video's side is, in this browser
 const PREVIEW_WIDTH = { start: 400, min: 280, screen: 0.6 }; // px; at most this part of the screen
@@ -378,8 +374,6 @@ export function ScriptView({
 	const [panel, setPanel] = useState<Panel | null>(null);
 	const [focusBanner, setFocusBanner] = useState<string | null>(null);
 	const [focusGraphic, setFocusGraphic] = useState<string | null>(null);
-	const [focusOpen, setFocusOpen] = useState(false); // the Focus button's tools, folded out
-	const inFocus = PANELS.some((p) => p.id === panel && p.group === "focus");
 	const [focusCutout, setFocusCutout] = useState<string | null>(null);
 	const [focusFrame, setFocusFrame] = useState<string | null>(null);
 	const [focusLayout, setFocusLayout] = useState<string | null>(null);
@@ -1506,7 +1500,7 @@ if (!panel) return;
 					{/* Beside the video on big screens, so the tools never take height from it. */}
 					<div ref={tabsRef} className="g-rail flex shrink-0 flex-wrap justify-center gap-1 lg:flex-col" role="tablist" aria-label="Settings">
 						{mode === "preview" &&
-							PANELS.filter((p) => !TOP_PANELS.includes(p.id) && (p.id !== "cutout" || cutout.on)).map((p) => {
+							RAIL_GROUPS.map((group) => {
 								const toolButton = (p: (typeof PANELS)[number]) => (
 									<button
 										key={p.id}
@@ -1515,11 +1509,7 @@ if (!panel) return;
 										title={p.name}
 										onClick={() => togglePanel(p.id)}
 										className={`flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 ${
-											panel === p.id
-												? p.group
-													? "bg-blue-600 font-semibold text-white"
-													: "bg-foreground text-background"
-												: "text-foreground/70 hover:bg-foreground/5 hover:text-foreground"
+											panel === p.id ? "bg-foreground text-background" : "text-foreground/70 hover:bg-foreground/5 hover:text-foreground"
 										}`}
 									>
 										<span className="relative">
@@ -1530,30 +1520,13 @@ if (!panel) return;
 										{p.id === "cutout" && cutout.timeLeft !== null && cutout.timeLeft > 0 ? <span className="tabular-nums">{clock(cutout.timeLeft)}</span> : p.name}
 									</button>
 								);
-								if (!p.group) return toolButton(p);
-								const tools = PANELS.filter((x) => x.group === p.group);
-								if (tools[0] !== p) return null; // drawn once, where the first of them stands
-								const out = focusOpen || inFocus;
-								// Open, a soft blue lies under the button and its tools, and the one in use is a solid blue (coach 30 Nov:
-								// the icons look alike, and which was picked, and that it sat under this button, was hard to see).
+								const tools = PANELS.filter((p) => p.group === group.id && !TOP_PANELS.includes(p.id) && (p.id !== "cutout" || cutout.on));
+								if (!tools.length) return null;
+								// A soft tint under each group and its name over it, so the three groups read apart at a glance.
 								return (
-									<div key={p.group} className={`g-group flex gap-1 rounded-xl lg:flex-col ${out ? "g-open bg-sky-400/20 p-0.5 ring-1 ring-sky-500/50" : ""}`}>
-										<button
-											aria-expanded={out}
-											title={out ? "Fold these tools away" : "Point Out: open Pointer and Highlight"}
-											onClick={() => {
-												// Folding away also closes the box of the tool that was open in it.
-												if (inFocus) setPanel(null);
-												setFocusOpen(!out);
-											}}
-											className={`relative flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 hover:bg-sky-400/20 hover:text-foreground ${out ? "font-semibold text-foreground" : "text-foreground/70"}`}
-										>
-											<PointOutIcon className="h-[18px] w-[18px]" />
-											Point Out
-											{/* The corner mark: there is more behind this button. */}
-											<span aria-hidden className={`absolute top-1 right-1 h-0 w-0 border-b-[7px] border-l-[7px] border-b-current border-l-transparent transition-transform ${out ? "rotate-180" : ""}`} />
-										</button>
-										{out && tools.map(toolButton)}
+									<div key={group.id} role="group" aria-label={group.name} className="g-group g-open flex items-center gap-1 rounded-xl bg-sky-400/10 p-0.5 lg:flex-col">
+										<span className="px-1 text-[9px] font-semibold tracking-wide text-foreground/50 uppercase">{group.name}</span>
+										{tools.map(toolButton)}
 									</div>
 								);
 							})}

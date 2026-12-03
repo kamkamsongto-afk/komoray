@@ -6,7 +6,7 @@ import { LOGO_EFFECTS, LOGO_MOTION, type LogoEffect } from "@/lib/logo-motion";
 import { asOwnFont, ownValue, useMyFonts } from "@/lib/use-my-fonts";
 import { FontField } from "./FontField";
 import { ClashNote } from "./MyFilePickers";
-import { type Tone, ToolGroup } from "./ToolGroup";
+import { FineTune, type Tone, ToolGroup } from "./ToolGroup";
 import { type Motion, MOTIONS } from "@/lib/motion";
 import {
 	COLORS,
@@ -55,6 +55,8 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 	// In the AI studio's boxes every group of settings is a card, as in the other tool boxes (coach 2 Dec). The Brand Kit
 	// page has its own areas (Zone) instead.
 	const card = (tone: Tone, title: string, children: ReactNode) => (section ? <ToolGroup tone={tone} title={title}>{children}</ToolGroup> : <>{children}</>);
+	// Fine-tune (ToolGroup): folded in the AI studio's boxes; on the Brand Kit page everything shows, as it did.
+	const fine = (note: string, children: ReactNode) => (section ? <FineTune note={note}>{children}</FineTune> : <>{children}</>);
 	// Own fonts: My files and the one from before (lib/use-my-fonts.ts). A pick pins that very file in the style.
 	const myFonts = useMyFonts();
 
@@ -240,20 +242,20 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 					onUploaded={(font) => onChange({ ...style, font: "own", ownFont: font })}
 				/>
 			</ToolGroup>
-			{card(1, "Letters", <>
+			{card(1, "Colour & size", <>
 			{slider("Text size", "size")}
-			{style.look !== "box" && slider("Outline", "outline")}
-			{slider("Letter spacing", "letterSpacing")}
-			{style.look === "two" && slider("Line spacing", "lineSpacing")}
-			</>)}
-			{card(2, "Colours", <>
 			{colours("Text color", "textColor", TEXT_COLORS)}
 			{style.look === "box" ? colours("Box color", "boxColor", EDGE_COLORS) : colours("Outline color", "outlineColor", EDGE_COLORS)}
-			{style.look === "box" && slider("Corners", "boxRadius")}
-			{style.look === "box" && slider("Box opacity", "boxOpacity", (n) => `${Math.round(n * 100)}%`)}
 			{section === "text" && style.look === "highlight" && colours("Highlight", "color", COLORS)}
 			</>)}
 			<p className="text-xs text-foreground/60">Drag the subtitles on the video to move them up or down.</p>
+			{fine("Outline, letter and line spacing, box edges", <>
+			{style.look !== "box" && slider("Outline", "outline")}
+			{slider("Letter spacing", "letterSpacing")}
+			{style.look === "two" && slider("Line spacing", "lineSpacing")}
+			{style.look === "box" && slider("Corners", "boxRadius")}
+			{style.look === "box" && slider("Box opacity", "boxOpacity", (n) => `${Math.round(n * 100)}%`)}
+			</>)}
 			</Zone>}
 			{on("brand") && <Zone on={!section} title="Brand & logo" tint="amber">
 			{card(1, "Logo", <>
@@ -330,20 +332,6 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 						/>
 						<span className="w-8 text-right tabular-nums">{style.logoSize}</span>
 					</label>
-					<label className="flex items-center gap-3 text-sm text-foreground/70">
-						<span className="w-24 shrink-0">Logo opacity</span>
-						<input
-							type="range"
-							data-default={DEFAULT_STYLE.logoOpacity}
-							min={LIMITS.logoOpacity.min}
-							max={LIMITS.logoOpacity.max}
-							step={LIMITS.logoOpacity.step}
-							value={style.logoOpacity}
-							onChange={(e) => onChange({ ...style, logoOpacity: Number(e.target.value) })}
-							className="flex-1"
-						/>
-						<span className="w-8 text-right tabular-nums">{Math.round(style.logoOpacity * 100)}%</span>
-					</label>
 				</>
 			)}
 			{(style.logo || style.logoImage) && (
@@ -367,6 +355,27 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 							))}
 						</div>
 					</div>
+				</>
+			)}
+			{(style.logo || style.logoImage) && fine("See-through, effect speed, how often it shows", <>
+					{style.logoImage && (
+<label className="flex items-center gap-3 text-sm text-foreground/70">
+						<span className="w-24 shrink-0">Logo opacity</span>
+						<input
+							type="range"
+							data-default={DEFAULT_STYLE.logoOpacity}
+							min={LIMITS.logoOpacity.min}
+							max={LIMITS.logoOpacity.max}
+							step={LIMITS.logoOpacity.step}
+							value={style.logoOpacity}
+							onChange={(e) => onChange({ ...style, logoOpacity: Number(e.target.value) })}
+							className="flex-1"
+						/>
+						<span className="w-8 text-right tabular-nums">{Math.round(style.logoOpacity * 100)}%</span>
+					</label>
+					)}
+					{(style.logo || style.logoImage) && (
+						<>
 					{style.logoEffect !== "still" && (
 						<label className="flex items-center gap-3 text-sm text-foreground/70" title="How long it takes to come in and to go">
 							<span className="w-24 shrink-0">Speed</span>
@@ -397,8 +406,9 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 						/>
 						<span className="w-32 text-right tabular-nums">{style.logoEvery === 0 ? "Always" : `${LOGO_MOTION.show} s on, ${style.logoEvery} s off`}</span>
 					</label>
-				</>
-			)}
+						</>
+					)}
+			</>)}
 			</>)}
 			</Zone>}
 			{/* The editor's Zoom box only: not on the Brand Kit page (withVideoZoom in lib/subtitle-style.ts). */}

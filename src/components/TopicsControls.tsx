@@ -14,7 +14,7 @@ import { FontField } from "./FontField";
 import { AppearanceCard, useSampleClock } from "./AppearanceCard";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { Switch, TransitionCard } from "./FadeSwitches";
-import { PICKED, PLAIN_BUTTON, ToolGroup } from "./ToolGroup";
+import { FinePart, FineTune, PICKED, PLAIN_BUTTON, ToolGroup } from "./ToolGroup";
 
 type Props = {
 	graphics: Graphic[]; // every graphic (their order is their layers); this box shows the Topics lists
@@ -204,7 +204,6 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 					onPick={(motion) => update(g.id, { motion })}
 				>
 					<span className="text-xs text-foreground/70">
-						<Switch on={g.dim} label="The ones before fade back" onChange={(dim) => update(g.id, { dim })} />
 						<Switch on={Boolean(g.glow)} label="Glow on the one being talked about" onChange={(glow) => update(g.id, { glow: glow ? true : undefined })} />
 					</span>
 				</AppearanceCard>
@@ -277,7 +276,6 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 				<ToolGroup tone={2} title="Design">
 					{range("Width", g.size, TOPICS.size.min, TOPICS.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }), 0.86)}
 					{range("Text size", g.text, TOPICS.text.min, TOPICS.text.max, 1, `${g.text}px`, (text) => update(g.id, { text }), 60)}
-					{(g.layout === "cards" || g.layout === "plain" || g.layout === "ranked") && range("Corners", g.round, 0, 1, 0.01, `${Math.round(g.round * 100)}%`, (r) => update(g.id, { round: r }), TOPIC_LAYOUTS[g.layout].round)}
 					<span className="text-xs text-foreground/70">
 						<Switch on={g.numbers} label="Numbers" onChange={(numbers) => update(g.id, { numbers })} />
 					</span>
@@ -315,10 +313,18 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 				</ToolGroup>
 
 
-				<ToolGroup tone={3} title="Position">
+				<FineTune note="Position, corners, the ones before fade back">
+					<FinePart title="Position">
 					{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
 					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
-				</ToolGroup>
+					</FinePart>
+					<FinePart title="Look">
+					{(g.layout === "cards" || g.layout === "plain" || g.layout === "ranked") && range("Corners", g.round, 0, 1, 0.01, `${Math.round(g.round * 100)}%`, (r) => update(g.id, { round: r }), TOPIC_LAYOUTS[g.layout].round)}
+					<span className="text-xs text-foreground/70">
+						<Switch on={g.dim} label="The ones before fade back" onChange={(dim) => update(g.id, { dim })} />
+					</span>
+					</FinePart>
+				</FineTune>
 				</>
 				)}
 				{pane === "you" && (
@@ -364,6 +370,7 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 							<>
 								{/* You and the frame grow and shrink together (coach 2 Dec), you staying where you are in it. */}
 								{range("Size", f.size, FRAME.size.min, FRAME.size.max, 0.01, `${Math.round(f.size * 100)}%`, (size) => changeFrame(g, { size, zoom: Math.min(FRAME.zoom.max, Math.max(FRAME.zoom.min, Math.round(((f.zoom * size) / f.size) * 1000) / 1000)) }))}
+								<FineTune note="Shape, corners, border">
 								<div role="radiogroup" aria-label="Shape" className="flex flex-wrap items-center gap-1 text-xs text-foreground/70">
 									<span className="w-16 shrink-0">Shape</span>
 									{ROOM_SHAPES.map((shape) => (
@@ -375,6 +382,7 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 								{f.shape === "rounded" && range("Corners", f.round ?? FRAME.round.start, FRAME.round.min, FRAME.round.max, 0.01, `${Math.round(((f.round ?? FRAME.round.start) / FRAME.round.max) * 100)}%`, (round) => changeFrame(g, { round }), FRAME.round.start)}
 								{range("Border", f.border, 0, FRAME.border.max, 1, `${f.border}px`, (border) => changeFrame(g, { border }), FRAME.border.start)}
 								{f.border > 0 && swatches("Border colour", BORDER_COLORS, f.borderColor, (borderColor) => changeFrame(g, { borderColor }))}
+								</FineTune>
 								{onOpenRoom && (
 									<button onClick={() => onOpenRoom("frame", f.id)} className={`${PLAIN_BUTTON} self-start`}>
 										<ExternalLink className="h-3 w-3" aria-hidden /> More in Frame Me
@@ -389,7 +397,9 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 						return (
 							<>
 								{range("Size", c.speakerScale ?? ROOM.cut, INSERT.scale.min, INSERT.scale.max, 0.01, `${Math.round((c.speakerScale ?? ROOM.cut) * 100)}%`, (speakerScale) => changeCut(g, { speakerScale }))}
+								<FineTune note="Darken the background">
 								{range("Darken", c.dim ?? 0, 0, BACKDROP.dim.max, 0.05, `${Math.round((c.dim ?? 0) * 100)}%`, (dim) => changeCut(g, { dim }), 0)}
+								</FineTune>
 								<span className="text-[11px] text-foreground/55">Press Cut me out in the Cutout box once, so you can be cut out here.</span>
 								{onOpenRoom && (
 									<button onClick={() => onOpenRoom("cutout", c.id)} className={`${PLAIN_BUTTON} self-start`}>

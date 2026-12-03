@@ -17,7 +17,7 @@ import { ConfirmDelete } from "./ConfirmDelete";
 import { Switch } from "./FadeSwitches";
 import { AppearanceCard } from "./AppearanceCard";
 import { LayoutSample } from "./AppearanceSamples";
-import { MAIN_BUTTON, mainStyle, PICKED, PLAIN_BUTTON, TabGroup, ToolGroup } from "./ToolGroup";
+import { FinePart, FineTune, MAIN_BUTTON, mainStyle, PICKED, PLAIN_BUTTON, TabGroup, ToolGroup } from "./ToolGroup";
 import { type Clock, FINAL_CLOCK, ON_TIMELINE, rangeText, TimeRange } from "./TimeField";
 
 type Props = {
@@ -259,8 +259,6 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 							{/* meX / meY: the point of you in your part's middle. Sliding right moves you right, so it goes down. */}
 							{/* Zoom: you bigger or smaller; what you then don't cover shows a blurred, dimmed copy of yourself. Setting it frees you to move both ways and past your own edge. */}
 							{row("Zoom", range(l.meZoom ?? 1, LAYOUT.meZoom.min, LAYOUT.meZoom.max, 0.01, percent(l.meZoom ?? 1), (meZoom) => update(l.id, { meZoom }), 1))}
-							{(l.meZoom !== undefined || l.kind === "side") && row("Left / right", range(1 - l.meX, l.meZoom !== undefined ? 1 - LAYOUT.meRange.max : 0, l.meZoom !== undefined ? 1 - LAYOUT.meRange.min : 1, 0.005, percent(1 - l.meX), (v) => update(l.id, { meX: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { meX: LAYOUT.me.x }))}
-							{(l.meZoom !== undefined || l.kind !== "side") && row("Up / down", range(1 - l.meY, l.meZoom !== undefined ? 1 - LAYOUT.meRange.max : 0, l.meZoom !== undefined ? 1 - LAYOUT.meRange.min : 1, 0.005, percent(1 - l.meY), (v) => update(l.id, { meY: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { meY: LAYOUT.me.y }))}
 							<button onClick={() => update(l.id, { meX: LAYOUT.me.x, meY: LAYOUT.me.y, ...(l.meZoom !== undefined && { meZoom: LAYOUT.meZoom.start }) })} className={`self-start ${PLAIN_BUTTON}`}>
 								Center me
 							</button>
@@ -349,22 +347,12 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 										onAmount={(fileMotionZoom) => update(l.id, { fileMotionZoom })}
 										onSpeed={(fileMotionSpeed) => update(l.id, { fileMotionSpeed })}
 									/>
-									{row("Left / right", range(1 - (l.fileX ?? 0.5), 0, 1, 0.005, percent(1 - (l.fileX ?? 0.5)), (v) => update(l.id, { fileX: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { fileX: undefined }))}
-									{row("Up / down", range(1 - (l.fileY ?? 0.5), 0, 1, 0.005, percent(1 - (l.fileY ?? 0.5)), (v) => update(l.id, { fileY: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { fileY: undefined }))}
-									{row("Rotate", range(l.fileRotate ?? 0, -LAYOUT.fileRotate, LAYOUT.fileRotate, 1, `${l.fileRotate ?? 0}°`, (fileRotate) => update(l.id, { fileRotate: fileRotate || undefined })), () => update(l.id, { fileRotate: undefined }))}
 									<span className="text-[11px] text-foreground/55" title="It always fills its part, so it moves only where it is bigger than the part: make it bigger to move it both ways.">
 										Pause, then drag it. Bigger than the part to move it.
 									</span>
 									<button onClick={() => update(l.id, { fileZoom: undefined, fileX: undefined, fileY: undefined, fileRotate: undefined })} className={`self-start ${PLAIN_BUTTON}`}>
 										Fit and center
 									</button>
-								</>
-							)}
-							{l.file && (
-								// The picture as a background (coach 3 Dec): blurred and dimmed, as layout_file_backdrop does in the video.
-								<>
-									{row("Blur", range(l.fileBlur ?? 0, LAYOUT.fileBlur.min, LAYOUT.fileBlur.max, 1, `${l.fileBlur ?? 0}px`, (fileBlur) => update(l.id, { fileBlur: fileBlur || undefined })), () => update(l.id, { fileBlur: undefined }))}
-									{row("Dark", range(l.fileDark ?? 0, LAYOUT.fileDark.min, LAYOUT.fileDark.max, 0.05, percent(l.fileDark ?? 0), (fileDark) => update(l.id, { fileDark: fileDark || undefined })), () => update(l.id, { fileDark: undefined }))}
 								</>
 							)}
 							{l.file && l.media === "video" && (
@@ -409,6 +397,26 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 						<ToolGroup tone={1} title="When">
 							{row(ON_TIMELINE, <TimeRange id={l.id} start={l.start} end={l.end} total={total} clock={ruler} onChange={(patch) => update(l.id, patch)} />)}
 						</ToolGroup>
+						<FineTune note="Where you are in your part, moving and rotating the other part, blur">
+							<FinePart title="You in your part">
+							{(l.meZoom !== undefined || l.kind === "side") && row("Left / right", range(1 - l.meX, l.meZoom !== undefined ? 1 - LAYOUT.meRange.max : 0, l.meZoom !== undefined ? 1 - LAYOUT.meRange.min : 1, 0.005, percent(1 - l.meX), (v) => update(l.id, { meX: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { meX: LAYOUT.me.x }))}
+							{(l.meZoom !== undefined || l.kind !== "side") && row("Up / down", range(1 - l.meY, l.meZoom !== undefined ? 1 - LAYOUT.meRange.max : 0, l.meZoom !== undefined ? 1 - LAYOUT.meRange.min : 1, 0.005, percent(1 - l.meY), (v) => update(l.id, { meY: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { meY: LAYOUT.me.y }))}
+							</FinePart>
+							{l.file && (
+								<FinePart title="The other part">
+									{row("Left / right", range(1 - (l.fileX ?? 0.5), 0, 1, 0.005, percent(1 - (l.fileX ?? 0.5)), (v) => update(l.id, { fileX: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { fileX: undefined }))}
+									{row("Up / down", range(1 - (l.fileY ?? 0.5), 0, 1, 0.005, percent(1 - (l.fileY ?? 0.5)), (v) => update(l.id, { fileY: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { fileY: undefined }))}
+									{row("Rotate", range(l.fileRotate ?? 0, -LAYOUT.fileRotate, LAYOUT.fileRotate, 1, `${l.fileRotate ?? 0}°`, (fileRotate) => update(l.id, { fileRotate: fileRotate || undefined })), () => update(l.id, { fileRotate: undefined }))}
+								</FinePart>
+							)}
+							{l.file && (
+								// The picture as a background (coach 3 Dec): blurred and dimmed, as layout_file_backdrop does in the video.
+								<FinePart title="Blur and darken it">
+									{row("Blur", range(l.fileBlur ?? 0, LAYOUT.fileBlur.min, LAYOUT.fileBlur.max, 1, `${l.fileBlur ?? 0}px`, (fileBlur) => update(l.id, { fileBlur: fileBlur || undefined })), () => update(l.id, { fileBlur: undefined }))}
+									{row("Dark", range(l.fileDark ?? 0, LAYOUT.fileDark.min, LAYOUT.fileDark.max, 0.05, percent(l.fileDark ?? 0), (fileDark) => update(l.id, { fileDark: fileDark || undefined })), () => update(l.id, { fileDark: undefined }))}
+								</FinePart>
+							)}
+						</FineTune>
 
 					</div>
 				);

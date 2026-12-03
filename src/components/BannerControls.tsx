@@ -15,7 +15,7 @@ import { AppearanceCard } from "./AppearanceCard";
 import { BannerSample } from "./AppearanceSamples";
 import { type Format, FORMATS } from "@/lib/subtitle-style";
 import { SubtitlesCard, type SubtitlesHere } from "./SubtitlesCard";
-import { PICKED, TabGroup, ToolGroup } from "./ToolGroup";
+import { FinePart, FineTune, PICKED, TabGroup, ToolGroup } from "./ToolGroup";
 import { addToLibrary, clipLength, type LibraryItem } from "@/lib/media-library";
 import { FilePicker, PickedFile, useLibrary } from "./FilePicker";
 import { newClipSound } from "@/lib/clip-sound";
@@ -368,11 +368,11 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 		const at = middleOf(b);
 		const move = (patch: { x?: number; y?: number }) => update(b.id, { x: Math.round((patch.x ?? at.x) * 1000) / 1000, y: Math.round((patch.y ?? at.y) * 1000) / 1000 });
 		return (
-			<ToolGroup tone={3} title="Position">
+			<FinePart title="Position">
 				{range(b, "Left / right", at.x, 0.05, 0.95, 0.005, `${Math.round(at.x * 100)}%`, (x) => move({ x }), 0.5)}
 				{range(b, "Up / down", at.y, 0.03, 0.97, 0.005, `${Math.round(at.y * 100)}%`, (y) => move({ y }))}
 				<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>
-			</ToolGroup>
+			</FinePart>
 		);
 	};
 
@@ -417,9 +417,21 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 				/>
 			</ToolGroup>
 
-			<ToolGroup tone={1} title="Letters">
+			<ToolGroup tone={1} title="Colour & size">
 				{swatches(b, "Text", "ink", b.ink ?? bannerInk(b.color ?? brand))}
+				<label className="flex items-center gap-2 text-xs text-foreground/70">
+					<span className="w-16 shrink-0">Background</span>
+					<input type="checkbox" checked={!b.noBox} onChange={(e) => update(b.id, { noBox: e.target.checked ? undefined : true })} className="accent-blue-600" />
+					<span>{b.noBox ? "Off: letters only" : "On"}</span>
+				</label>
+				{!b.noBox && swatches(b, "Box colour", "color", b.color ?? brand)}
 				{range(b, "Size", b.scale ?? 1, BANNER_SCALE.min, BANNER_SCALE.max, 0.05, `${Math.round((b.scale ?? 1) * 100)}%`, (n) => update(b.id, { scale: n }), 1)}
+			</ToolGroup>
+			{transition(b)}
+			{subtitles && <SubtitlesCard item={b} subtitles={subtitles} tone={1} />}
+			<FineTune note="Position, line gap, rotate, align, stroke, box edges">
+				{position(b)}
+				<FinePart title="Letters">
 				{range(b, "Line gap", b.lineGap ?? 0, BANNER_LINE_GAP.min, BANNER_LINE_GAP.max, 2, String(b.lineGap ?? 0), (n) => update(b.id, { lineGap: n }), 0)}
 				{!(BANNER_ANIMS[b.anim ?? "fade"].roll || BANNER_ANIMS[b.anim ?? "fade"].unroll) && range(b, "Rotate", b.rotate ?? 0, BANNER_ROTATE.min, BANNER_ROTATE.max, 1, `${Math.round(b.rotate ?? 0)}°`, (n) => update(b.id, { rotate: n || undefined }), 0)}
 				<div className="flex items-center gap-2 text-xs text-foreground/70">
@@ -443,27 +455,19 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 						</button>
 					))}
 				</div>
-			</ToolGroup>
-
-			<ToolGroup tone={2} title="Stroke">
+				</FinePart>
+				<FinePart title="Stroke">
 				{range(b, "Stroke", b.stroke ?? 0, BANNER_STROKE.min, BANNER_STROKE.max, 0.5, b.stroke ? `${b.stroke}px` : "Off", (n) => update(b.id, { stroke: n > 0 ? n : undefined }), 0)}
 				{b.stroke ? swatches(b, "Colour", "strokeColor", b.strokeColor ?? "#000000") : <span className="text-[11px] text-foreground/55">The line round the letters is always round at the corners.</span>}
-			</ToolGroup>
-
-			<ToolGroup tone={3} title="Box">
-				<label className="flex items-center gap-2 text-xs text-foreground/70">
-					<span className="w-16 shrink-0">Background</span>
-					<input type="checkbox" checked={!b.noBox} onChange={(e) => update(b.id, { noBox: e.target.checked ? undefined : true })} className="accent-blue-600" />
-					<span>{b.noBox ? "Off: letters only" : "On"}</span>
-				</label>
-				{!b.noBox && swatches(b, "Box colour", "color", b.color ?? brand)}
-				{!b.noBox && range(b, "Padding", b.padding ?? BANNER.padding, BANNER_PADDING.min, BANNER_PADDING.max, 1, String(b.padding ?? BANNER.padding), (n) => update(b.id, { padding: n === BANNER.padding ? undefined : n }), BANNER.padding)}
-				{!b.noBox && range(b, "Corners", b.radius ?? 0, BANNER_RADIUS.min, BANNER_RADIUS.max, 2, String(b.radius ?? 0), (n) => update(b.id, { radius: n }), 0)}
-				{!b.noBox && range(b, "Opacity", b.opacity ?? 1, BANNER_OPACITY.min, BANNER_OPACITY.max, 0.05, `${Math.round((b.opacity ?? 1) * 100)}%`, (n) => update(b.id, { opacity: n }), 1)}
-			</ToolGroup>
-			{position(b)}
-			{transition(b)}
-			{subtitles && <SubtitlesCard item={b} subtitles={subtitles} tone={1} />}
+				</FinePart>
+				{!b.noBox && (
+					<FinePart title="Box">
+				{range(b, "Padding", b.padding ?? BANNER.padding, BANNER_PADDING.min, BANNER_PADDING.max, 1, String(b.padding ?? BANNER.padding), (n) => update(b.id, { padding: n === BANNER.padding ? undefined : n }), BANNER.padding)}
+				{range(b, "Corners", b.radius ?? 0, BANNER_RADIUS.min, BANNER_RADIUS.max, 2, String(b.radius ?? 0), (n) => update(b.id, { radius: n }), 0)}
+				{range(b, "Opacity", b.opacity ?? 1, BANNER_OPACITY.min, BANNER_OPACITY.max, 0.05, `${Math.round((b.opacity ?? 1) * 100)}%`, (n) => update(b.id, { opacity: n }), 1)}
+					</FinePart>
+				)}
+			</FineTune>
 		</div>
 	);
 
@@ -481,12 +485,16 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 			</ToolGroup>
 			<ToolGroup tone={3} title="Size">
 				{range(b, "Size", b.scale ?? 1, BANNER_SCALE.min, BANNER_SCALE.max, 0.05, `${Math.round((b.scale ?? 1) * 100)}%`, (n) => update(b.id, { scale: n }), 1)}
-				{range(b, "Opacity", b.opacity ?? 1, BANNER_OPACITY.min, BANNER_OPACITY.max, 0.05, `${Math.round((b.opacity ?? 1) * 100)}%`, (n) => update(b.id, { opacity: n }), 1)}
-				{range(b, "Rotate", b.rotate ?? 0, BANNER_ROTATE.min, BANNER_ROTATE.max, 1, `${Math.round(b.rotate ?? 0)}°`, (n) => update(b.id, { rotate: n || undefined }), 0)}
 			</ToolGroup>
-			{position(b)}
 			{transition(b)}
 			{subtitles && <SubtitlesCard item={b} subtitles={subtitles} tone={1} />}
+			<FineTune note="Position, see-through, rotate">
+				{position(b)}
+				<FinePart title="Look">
+				{range(b, "Opacity", b.opacity ?? 1, BANNER_OPACITY.min, BANNER_OPACITY.max, 0.05, `${Math.round((b.opacity ?? 1) * 100)}%`, (n) => update(b.id, { opacity: n }), 1)}
+				{range(b, "Rotate", b.rotate ?? 0, BANNER_ROTATE.min, BANNER_ROTATE.max, 1, `${Math.round(b.rotate ?? 0)}°`, (n) => update(b.id, { rotate: n || undefined }), 0)}
+				</FinePart>
+			</FineTune>
 		</div>
 	);
 

@@ -15,7 +15,7 @@ import { ClipTrim } from "./ClipTrim";
 import { TransitionCard } from "./FadeSwitches";
 import { SubtitlesCard, type SubtitlesHere } from "./SubtitlesCard";
 import { ConfirmDelete } from "./ConfirmDelete";
-import { PICKED, PLAIN_BUTTON, TabGroup, ToolGroup } from "./ToolGroup";
+import { FinePart, FineTune, PICKED, PLAIN_BUTTON, TabGroup, ToolGroup } from "./ToolGroup";
 import { type Clock, FINAL_CLOCK, ON_TIMELINE, rangeText, TimeRange } from "./TimeField";
 
 type Props = {
@@ -262,8 +262,6 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 							</div>
 							<span className="text-[11px] text-foreground/60">Pause, then drag the frame or its corner</span>
 							{row("Size", range(f.size, FRAME.size.min, FRAME.size.max, 0.01, percent(f.size), (size) => update(f.id, { size }), FRAME.size.start))}
-								{/* Rounded: a little round to a pill (coach 2 Dec). */}
-								{f.shape === "rounded" && row("Corners", range(f.round ?? FRAME.round.start, FRAME.round.min, FRAME.round.max, 0.01, percent((f.round ?? FRAME.round.start) / FRAME.round.max), (round) => update(f.id, { round }), FRAME.round.start))}
 						</ToolGroup>
 
 						<TabGroup
@@ -279,9 +277,6 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 								<>
 									<span className="text-[11px] text-foreground/60">Pause, then drag the dot in the middle of the frame</span>
 									{row("Zoom", range(f.zoom, FRAME.zoom.min, FRAME.zoom.max, 0.01, percent(f.zoom), (zoom) => update(f.id, { zoom }), FRAME.zoom.start))}
-									{/* meX / meY: the point of you in the frame's middle. Sliding right moves you right, so it goes down. */}
-									{row("Left / right", range(1 - f.meX, 1 - FRAME.meRange.max, 1 - FRAME.meRange.min, 0.005, percent(1 - f.meX), (v) => update(f.id, { meX: Math.round((1 - v) * 1000) / 1000 })), () => update(f.id, { meX: FRAME.me.x }))}
-									{row("Up / down", range(1 - f.meY, 1 - FRAME.meRange.max, 1 - FRAME.meRange.min, 0.005, percent(1 - f.meY), (v) => update(f.id, { meY: Math.round((1 - v) * 1000) / 1000 })), () => update(f.id, { meY: FRAME.me.y }))}
 									<button onClick={() => update(f.id, { meX: FRAME.me.x, meY: FRAME.me.y, zoom: f.size })} className={`self-start ${PLAIN_BUTTON}`}>
 										Center me
 									</button>
@@ -311,7 +306,6 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 									{f.back === "blur" && (
 										<>
 											{row("Blur", range(f.blur, 0, FRAME.blur.max, 1, `${f.blur}px`, (blur) => update(f.id, { blur }), FRAME.blur.start))}
-											{row("Darken", range(f.dim, 0, FRAME.dim.max, 0.05, percent(f.dim), (dim) => update(f.id, { dim }), FRAME.dim.start))}
 										</>
 									)}
 									{f.back === "color" && row("Color", swatches(BACK_COLORS, f.backColor, (backColor) => update(f.id, { backColor }), "Background color"))}
@@ -359,10 +353,6 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 													() => update(f.id, { backSize: backSizeFor(1, ratio, shape) }),
 												);
 											})()}
-											{row("Left / right", range(f.backX ?? 0, -FRAME.back.move, FRAME.back.move, 0.005, percent(f.backX ?? 0), (backX) => update(f.id, { backX })), () => update(f.id, { backX: 0 }))}
-											{row("Up / down", range(f.backY ?? 0, -FRAME.back.move, FRAME.back.move, 0.005, percent(f.backY ?? 0), (backY) => update(f.id, { backY })), () => update(f.id, { backY: 0 }))}
-											{row("Rotate", range(f.backRotate ?? 0, -FRAME.back.rotate, FRAME.back.rotate, 1, `${f.backRotate ?? 0}°`, (backRotate) => update(f.id, { backRotate: backRotate || undefined })), () => update(f.id, { backRotate: undefined }))}
-											{frameBackMoved(f) && row("Around", swatches(BACK_COLORS, f.backColor, (backColor) => update(f.id, { backColor }), "Color around the picture"))}
 										</>
 									)}
 									{f.back === "file" && f.file && (
@@ -386,20 +376,46 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 							)}
 						</TabGroup>
 
-						<ToolGroup tone={1} title="Border">
-							{row("Width", range(f.border, 0, FRAME.border.max, 1, `${f.border}px`, (border) => update(f.id, { border }), FRAME.border.start))}
-							{f.border > 0 && row("Color", swatches(BORDER_COLORS, f.borderColor, (borderColor) => update(f.id, { borderColor }), "Border color"))}
-						</ToolGroup>
-						{/* Position, then the fades, after the frame's own looks: the order every box keeps (coach 30 Nov). */}
-						<ToolGroup tone={2} title="Position">
-							{row("Left / right", range(f.x, FRAME.move.min, FRAME.move.max, 0.005, percent(f.x), (x) => update(f.id, { x })), () => update(f.id, { x: 0.5 }))}
-							{row("Up / down", range(f.y, FRAME.move.min, FRAME.move.max, 0.005, percent(f.y), (y) => update(f.id, { y })), () => update(f.id, { y: 0.42 }))}
-						</ToolGroup>
 						<TransitionCard item={f} onChange={(patch) => update(f.id, patch)} />
 						{subtitles && <SubtitlesCard item={f} subtitles={subtitles} tone={3} />}
 						<ToolGroup tone={1} title="When">
 							{row(ON_TIMELINE, <TimeRange id={f.id} start={f.start} end={f.end} total={total} clock={ruler} onChange={(patch) => update(f.id, patch)} />)}
 						</ToolGroup>
+						<FineTune note="Where the frame is, border, corners, where you are in it, background details">
+						{/* Position, then the fades, after the frame's own looks: the order every box keeps (coach 30 Nov). */}
+						<FinePart title="Where the frame is">
+							{row("Left / right", range(f.x, FRAME.move.min, FRAME.move.max, 0.005, percent(f.x), (x) => update(f.id, { x })), () => update(f.id, { x: 0.5 }))}
+							{row("Up / down", range(f.y, FRAME.move.min, FRAME.move.max, 0.005, percent(f.y), (y) => update(f.id, { y })), () => update(f.id, { y: 0.42 }))}
+						</FinePart>
+						<FinePart title="Border">
+							{row("Width", range(f.border, 0, FRAME.border.max, 1, `${f.border}px`, (border) => update(f.id, { border }), FRAME.border.start))}
+							{f.border > 0 && row("Color", swatches(BORDER_COLORS, f.borderColor, (borderColor) => update(f.id, { borderColor }), "Border color"))}
+						</FinePart>
+							{f.shape === "rounded" && (
+								<FinePart title="Corners">
+								{/* Rounded: a little round to a pill (coach 2 Dec). */}
+								{row("Corners", range(f.round ?? FRAME.round.start, FRAME.round.min, FRAME.round.max, 0.01, percent((f.round ?? FRAME.round.start) / FRAME.round.max), (round) => update(f.id, { round }), FRAME.round.start))}
+								</FinePart>
+							)}
+							<FinePart title="You in the frame">
+									{/* meX / meY: the point of you in the frame's middle. Sliding right moves you right, so it goes down. */}
+									{row("Left / right", range(1 - f.meX, 1 - FRAME.meRange.max, 1 - FRAME.meRange.min, 0.005, percent(1 - f.meX), (v) => update(f.id, { meX: Math.round((1 - v) * 1000) / 1000 })), () => update(f.id, { meX: FRAME.me.x }))}
+									{row("Up / down", range(1 - f.meY, 1 - FRAME.meRange.max, 1 - FRAME.meRange.min, 0.005, percent(1 - f.meY), (v) => update(f.id, { meY: Math.round((1 - v) * 1000) / 1000 })), () => update(f.id, { meY: FRAME.me.y }))}
+							</FinePart>
+							{f.back === "blur" && (
+								<FinePart title="Background">
+											{row("Darken", range(f.dim, 0, FRAME.dim.max, 0.05, percent(f.dim), (dim) => update(f.id, { dim }), FRAME.dim.start))}
+								</FinePart>
+							)}
+							{f.back === "file" && f.file && (
+								<FinePart title="The picture behind">
+											{row("Left / right", range(f.backX ?? 0, -FRAME.back.move, FRAME.back.move, 0.005, percent(f.backX ?? 0), (backX) => update(f.id, { backX })), () => update(f.id, { backX: 0 }))}
+											{row("Up / down", range(f.backY ?? 0, -FRAME.back.move, FRAME.back.move, 0.005, percent(f.backY ?? 0), (backY) => update(f.id, { backY })), () => update(f.id, { backY: 0 }))}
+											{row("Rotate", range(f.backRotate ?? 0, -FRAME.back.rotate, FRAME.back.rotate, 1, `${f.backRotate ?? 0}°`, (backRotate) => update(f.id, { backRotate: backRotate || undefined })), () => update(f.id, { backRotate: undefined }))}
+											{frameBackMoved(f) && row("Around", swatches(BACK_COLORS, f.backColor, (backColor) => update(f.id, { backColor }), "Color around the picture"))}
+								</FinePart>
+							)}
+						</FineTune>
 
 					</div>
 				))}
