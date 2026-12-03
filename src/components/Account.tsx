@@ -1,7 +1,7 @@
 "use client";
 
 import type { User } from "@supabase/supabase-js";
-import { BookA, FolderOpen, Images, MessageSquare, Palette, Plus } from "lucide-react";
+import { BookA, FolderOpen, Images, MessageSquare, Plus, Stamp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HomeLogo } from "@/components/HomeLogo";
@@ -62,7 +62,7 @@ const NAV = [
 	["/upload", "New video", Plus],
 	["/projects", "My projects", FolderOpen],
 	["/words", "My words", BookA],
-	["/brand", "Brand Kits", Palette],
+	["/brand", "Logos", Stamp],
 	["/files", "My files", Images],
 ] as const;
 export function AccountBar({ user, short = false }: { user: User; short?: boolean }) {

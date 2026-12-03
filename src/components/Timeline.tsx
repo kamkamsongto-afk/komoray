@@ -11,6 +11,7 @@ import { duplicateOf, pasteOf, spotInside } from "@/lib/layers";
 import { fitInRow, type LaneGroup, packRows, rowIsFree, type RowMemo, saveRows } from "@/lib/lane-rows";
 import { LAYOUT, layoutName, type VideoLayout } from "@/lib/layout";
 import type { TakeGroup } from "@/lib/takes";
+import { roomFrames } from "@/lib/topics";
 import { addSplits, FPS, pieceAt, type Segment, toOutSeconds, totalFrames } from "@/lib/timeline";
 import type { SubtitleSpot } from "@/lib/subtitle-style";
 import { loadPeaks, PEAKS_PER_SECOND } from "@/lib/waveform";
@@ -116,7 +117,7 @@ const LANE_LOOK: Record<LookKind, { edge: string; body: string; picked: string; 
 const lookOf = (item: LaneItem) =>
 	LANE_LOOK[item.kind === "insert" && item.clip ? "clip" : item.kind === "banner" && item.media ? (item.media === "video" ? "bannerClip" : "bannerPic") : item.kind];
 // Which kind of rows each strip goes in (lib/lane-rows.ts: rows stay put, strips never overlap in a row).
-const GROUP_OF: Record<LaneKind, LaneGroup> = { banner: "banner", graphic: "graphic", text: "cutout", insert: "cutout", frame: "frame", layout: "layout" };
+const GROUP_OF: Record<LaneKind, LaneGroup> = { banner: "all", graphic: "all", text: "all", insert: "all", frame: "all", layout: "all" };
 
 // Heights, px: time ruler, sentence chips, waveform (the zoom strip lies on top of it while it shows).
 const RULER = 22;
@@ -131,7 +132,7 @@ const LANE_ROW = 28; // one row of things shown over the video (banners, later g
 const SCROLL_EDGE_PX = 40; // dragging a strip this close to the timeline's edge scrolls it
 const SCROLL_SPEED_PX = 12; // per frame
 const LANE_MAX_ROWS = 5; // more rows than this scroll up and down under the waveform (coach, 17 Nov: the rows pushed the timeline off the screen); fewer on a low screen (rowsMost)
-const BEFORE = 3; // seconds: Shift+S or ← goes back to this long before what is picked (coach 2 Dec)
+const BEFORE = 2; // seconds: Shift+S or ← goes back to this long before what is picked (coach 2 Dec)
 const SMALL_ROWS = "komoray.timelineOneRow"; // remembers that the rows of strips are folded to one
 
 const CHIP_GAP = 0.7; // a pause this long (seconds) starts a new chip
@@ -272,6 +273,7 @@ export function Timeline({
 		}
 	};
 	const toggleRows = () => {
+		setUserRows(null);
 		setOneRow(!oneRow);
 		try {
 			localStorage.setItem(SMALL_ROWS, oneRow ? "0" : "1");
@@ -343,7 +345,8 @@ export function Timeline({
 		const firstRow = {} as Record<LaneGroup, number>;
 		const rowCount = {} as Record<LaneGroup, number>;
 		let next = 0;
-		for (const [group, items] of lists) {
+		// Every kind in one set of rows (coach 3 Dec): a strip may go to any row where it fits.
+		for (const [group, items] of [["all", lists.flatMap(([, list]) => list)] as [LaneGroup, LaneItem[]]]) {
 			const packed = packRows(items, group, next, memo);
 			firstRow[group] = next;
 			rowCount[group] = packed.length ? Math.max(...packed.map((p) => p.row)) + 1 - next : 0;
@@ -363,10 +366,34 @@ export function Timeline({
 	const [trimNote, setTrimNote] = useState<{ id: string; side: "start" | "end"; at: number } | null>(null);
 	const laneRows = lane.placed.length ? Math.max(...lane.placed.map((l) => l.row)) + 1 : 0;
 	const laneHeight = laneRows * LANE_ROW + (laneRows ? 2 : 0);
-	const rowsShown = oneRow ? 1 : Math.max(1, Math.min(LANE_MAX_ROWS, rowsMost));
+	// userRows: as many rows as the corner grip was dragged to (coach 3 Dec), over the folded and the usual number.
+	const [userRows, setUserRows] = useState<number | null>(null);
+	const rowsShown = userRows !== null ? Math.max(1, Math.min(userRows, laneRows)) : oneRow ? 1 : Math.max(1, Math.min(LANE_MAX_ROWS, rowsMost));
 	const laneShown = Math.min(laneHeight, rowsShown * LANE_ROW + 2); // the rest scrolls
+	// The grip at the rows' bottom right corner: drag down for more rows to see at once, up for fewer.
+	const startRowsDrag = (e: PointerEvent<HTMLElement>) => {
+		e.preventDefault();
+		e.stopPropagation();
+		const y0 = e.clientY;
+		const from = rowsShown;
+		const move = (ev: globalThis.PointerEvent) => setUserRows(Math.max(1, Math.min(laneRows, Math.round(from + (ev.clientY - y0) / LANE_ROW))));
+		const stop = () => {
+			window.removeEventListener("pointermove", move);
+			window.removeEventListener("pointerup", stop);
+			window.removeEventListener("pointercancel", stop);
+		};
+		window.addEventListener("pointermove", move);
+		window.addEventListener("pointerup", stop);
+		window.addEventListener("pointercancel", stop);
+	};
 	// The strip clicked on the timeline: highlighted, and Delete removes it (coach, 6 Nov: no trip back to the box's ×).
 	const [pickedItem, setPickedItem] = useState<string | null>(null);
+	// Several strips at once (coach 3 Dec): Shift+click adds or takes one off, a drag over empty rows rings the ones it
+	// touches. Then they move together, and Delete removes them with one question. Left empty: one (or none) as before.
+	const [multi, setMulti] = useState<string[]>([]);
+	const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+	const [removingMany, setRemovingMany] = useState<LaneItem[] | null>(null);
+	const marq = useRef<{ x: number; y: number; moved: boolean; base: string[] } | null>(null);
 	// Picked in the Banners or Cutout box: picked here too (set while drawing, as the boxes do with focus).
 	const [seenReveal, setSeenReveal] = useState(revealed);
 	if (revealed !== seenReveal) {
@@ -383,6 +410,24 @@ export function Timeline({
 			else if (item.kind === "frame") onFramesChange(apply(frames));
 			else if (item.kind === "layout") onLayoutsChange(apply(layouts));
 			else onCutoutChange({ ...cutoutLayers, inserts: apply(cutoutLayers.inserts) });
+		},
+		[banners, graphics, cutoutLayers, frames, layouts, onBannersChange, onGraphicsChange, onCutoutChange, onFramesChange, onLayoutsChange],
+	);
+	// Several strips changed in one go (a null patch removes it): every list is rewritten once, from what it is now.
+	const changeMany = useCallback(
+		(entries: [LaneItem, ItemPatch | null][]) => {
+			const patches = new Map(entries.map(([item, patch]) => [item.id, patch]));
+			const kinds = new Set(entries.map(([item]) => item.kind));
+			const apply = <T extends { id: string }>(list: T[]) => list.flatMap((x) => (patches.has(x.id) ? (patches.get(x.id) ? [{ ...x, ...patches.get(x.id) }] : []) : [x]));
+			if (kinds.has("banner")) onBannersChange(apply(banners));
+			// A Topics list's Make room (a Frame Me or Cutout item, roomFrames) follows the list here too: the page does it for
+			// graphics alone, but the frames or Cutout sent next would put the old ones back (agent review 3 Dec).
+			const nextGraphics = kinds.has("graphic") ? apply(graphics) : null;
+			const room = <F extends { id: string; start: number; end: number }>(list: F[]) => (nextGraphics ? (roomFrames(list, nextGraphics) ?? list) : list);
+			if (nextGraphics) onGraphicsChange(nextGraphics);
+			if (kinds.has("text") || kinds.has("insert")) onCutoutChange({ ...cutoutLayers, texts: room(apply(cutoutLayers.texts)), inserts: apply(cutoutLayers.inserts) });
+			if (kinds.has("frame")) onFramesChange(room(apply(frames)));
+			if (kinds.has("layout")) onLayoutsChange(apply(layouts));
 		},
 		[banners, graphics, cutoutLayers, frames, layouts, onBannersChange, onGraphicsChange, onCutoutChange, onFramesChange, onLayoutsChange],
 	);
@@ -466,6 +511,16 @@ export function Timeline({
 	const startItemDrag = (e: PointerEvent<HTMLElement>, b: LaneItem, resize: false | "start" | "end", keepRow = false) => {
 		e.stopPropagation();
 		e.preventDefault();
+		// Shift+click on a strip's body: in or out of the group, nothing opens (coach 3 Dec).
+		if (e.shiftKey && !resize && !keepRow) {
+			const base = multi.length ? multi : pickedItem ? [pickedItem] : [];
+			const next = base.includes(b.id) ? base.filter((id) => id !== b.id) : [...base, b.id];
+			setMulti(next.length > 1 ? next : []);
+			setPickedItem(next.length > 1 ? null : (next[0] ?? null));
+			setSelection(null);
+			return;
+		}
+		if (!resize && !keepRow && multi.length > 1 && multi.includes(b.id)) return startGroupDrag(e);
 		const outAt = (clientX: number) => toOutSeconds(timeAt(xAt(clientX)), segments);
 		const grab = outAt(e.clientX) - b.start;
 		const seconds = b.end - b.start;
@@ -553,6 +608,7 @@ export function Timeline({
 			window.removeEventListener("pointercancel", stop);
 			setTrimNote(null);
 			setPickedItem(b.id);
+			setMulti([]);
 			setSelection(null);
 			if (moved) return;
 			if (b.kind === "banner") onOpenBanners(b.id);
@@ -563,6 +619,48 @@ export function Timeline({
 			// Into it, not at its very start where it is still fading in (coach, 17 Nov), and not moved at all if the
 			// playhead is already well inside it.
 			onSeek(toSource(spotInside(b.start, b.end, toOutSeconds(timeRef.current ?? 0, segments))));
+		};
+		window.addEventListener("pointermove", move);
+		window.addEventListener("pointerup", stop);
+		window.addEventListener("pointercancel", stop);
+	};
+	// The group dragged by one of its strips: all slide by the same time, as far as every one of them is free (never into a
+	// strip that is not in the group, never past the video's ends). Rows stay as they are.
+	const startGroupDrag = (e: PointerEvent<HTMLElement>) => {
+		const ids = new Set(multi);
+		const members = lane.placed.map((p) => p.item).filter((i) => ids.has(i.id));
+		const free = (m: LaneItem) => {
+			const me = rowMemo.get(m.id);
+			let from = 0;
+			let to = total;
+			if (!me) return { from, to };
+			for (const [other, o] of rowMemo) {
+				if (ids.has(other) || o.group !== me.group || o.row !== me.row) continue;
+				if (o.end <= m.start + 1e-6) from = Math.max(from, o.end);
+				else if (o.start >= m.end - 1e-6) to = Math.min(to, o.start);
+			}
+			return { from, to };
+		};
+		const gaps = members.map((m) => [m, free(m)] as const);
+		const lo = Math.max(...gaps.map(([m, g]) => g.from - m.start));
+		const hi = Math.min(...gaps.map(([m, g]) => g.to - m.end));
+		const outAt = (clientX: number) => toOutSeconds(timeAt(xAt(clientX)), segments);
+		const grab = outAt(e.clientX);
+		const startX = e.clientX;
+		let moved = false;
+		let last = 0;
+		const move = (ev: globalThis.PointerEvent) => {
+			if (!moved && Math.abs(ev.clientX - startX) < DRAG_PX) return;
+			moved = true;
+			const d = lo > hi ? 0 : Math.round(Math.min(hi, Math.max(lo, outAt(ev.clientX) - grab)) * 10) / 10;
+			if (d === last) return;
+			last = d;
+			changeMany(members.map((m) => [m, { start: Math.round((m.start + d) * 10) / 10, end: Math.round((m.end + d) * 10) / 10 }]));
+		};
+		const stop = () => {
+			window.removeEventListener("pointermove", move);
+			window.removeEventListener("pointerup", stop);
+			window.removeEventListener("pointercancel", stop);
 		};
 		window.addEventListener("pointermove", move);
 		window.addEventListener("pointerup", stop);
@@ -898,6 +996,14 @@ export function Timeline({
 		// (coach, 17 Nov: just missing a strip picked a stretch of the video, and Make this part came up instead).
 		if (e.clientY - el.getBoundingClientRect().top >= height) {
 			setPickedItem(null);
+			// A drag over the rows rings the strips it touches (coach 3 Dec); with Shift, on top of the ones already ringed.
+			marq.current = { x: xAt(e.clientX), y: e.clientY - box.top + el.scrollTop, moved: false, base: e.shiftKey ? multi : [] };
+			if (!e.shiftKey) setMulti([]);
+			try {
+				e.currentTarget.setPointerCapture(e.pointerId);
+			} catch {
+				// the press still works while it stays over the timeline
+			}
 			return;
 		}
 		follow.current = false;
@@ -916,6 +1022,26 @@ export function Timeline({
 		if (kind === "scrub") onSeek(timeAt(x));
 	};
 	const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+		const m = marq.current;
+		const bar = scrollRef.current;
+		if (m && bar) {
+			const x = xAt(e.clientX);
+			const y = e.clientY - bar.getBoundingClientRect().top + bar.scrollTop;
+			if (!m.moved && Math.hypot(x - m.x, y - m.y) < DRAG_PX) return;
+			m.moved = true;
+			const rect = { x0: Math.min(m.x, x), y0: Math.min(m.y, y), x1: Math.max(m.x, x), y1: Math.max(m.y, y) };
+			setMarquee(rect);
+			const hit = lane.placed
+				.filter(({ item, row }) => {
+					const left = xOf(toSource(item.start));
+					const right = Math.max(left + 36, xOf(toSource(item.end)));
+					const top = height + row * LANE_ROW;
+					return left < rect.x1 && right > rect.x0 && top < rect.y1 && top + LANE_ROW - 2 > rect.y0;
+				})
+				.map((l) => l.item.id);
+			setMulti([...new Set([...m.base, ...hit])]);
+			return;
+		}
 		const p = press.current;
 		const x = xAt(e.clientX);
 		if (!p) {
@@ -942,6 +1068,17 @@ export function Timeline({
 		const tap = touchTap.current;
 		touchTap.current = null;
 		if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < DRAG_PX) onLeaveItem?.();
+		const m = marq.current;
+		if (m) {
+			marq.current = null;
+			setMarquee(null);
+			// One touched: it is simply picked (its box opens only when it is clicked). None: nothing is picked.
+			if (multi.length === 1) {
+				setPickedItem(multi[0]);
+				setMulti([]);
+			}
+			return;
+		}
 		const p = press.current;
 		press.current = null;
 		follow.current = true;
@@ -1035,6 +1172,20 @@ export function Timeline({
 		document.addEventListener("keydown", onKey);
 		return () => document.removeEventListener("keydown", onKey);
 	}, [pickedItem, lane, removeItem, duplicateItem, copyItem]);
+	// With a group ringed: Delete asks once for all of them, Esc lets them go.
+	useEffect(() => {
+		if (multi.length < 2) return;
+		const onKey = (e: KeyboardEvent) => {
+			if ((e.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable='true']")) return;
+			if (e.key === "Escape") setMulti([]);
+			else if ((e.key === "Delete" || e.key === "Backspace") && window.getSelection()?.isCollapsed !== false) {
+				e.preventDefault();
+				setRemovingMany(lane.placed.map((p) => p.item).filter((i) => multi.includes(i.id)));
+			}
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, [multi, lane]);
 	// Ctrl+V (⌘V): what was copied, where the playhead is. Not while typing in a box: there it pastes text, as always.
 	useEffect(() => {
 		if (!copied) return;
@@ -1064,7 +1215,7 @@ export function Timeline({
 		return () => document.removeEventListener("keydown", onKey);
 	}, [selection, cutPicked]);
 
-	// Shift+S or ← (coach 2 Dec): the blue line goes 3 s before the strip being worked on (or the picked stretch, or
+	// Shift+S or ← (coach 2 Dec): the blue line goes 2 s before the strip being worked on (or the picked stretch, or
 	// where it is now), so Space plays the result at once, without dragging the tool box out of the way. Shift+S by the
 	// key's place (e.code), so it works with a Thai keyboard too. ← is left to sliders, lists and the like while one is
 	// in use. Afterwards nothing keeps the keyboard, or Space would press the button last used instead of playing.
@@ -1148,6 +1299,11 @@ export function Timeline({
 				{copyNote && (
 					<span role="status" className="rounded-md bg-blue-600/10 px-2 py-0.5 text-xs text-foreground/80">
 						{copyNote}
+					</span>
+				)}
+				{multi.length > 1 && (
+					<span role="status" className="rounded-md bg-blue-600/10 px-2 py-0.5 text-xs text-foreground/80">
+						{multi.length} strips picked: drag one to move them all, Delete removes them, Esc lets go.
 					</span>
 				)}
 				{selection && picked ? (
@@ -1564,11 +1720,12 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 						const x0 = xOf(toSource(b.start));
 						const x1 = Math.max(x0 + 36, xOf(toSource(b.end))); // room for both ends and a bit to grab
 						const picked = pickedItem === b.id;
+						const ringed = picked || multi.includes(b.id);
 						const look = lookOf(b);
 						return (
 							<div
 								key={`${b.kind}-${b.id}`}
-								className={`absolute ${trimNote?.id === b.id ? "z-[4]" : "z-[1]"} flex rounded ${picked ? `ring-[3px] ${look.ring} ring-offset-1 ring-offset-background` : ""}`}
+								className={`absolute ${trimNote?.id === b.id ? "z-[4]" : "z-[1]"} flex rounded ${ringed ? `ring-[3px] ${look.ring} ring-offset-1 ring-offset-background` : ""}`}
 								style={{ left: x0, width: x1 - x0 - 1, top: height + row * LANE_ROW, height: LANE_ROW - 2 }}
 							>
 								{/* Ends 10 px wide with a grip line, so they can be found and held (coach, 17 Nov: 6 px was too fiddly). */}
@@ -1621,6 +1778,7 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 							</div>
 						);
 					})}
+					{marquee && <div aria-hidden className="pointer-events-none absolute z-[5] border border-blue-600 bg-blue-600/15" style={{ left: marquee.x0, top: marquee.y0, width: marquee.x1 - marquee.x0, height: marquee.y1 - marquee.y0 }} />}
 					{/* The playhead and the picked stretch's edges carried on down through every row of strips, so a strip's
 					    edge can be lined up with them (coach 20 Nov). */}
 					{laneRows > 0 && (
@@ -1634,6 +1792,20 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 			</div>
 			</div>
 
+			{laneRows > 1 && (
+				<span
+					role="separator"
+					aria-orientation="horizontal"
+					aria-label="Drag to show more or fewer rows of strips"
+					title="Drag down to see more rows at once, up for fewer"
+					onPointerDown={startRowsDrag}
+					className="absolute right-0.5 bottom-0.5 z-[6] flex h-4 w-4 cursor-ns-resize touch-none items-end justify-end text-foreground/50 hover:text-foreground"
+				>
+					<svg viewBox="0 0 10 10" className="h-3 w-3" aria-hidden>
+						<path d="M9 2 2 9M9 6 6 9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" fill="none" />
+					</svg>
+				</span>
+			)}
 			{group && openGroup !== null && (
 				<div
 					className="absolute bottom-full z-10 mb-2 w-[min(28rem,calc(100%-1rem))] rounded-lg border border-foreground/15 bg-background p-3 shadow-xl"
@@ -1677,6 +1849,17 @@ It takes a little while. You can keep editing meanwhile, and the whole video you
 					</ul>
 					<p className="mt-2 text-xs text-foreground/50">The takes you don&apos;t keep are cut. Ctrl+Z undoes.</p>
 				</div>
+			)}
+			{removingMany && (
+				<ConfirmDelete
+					name={`these ${removingMany.length} strips`}
+					onCancel={() => setRemovingMany(null)}
+					onConfirm={() => {
+						changeMany(removingMany.map((i) => [i, null]));
+						setRemovingMany(null);
+						setMulti([]);
+					}}
+				/>
 			)}
 			{removing && (
 				<ConfirmDelete

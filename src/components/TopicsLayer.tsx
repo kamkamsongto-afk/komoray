@@ -2,7 +2,7 @@
 
 import { svgPath } from "@/lib/graphic-shapes";
 import type { Graphic } from "@/lib/graphics";
-import { type TopicsGraphic, topicsFrame } from "@/lib/topics";
+import { GLOW_SIGMA, TOPICS, topicLetters, type TopicsGraphic, topicsFrame, typedCount, typedLetter } from "@/lib/topics";
 
 type Face = { family: string; weight: number; em: number };
 
@@ -16,7 +16,21 @@ export function TopicsLayer({ graphics, time, width, height, face }: { graphics:
 	return (
 		<div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
 			<svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} style={{ position: "absolute", left: 0, top: 0, overflow: "hidden" }}>
-				{frames.flatMap((f) => f.shapes.map((s) => <path key={`${f.id}-${s.id}`} d={svgPath([s.points])} fill={s.color} fillOpacity={s.opacity} />))}
+				{frames.flatMap((f) =>
+					f.shapes.map((s) =>
+						s.blur ? (
+							// Glow: soft, as libass blurs it (\blur), the blur reaching well outside the shape.
+							<g key={`${f.id}-${s.id}`}>
+								<filter id={`tb-${f.id}-${s.id}`} x="-100%" y="-100%" width="300%" height="300%">
+									<feGaussianBlur stdDeviation={s.blur * GLOW_SIGMA} />
+								</filter>
+								<path d={svgPath([s.points])} fill={s.color} fillOpacity={s.opacity} filter={`url(#tb-${f.id}-${s.id})`} />
+							</g>
+						) : (
+							<path key={`${f.id}-${s.id}`} d={svgPath([s.points])} fill={s.color} fillOpacity={s.opacity} />
+						),
+					),
+				)}
 			</svg>
 			{frames.flatMap((f) =>
 				f.texts.map((t) => {
@@ -36,9 +50,12 @@ export function TopicsLayer({ graphics, time, width, height, face }: { graphics:
 								lineHeight: `${t.size}px`,
 								color: t.color,
 								opacity: t.opacity,
+								// A box round the letters (Peak's labels): drawn as render.py draws it, the fill and then a line inside its edge.
+								...(t.box && { padding: `${t.box.padY}px ${t.box.padX}px`, background: hexAlpha(t.box.fill, t.box.solid), boxShadow: `inset 0 0 0 ${t.box.thick}px ${t.box.line}` }),
 							}}
 						>
-							{t.text}
+							{/* Type in: every letter there from the start (so the row sits where it will), each showing as it is typed. */}
+							{t.type ? <Typed text={t.text} type={t.type} size={t.size} color={t.color} /> : t.text}
 						</div>
 					);
 					return t.clip ? (
@@ -53,3 +70,25 @@ export function TopicsLayer({ graphics, time, width, height, face }: { graphics:
 		</div>
 	);
 }
+
+// A text being typed in (Type in): every letter there from the start (so the row sits where it will), each showing as it is
+// typed, and the cursor after the letters shown: as wide and tall as render.py's inline drawing, standing on the baseline.
+function Typed({ text, type, size, color }: { text: string; type: [number, number, number]; size: number; color: string }) {
+	const letters = topicLetters(text);
+	const at = type[2] ? typedCount(type, letters.length) : -1;
+	const cursor = <span key="cursor" style={{ display: "inline-block", width: size * TOPICS.type.caretWide, height: size * TOPICS.type.caretTall, background: color, verticalAlign: "baseline" }} />;
+	return (
+		<>
+			{letters.map((c, k) => (
+				<span key={k}>
+					{k === at && cursor}
+					<span style={{ opacity: typedLetter(type, k) }}>{c}</span>
+				</span>
+			))}
+			{at === letters.length && cursor}
+		</>
+	);
+}
+
+// #RRGGBB at this solidness, as a CSS colour.
+const hexAlpha = (hex: string, solid: number) => `rgba(${[0, 1, 2].map((k) => parseInt(hex.slice(1 + 2 * k, 3 + 2 * k), 16)).join(", ")}, ${solid})`;

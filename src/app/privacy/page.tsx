@@ -7,7 +7,7 @@ const CONTACT = "info@komoray.com";
 
 export default function PrivacyPage() {
 	return (
-		<LegalPage title="Privacy Policy" updated="December 1, 2026">
+		<LegalPage title="Privacy Policy" updated="December 4, 2026">
 			<p>
 				Komoray is an AI studio for talking-head creators. You upload a video, we cut the silences, add subtitles and give you
 				back a finished video. This page explains what we collect to do that, who helps us, and how long we keep it.
@@ -62,8 +62,10 @@ export default function PrivacyPage() {
 					</ul>
 				</li>
 				<li>
-					<strong>Your Brand Kit:</strong> the subtitle look you save (style, font, color), the channel name you type and the font
-					file you upload, if any, so your next videos start with it. Only your videos use your font.
+					<strong>Your Logos and Templates:</strong> the logos you save, and the Templates you save (a whole look: the subtitle style and
+					font, and the banners, lists, pointers, frames and layouts on the video, with their words and times; pictures, clips and
+					fonts stay in My files, and a Template only points to them), so your next videos start with them. Only your videos use
+					your font.
 				</li>
 				<li>
 					<strong>Your plan and payments:</strong> if you buy a plan, Polar (below) takes the payment. To open the checkout we give
@@ -139,9 +141,33 @@ export default function PrivacyPage() {
 					Your words stay with your account, so they keep working on your next videos. You can see, download and remove them at any
 					time on the My words page.
 				</li>
-				<li>Your Brand Kit stays with your account. You can change it any time on the Brand Kit page.</li>
+				<li>Your Logos and Templates stay with your account. You can change your Logos any time on the Logos page, and your Templates in the Templates box of the AI studio.</li>
 				<li>Shared word fixes are kept for as long as Komoray runs, without your name. If you want the ones you shared taken out, email us.</li>
-				<li>Your account stays until you ask us to delete it. Deleting your account also deletes your words and your Brand Kit.</li>
+				<li>Your account stays until you ask us to delete it. Deleting your account also deletes your words, your Logos and your Templates.</li>
+			</ul>
+
+			{/* Wording approved by the coach, 4 Dec 2026. Checked against the code: ai_keys keeps a revoked key's row (004), the
+			    undo history is ai-undo.json in the video's folder, wishes are ai_wishes (005); both tables go with the account. */}
+			<h2>AI Connection &amp; Privacy</h2>
+			<ul>
+				<li>
+					<strong>What we collect:</strong> Your AI keys are stored in a one-way hashed form that can&apos;t be used to recover the
+					original key, along with the first few characters so you can tell your keys apart. We also record when each key was last
+					used. When your AI can&apos;t do something you asked for, it may pass on your request and what it offered instead, to help
+					us understand what to build next.
+				</li>
+				<li>
+					<strong>Who helps us:</strong> The AI service you choose to connect. When your AI asks Komoray to work on your video, we
+					provide the information it needs, such as your script, video names and dates, and what&apos;s already on the video (like
+					banners and lists). Your original video and audio files are not sent to that AI service. The AI provider handles any
+					information it receives under its own terms and privacy policy. This is a service you choose and use independently, not
+					an AI service provided by Komoray.
+				</li>
+				<li>
+					<strong>How long:</strong> A key stops working as soon as you revoke it. Its record stays, so you can see when it was last
+					used, until you delete your Komoray account. The history of your AI&apos;s recent changes (kept so they can be undone)
+					stays with the video and is deleted with it. Requests your AI passed on are kept until you delete your account.
+				</li>
 			</ul>
 
 			<h2>Your choices</h2>

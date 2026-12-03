@@ -63,6 +63,7 @@ image = (
                 ("krub", "Krub-SemiBold.ttf"),
                 ("kodchasan", "Kodchasan-SemiBold.ttf"),
                 ("trirong", "Trirong-SemiBold.ttf"),
+                ("trirong", "Trirong-Italic.ttf"),  # a banner's slanted words (SLANT_FONT)
                 ("maitree", "Maitree-SemiBold.ttf"),
                 ("bangers", "Bangers-Regular.ttf"),
                 ("pacifico", "Pacifico-Regular.ttf"),
@@ -401,7 +402,9 @@ BANNER_ANIMS = {
     "slideSide": {"fade_in": True, "slide": (-300, 0)},
     "pulse": {"fade_in": True},
     "rollUp": {"fade_in": False},  # travels up the whole screen while it shows (bannerRoll in banners.ts); banner_motion's roll
+    "unroll": {"fade_in": False},  # opens from its left edge (bannerReveal in banners.ts); banner_events adds the clip and the roll
 }
+UNROLL = {"seconds": 0.7, "margin": 16}  # UNROLL in banners.ts
 SLIDE_MS = 320
 PULSE_MS = 450
 # Where each banner place starts, share of the video's height, per shape (BANNER_TOP in banners.ts).
@@ -564,6 +567,22 @@ def text_width(text: str, style: dict, size: float, spacing: int = 0, cyrillic: 
     return advance / upem * size / height + spacing * clusters
 
 
+def font_width(face: tuple[str, float], text: str, size: float) -> float:
+    """How wide libass draws `text` in this font file (its height in ems), px at `size` (text_width, for a file)."""
+    import uharfbuzz as hb
+
+    path, height = face
+    if path not in _shapers:
+        blob = hb.Face(hb.Blob.from_file_path(path))
+        _shapers[path] = (hb.Font(blob), blob.upem)
+    font, upem = _shapers[path]
+    buffer = hb.Buffer()
+    buffer.add_str(text)
+    buffer.guess_segment_properties()
+    hb.shape(font, buffer)
+    return sum(p.x_advance for p in buffer.glyph_positions) / upem * size / height
+
+
 def rounded_box(w: float, h: float, radius: float) -> str:
     """A box with round corners, as an ASS drawing starting at its top left."""
     w, h = round(w), round(h)
@@ -688,6 +707,22 @@ def banner_frames(b, rows, looks, box, fill_colour, ink, centre, box_middle, mid
     return events
 
 
+SLANT_FONT = ("Trirong", 1.734, "Trirong-Italic.ttf", 30)  # SLANT_FONT in src/lib/slant.ts: its name, height in ems, file, longest
+
+
+def slant_parts(line: str, slant: str) -> list[tuple[str, bool]]:
+    """slantParts in slant.ts: a line cut where its slanted words start and end (their first place, big or small letters
+    alike where that keeps the length); a line with Russian-style letters left whole."""
+    s = (slant or "").strip()
+    if not s or re.search("[Ѐ-ԯ]", line):
+        return [(line, False)]
+    same = len(line.lower()) == len(line) and len(s.lower()) == len(s)
+    at = line.lower().find(s.lower()) if same else line.find(s)
+    if at < 0:
+        return [(line, False)]
+    return [(text, lean) for text, lean in ((line[:at], False), (line[at:at + len(s)], True), (line[at + len(s):], False)) if text]
+
+
 def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16", own_font: bool = False, style: dict | None = None) -> list[str]:
     """Each banner's rows, as a box and its letters: in its place, or with its middle where it was dragged
     (x, y: share of the width / height), at its size (scale), arriving as picked (anim). Everything was
@@ -719,6 +754,7 @@ def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16"
             key = picked if picked in FONTS else "kanit"
             row_style, row_own, name = {**style, "font": key}, False, FONTS[key]
         size = min(BANNER_SCALE[1], max(BANNER_SCALE[0], float(b.get("scale") or 1)))
+        slant = ass_text(str(b.get("slant") or "")).strip()[: SLANT_FONT[3]].strip()  # readBanners: cleaned, at most SLANT_FONT's longest
         sub = ass_text(str(b.get("sub", ""))).strip()
         rows = [(line, BANNER["size"]) for line in lines] + ([(sub, BANNER["sub_size"])] if sub else [])
         # Smaller by itself when its rows would not fit the screen; Size then works on top of that (banner_fit).
@@ -750,15 +786,18 @@ def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16"
         # Roll up: the whole box from just below the screen to just above it (bannerRoll). It is not turned: ASS would turn
         # it round a point that stays put while the words move.
         roll = (height - top, -tall - top) if b.get("anim") == "rollUp" else None
-        if roll:
-            turn = 0.0
+        unrolling = b.get("anim") == "unroll"
+        if roll or unrolling:
+            turn = 0.0  # Unroll is not turned either: the clip is a straight rectangle
         # Turned (rotate): every part turns round the box's middle. ASS turns anticlockwise, the preview clockwise, hence the minus.
         spin = f"\\org({centre:.1f},{box_middle:.1f})\\frz{-turn:g}" if turn else ""
         middles, at = [], top + pad_y
         for row_height in heights:
             middles.append(at + row_height / 2)
             at += row_height + gap
-        widths = [text_width(row_text, row_style, row_size * size) for row_text, row_size in rows]
+        # Its slanted words measured in Trirong Italic, the rest in its own font (the preview's spans).
+        lean_face = (FONT_FOLDER + SLANT_FONT[2], SLANT_FONT[1])
+        widths = [sum(font_width(lean_face, part, row_size * size) if lean else text_width(part, row_style, row_size * size) for part, lean in slant_parts(row_text, slant)) for row_text, row_size in rows]
         box_width = max(widths) + 2 * pad_x
         shifts = row_shifts(b.get("align"), widths)
         box = rounded_box(box_width, tall, radius)
@@ -770,18 +809,35 @@ def banner_events(banners: list[dict], height: int = HEIGHT, shape: str = "9:16"
             # Each row's letters moved to where the preview draws them in this font; the box stays (middle_shift).
             drawn = row_size * size
             middles[k] += middle_shift(font_face(row_style, row_text, bool(font)), drawn, drawn * (CYRILLIC_SCALE if font else 1))
+        # Slanted words: Trirong Italic from where they start, back to its own font (an empty fn: the Banner style's) after.
+        rows = [("".join(f"{{\\fn{SLANT_FONT[0]}\\i1}}{part}{{\\fn{name}\\i0}}" if lean else part for part, lean in slant_parts(row_text, slant)), row_size) for row_text, row_size in rows]
         anim, seconds = b.get("anim") or "fade", end - start
         grows = anim in ("pop", "bounce", "pulse")
         layer += 2
+        # Unroll (bannerReveal): a clip from the box's left edge to its right, widening evenly, and a small roll at the cut.
+        # The cut starts and ends a margin outside the box (and its outline), as banners.ts' UNROLL.margin.
+        opens, rolled = "", None
+        if unrolling:
+            m = UNROLL["margin"] + stroke
+            open_ms = int(min(UNROLL["seconds"], seconds) * 1000)
+            left, wide = centre - box_width / 2 - m, box_width + 2 * m
+            y0, y1 = top - m, top + tall + m
+            opens = f"\\clip({left:.1f},{y0:.1f},{left:.1f},{y1:.1f})\\t(0,{open_ms},\\clip({left:.1f},{y0:.1f},{left + wide:.1f},{y1:.1f}))"
+            rolled = (left, left + wide, open_ms)
         if len(rows) > 1 and grows:
             # Growing as one piece: libass grows each line around its own middle, so the rows would come apart
             # from the box. Here every frame puts them where the box's growth takes them (banner_pose).
             events += banner_frames(b, rows, looks, box, fill, ink, centre, box_middle, middles, size, float(b.get("opacity") or 1), layer - 2, shifts, edge, turn)
             continue
         if not b.get("noBox"):
-            events.append(f"Dialogue: {layer - 2},{ass_time(start)},{ass_time(end)},Banner,,0,0,0,,{{\\an5{spin}\\bord0\\shad0{fill}{banner_motion(anim, centre, box_middle, seconds, 1, fades_of(b), roll)}\\p1}}{box}{{\\p0}}")
+            events.append(f"Dialogue: {layer - 2},{ass_time(start)},{ass_time(end)},Banner,,0,0,0,,{{\\an5{spin}\\bord0\\shad0{fill}{banner_motion(anim, centre, box_middle, seconds, 1, fades_of(b), roll)}{opens}\\p1}}{box}{{\\p0}}")
         for (row_text, _), middle, look, shift in zip(rows, middles, looks, shifts):
-            events.append(f"Dialogue: {layer - 1},{ass_time(start)},{ass_time(end)},Banner,,0,0,0,,{{{NO_WRAP}\\an5{spin}{edge}\\shad0\\1c{ink}{look}{banner_motion(anim, centre + shift, middle, seconds, size, fades_of(b), roll)}}}{row_text}")
+            events.append(f"Dialogue: {layer - 1},{ass_time(start)},{ass_time(end)},Banner,,0,0,0,,{{{NO_WRAP}\\an5{spin}{edge}\\shad0\\1c{ink}{look}{banner_motion(anim, centre + shift, middle, seconds, size, fades_of(b), roll)}{opens}}}{row_text}")
+        if rolled:
+            # The roll standing at the cut, as long as the opening takes; as wide as Topics' roll, a little taller than the box.
+            bar_w, bar_h = max(4.0, tall * 0.14), tall * 1.1
+            bar_ink = ink if b.get("noBox") else ass_colour(background)
+            events.append(f"Dialogue: {layer - 1},{ass_time(start)},{ass_time(start + rolled[2] / 1000)},Banner,,0,0,0,,{{\\an5\\bord0\\shad0\\1c{bar_ink}\\move({rolled[0]:.1f},{box_middle:.1f},{rolled[1]:.1f},{box_middle:.1f},0,{rolled[2]})\\p1}}{rounded_box(bar_w, bar_h, bar_w / 2)}{{\\p0}}")
     return events
 
 
@@ -802,7 +858,7 @@ MAX_GRAPHICS = 20
 # Topics lists (src/lib/topics.ts): over the banners, under the arrows and lines. Every list's shapes on one layer and
 # every list's letters on the next, as TopicsLayer draws them in the preview.
 TOPICS_LAYER = 44
-TOPICS = {"max": 10, "maxText": 40, "maxCue": 24, "size": (0.4, 1), "text": (24, 140), "enter": 0.4, "fade": 0.25, "all": 0.08, "jelly": 0.75, "flash": 0.3, "shade": 0.7, "tint": 0.6}
+TOPICS = {"max": 10, "maxText": 40, "maxCue": 24, "size": (0.4, 1), "text": (24, 200), "enter": 0.4, "fade": 0.25, "all": 0.08, "jelly": 0.75, "flash": 0.3, "shade": 0.7, "tint": 0.6, "type": {"open": 0.25, "start": 0.15, "letter": 0.055, "most": 1.4, "fade": 0.02, "caret": 0.75, "blink": 0.25, "caretWide": 0.07, "caretTall": 0.8}, "glow": {"blur": 0.8, "near": 0.25, "solid": 1}}
 TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, corners, numbers) each look starts with
     "cards": ("#FFFFFF", "#111111", "#FFE600", "pop", 0.6, True),
     "plain": ("#FFFFFF", "#111111", "#2F80ED", "slide", 0.3, False),
@@ -810,9 +866,13 @@ TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, c
     "funnel": ("#FFFFFF", "#111111", "#4ADE80", "pop", 0, True),
     "tag": ("#FFFFFF", "#111111", "#F2477E", "board", 0, False),
     "path": ("#FFFFFF", "#111111", "#A78BFA", "slide", 0, True),
+    "ranked": ("#333333", "#FFFFFF", "#E1121B", "rise", 0.15, True),
+    "peak": ("#E1121B", "#FFFFFF", "#E1121B", "rise", 0, True),
 }
+RANKED = {"row": 1.6, "gap": 0.3, "sheen": 0.07, "glint": 0.4, "edge": 0.09, "num": 0.72, "shine": {"from": 0.15, "time": 0.7, "wide": 2.2, "slant": 0.6, "solid": 0.4, "blur": 0.3}, "lit": 0.16}  # RANKED in topics.ts
+PEAK = {"base": 0.62, "tall": 0.65, "gap": 0.025, "split": 0.4, "light": 0.1, "dark": 0.22, "lift": 0.14, "aura": {"solid": 0.55, "blur": 0.1}, "number": 1.5, "box": {"padX": 0.45, "padY": 0.3, "fill": "#141414", "solid": 0.85, "lit": 0.9, "line": "#FFFFFF", "thick": 0.05}}  # PEAK in topics.ts
 TOPIC_OLD_LAYOUTS = {"bars": "plain", "ring": "tag"}  # OLD_LAYOUTS in topics.ts: the looks' names before 2 Dec's second round
-TOPIC_MOTIONS = ("pop", "slide", "rise", "board", "turn", "unroll", "flash", "jelly")
+TOPIC_MOTIONS = ("pop", "slide", "rise", "board", "turn", "unroll", "flash", "jelly", "type")
 TOPIC_ROUND, TOPIC_CIRCLE = 6, 32  # corners: ROUND and CIRCLE in topics.ts
 LINE = {"thick": (2, 120), "opacity": (0.2, 1)}  # LINE in graphics.ts
 LINE_STYLES = ("marker", "marker-chisel", "marker-highlight", "marker-double", "pencil-2b", "pencil-ee", "pencil-sketch", "pencil-crayon", "solid", "nib", "dash-square", "dash-round")
@@ -1157,6 +1217,7 @@ def read_graphic(g) -> dict | None:
             # topicsFont: a built-in font by its id, else its own one (Kanit where its file isn't here, topics_events).
             "font": g.get("font") if g.get("font") in FONTS else "own" if g.get("font") == "own" and own else "kanit", "ownFont": own,
             "fadeIn": g.get("fadeIn"), "fadeOut": g.get("fadeOut"),
+            "glow": g.get("glow") is True,
         }
         reveals = g.get("reveals")
         ok = isinstance(reveals, list) and len(reveals) == len(topics) and all(not isinstance(t, bool) and isinstance(t, (int, float)) and math.isfinite(t) for t in reveals)
@@ -1625,6 +1686,25 @@ def _left_of(points: list, cut: float) -> list:
     return out
 
 
+TOPIC_MARK = re.compile("[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E\u0300-\u036F\u200D\uFE0F]")  # MARK in topics.ts
+
+
+def topic_letters(text: str) -> list[str]:
+    """topicLetters in topics.ts: the letters of a text as typed in, a Thai mark (or accent, joiner) kept with the one before."""
+    out: list[str] = []
+    for c in text:
+        if out and (TOPIC_MARK.match(c) or out[-1].endswith("\u200D")):
+            out[-1] += c
+        else:
+            out.append(c)
+    return out
+
+
+def typed_letter(type_: tuple, k: int) -> float:
+    """typedLetter in topics.ts: how solid letter k of a text being typed in is."""
+    return min(1.0, max(0.0, (type_[0] - k * type_[1]) / TOPICS["type"]["fade"]))
+
+
 def _topic_arrival(motion: str, since: float, width: int, height: int) -> dict:
     """arrival in topics.ts."""
     clamp = lambda v: min(1.0, max(0.0, v))
@@ -1643,6 +1723,8 @@ def _topic_arrival(motion: str, since: float, width: int, height: int) -> dict:
         return {**pose, "sx": math.sin((math.pi / 2) * q)}
     if motion == "unroll":
         return {**pose, "roll": q}
+    if motion == "type":  # the letters and the card are worked out in topics_frame; here only how long since
+        return {**pose, "typing": since}
     if motion == "flash":  # once, bright white, fading to its own colours
         return {**pose, "flash": 1 - clamp(since / TOPICS["flash"])}
     if motion == "jelly":
@@ -1672,7 +1754,7 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
             current = i
     lit = -1 if every else current  # Still show all: none lit up, none faded back
     cx, cy, wide, ts = g["x"] * width, g["y"] * height, g["size"] * width, g["text"]
-    rh = ts * 1.9
+    rh = ts * 1.0  # a row (coach 3 Dec: 1.9, then 1.6 left the letters loose in their card), as rh in topics.ts
     gap = rh * 0.22
     left = cx - wide / 2
 
@@ -1687,10 +1769,10 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
     def move(points, mx, my, a):
         return [(mx + a["sx"] * (x - mx) + a["dx"], my + a["sy"] * (y - my) + a["dy"]) for x, y in points]
 
-    def text(id_, words, x, y, size, colour, opacity, anchor, mx, my, a):
+    def text(id_, words, x, y, size, colour, opacity, anchor, mx, my, a, box=None):
         if not words.strip() or opacity <= 0:
             return
-        texts.append({"id": id_, "text": words, "x": mx + a["sx"] * (x - mx) + a["dx"], "y": my + a["sy"] * (y - my) + a["dy"], "size": size, "sx": a["sx"], "sy": a["sy"], "color": colour, "opacity": opacity, "anchor": anchor})
+        texts.append({"id": id_, "text": words, "x": mx + a["sx"] * (x - mx) + a["dx"], "y": my + a["sy"] * (y - my) + a["dy"], "size": size, "sx": a["sx"], "sy": a["sy"], "color": colour, "opacity": opacity, "anchor": anchor, **({"box": box} if box else {})})
 
     def shape(id_, points, colour, opacity):
         if opacity > 0:
@@ -1705,6 +1787,13 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
                 shapes[k] = {**shapes[k], "color": mix_hex(shapes[k]["color"], "#FFFFFF", a["flash"])}
             for k in range(t0, len(texts)):
                 texts[k] = {**texts[k], "color": mix_hex(texts[k]["color"], "#FFFFFF", a["flash"])}
+        if a.get("typing") is not None:
+            type_in(a["typing"], s0, t0)
+        if g.get("glow") and i == lit and len(shapes) > s0:  # a soft copy of the point's first shape under it (Glow)
+            main = shapes[s0]
+            near = {"id": f"glowNear{i}", "points": main["points"], "color": g["accent"], "opacity": main["opacity"] * TOPICS["glow"]["solid"], "blur": rh * TOPICS["glow"]["near"]}
+            shapes.insert(s0, near)
+            shapes.insert(s0, {"id": f"glow{i}", "points": main["points"], "color": g["accent"], "opacity": main["opacity"] * TOPICS["glow"]["solid"], "blur": rh * TOPICS["glow"]["blur"]})
         mine = shapes[s0:]
         if a["roll"] >= 1 or not mine:
             return
@@ -1718,6 +1807,25 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
         tall = y1 - y0
         shape(f"roll{i}", _round_rect(cut, (y0 + y1) / 2, max(4, tall * 0.14), tall * 1.1, max(2, tall * 0.07)), mine[0]["color"], a["opacity"])
 
+    def type_in(since, s0, t0):
+        """typeIn in topics.ts: the point's shapes open from the left, then each text is typed behind a blinking cursor."""
+        typing = since - TOPICS["type"]["start"]
+        for k in range(t0, len(texts)):
+            count = len(topic_letters(texts[k]["text"]))
+            whole = min(TOPICS["type"]["most"], TOPICS["type"]["letter"] * count)
+            if typing >= whole + TOPICS["type"]["caret"]:
+                continue
+            blinking = typing > whole and math.floor((typing - whole) / TOPICS["type"]["blink"]) % 2 == 1
+            texts[k] = {**texts[k], "type": (typing, whole / max(1, count), 0 if blinking else 1)}
+        p = min(1.0, max(0.0, since / TOPICS["type"]["open"]))
+        opened = 1 - (1 - p) ** 3
+        mine = shapes[s0:]
+        if opened >= 1 or not mine:
+            return
+        xs = [x for s in mine for x, _ in s["points"]]
+        cut = min(xs) + (max(xs) - min(xs)) * opened
+        shapes[s0:] = [c for c in ({**s, "points": _left_of(s["points"], cut)} for s in mine) if len(c["points"]) >= 3]
+
     def numbered(i):
         return f"{i + 1}. {g['topics'][i]}" if g["numbers"] else g["topics"][i]
 
@@ -1730,30 +1838,39 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
     def row_y(i, step, tall):
         return cy - (n * tall + (n - 1) * (step - tall)) / 2 + i * step + tall / 2
 
+    def done():
+        return {"shapes": shapes, "texts": texts}
+
     layout = g["layout"]
     if layout in ("pyramid", "funnel"):
         band = rh
         step = band + rh * 0.12
-        total = n * band + (n - 1) * (step - band)
+        pyramid = layout == "pyramid"
+        cap = 1 if pyramid else 0  # Pyramid: its tip is a band of its own with no words (as cap in topics.ts)
+        total = (n + cap) * band + (n + cap - 1) * (step - band)
         top = cy - total / 2
         narrow = 0.34
-        pyramid = layout == "pyramid"
 
         def width_at(y):
             f = min(1.0, max(0.0, (y - top) / total))
             return wide * (f if pyramid else 1 - (1 - narrow) * f)
 
-        if not pyramid:
+        if pyramid:
+            nxt = n - 1 if g["order"] == "bottom" else 0  # the tip shows once the point next to it has come
+            w = width_at(top + band)
+            shape("tip", [(cx, top), (cx + w / 2, top + band), (cx - w / 2, top + band)], g["color"], whole * (1 if reveals[nxt] <= at + 1e-9 else 0))
+        else:
             y0 = top + total + rh * 0.12
-            w0, w1 = wide * narrow * 0.5, wide * narrow * 0.4
-            done = reveals[n - 1] <= at + 1e-9
-            shape("spout", [(cx - w0 / 2, y0), (cx + w0 / 2, y0), (cx + w1 / 2, y0 + rh * 0.7), (cx - w1 / 2, y0 + rh * 0.7)], g["color"], whole * (1 if done else 0.35))
+            w0, w1 = wide * narrow, wide * narrow * 0.88  # none until the last point comes, then with it (spout in topics.ts)
+            last = pose(n - 1)
+            if last:
+                shape("spout", [(cx - w0 / 2, y0), (cx + w0 / 2, y0), (cx + w1 / 2, y0 + rh * 0.7), (cx - w1 / 2, y0 + rh * 0.7)], g["color"], last["opacity"])
         for i in range(n):
             a = pose(i)
             if not a:
                 continue
             b = n - 1 - i if pyramid and g["order"] == "bottom" else i
-            y0 = top + b * step
+            y0 = top + (b + cap) * step
             y1 = y0 + band
             w0, w1 = width_at(y0), width_at(y1)
             y = (y0 + y1) / 2
@@ -1764,7 +1881,106 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
                 text(f"txt{i}", numbered(i), cx, y, ts, g["ink"], a["opacity"], "center", cx, y, a)
 
             point(i, a, draw)
-        return {"shapes": shapes, "texts": texts}
+        return done()
+
+    if layout == "ranked":  # Ranked in topics.ts: glossy bars, a red edge, 01 02 ..., a shine across the lit one
+        row = ts * RANKED["row"]  # its own height and gap
+        rr = row * 0.5 * g["round"]
+
+        def right_of(points, cut):
+            return [(-x, y) for x, y in _left_of([(-x, y) for x, y in points], -cut)]
+
+        def blurred(id_, points, colour, opacity, blur):
+            if opacity > 0:
+                shapes.append({"id": id_, "points": points, "color": colour, "opacity": opacity, "blur": blur})
+
+        for i in range(n):
+            a = pose(i)
+            if not a:
+                continue
+            y = row_y(i, row * (1 + RANKED["gap"]), row)
+            on = i == lit
+
+            def draw(i=i, a=a, y=y, on=on):
+                y0 = y - row / 2
+                bar = _round_rect(cx, y, wide, row, rr)
+                shape(f"card{i}", move(bar, cx, y, a), mix_hex(g["color"], "#FFFFFF", RANKED["lit"]) if on else g["color"], a["opacity"])
+                shape(f"sheen{i}", move(_round_rect(cx, y0 + row * 0.24, wide, row * 0.46, rr), cx, y, a), "#FFFFFF", a["opacity"] * RANKED["sheen"])
+                blurred(f"glint{i}", move(_round_rect(left + wide * 0.84, y0 + row * 0.12, wide * 0.24, row * 0.1, row * 0.05), cx, y, a), "#FFFFFF", a["opacity"] * RANKED["glint"], row * 0.06)
+                edge = max(4, row * RANKED["edge"])
+                shape(f"edge{i}", move(_left_of(bar, left + edge), cx, y, a), g["accent"], a["opacity"])
+                sh = RANKED["shine"]
+                p = (at - reveals[i] - sh["from"]) / sh["time"]
+                if on and 0 < p < 1:
+                    bw, sl = row * sh["wide"], row * sh["slant"]
+                    x = left - bw - sl + (wide + 2 * (bw + sl)) * (1 - (1 - p) ** 3)
+                    cut = right_of(_left_of([(x + sl, y0), (x + sl + bw, y0), (x + bw, y0 + row), (x, y0 + row)], left + wide), left)
+                    if len(cut) >= 3:
+                        blurred(f"shine{i}", move(cut, cx, y, a), "#FFFFFF", a["opacity"] * sh["solid"], row * sh["blur"])
+                nx = left + edge + row * 0.3
+                if g["numbers"]:
+                    text(f"num{i}", str(i + 1).zfill(2), nx, y, ts * RANKED["num"], g["ink"], a["opacity"], "left", cx, y, a)
+                text(f"txt{i}", g["topics"][i], nx + ts * 1.25 if g["numbers"] else nx, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
+
+            point(i, a, draw)
+        return done()
+
+    if layout == "peak":  # Peak in topics.ts: a glowing pyramid, point 1 at its base, labels in boxes off alternate sides
+        base = wide * PEAK["base"]
+        tall = base * PEAK["tall"]
+        between = tall * PEAK["gap"]
+        band = (tall - (n - 1) * between) / n
+        top = cy - tall / 2
+
+        def width_at(y):
+            return base * min(1.0, max(0.0, (y - top) / tall))
+
+        face_left = mix_hex(g["color"], "#FFFFFF", PEAK["light"])
+        face_right = mix_hex(g["color"], "#000000", PEAK["dark"])
+        shapes.append({"id": "aura", "points": [(cx, top), (cx + base / 2, top + tall), (cx - base / 2, top + tall)], "color": g["accent"], "opacity": whole * PEAK["aura"]["solid"], "blur": tall * PEAK["aura"]["blur"]})
+
+        def band_top(i):
+            return top + (n - 1 - i) * (band + between)  # point 1 at the base
+
+        for i in range(n):
+            y0, y1 = band_top(i), band_top(i) + band
+            h0, h1 = width_at(y0) / 2, width_at(y1) / 2
+            s0, s1 = cx + h0 * PEAK["split"], cx + h1 * PEAK["split"]
+            lift = PEAK["lift"] if i == lit else 0
+            shape(f"left{i}", [(cx - h0, y0), (s0, y0), (s1, y1), (cx - h1, y1)], mix_hex(face_left, "#FFFFFF", lift), whole)
+            shape(f"right{i}", [(s0, y0), (cx + h0, y0), (cx + h1, y1), (s1, y1)], mix_hex(face_right, "#FFFFFF", lift), whole)
+        thick = max(2, ts * 0.06)
+        for i in range(n):
+            a = pose(i)
+            if not a:
+                continue
+            side = 1 if i % 2 == 0 else -1
+            y = band_top(i) + band / 2
+            nx = cx + side * (width_at(y) / 2 + ts * 0.5)
+            vx = nx + side * ts * 1.0
+            by = y - max(band * 0.95, ts * 1.7)
+            box_half = ts / 2 + ts * PEAK["box"]["padY"]
+            on = i == lit
+
+            def bar(x0, x1, y0, y1):
+                return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+            def draw(i=i, a=a, side=side, y=y, nx=nx, vx=vx, by=by, box_half=box_half, on=on):
+                shape(f"dot{i}", move(_circle(cx, y, max(3, ts * 0.14)), nx, y, a), "#FFFFFF", a["opacity"])
+                near = nx - side * ts * 0.55 if g["numbers"] else vx
+                shape(f"lead{i}", move(bar(min(cx, near), max(cx, near), y - thick / 2, y + thick / 2), nx, y, a), "#FFFFFF", a["opacity"])
+                frm = nx + side * ts * 0.5
+                if g["numbers"]:
+                    shape(f"elbow{i}", move(bar(min(frm, vx), max(frm, vx) + thick / 2, y - thick / 2, y + thick / 2), nx, y, a), "#FFFFFF", a["opacity"])
+                shape(f"stem{i}", move(bar(vx - thick / 2, vx + thick / 2, by + box_half, y + thick / 2), nx, y, a), "#FFFFFF", a["opacity"])
+                if g["numbers"]:
+                    text(f"num{i}", str(i + 1), nx, y, ts * PEAK["number"], g["ink"], a["opacity"], "center", nx, y, a)
+                b = PEAK["box"]
+                text(f"txt{i}", g["topics"][i], vx, by, ts, g["ink"], a["opacity"], "center", nx, y, a,
+                     {"fill": g["accent"] if on else b["fill"], "solid": b["lit"] if on else b["solid"], "line": b["line"], "thick": max(1.5, ts * b["thick"]), "padX": ts * b["padX"], "padY": ts * b["padY"]})
+
+            point(i, a, draw)
+        return done()
 
     path = layout == "path"
     node = left + rh * 0.4
@@ -1813,7 +2029,34 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
                     text(f"txt{i}", g["topics"][i], left + rh * 0.45, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
 
         point(i, a, draw)
-    return {"shapes": shapes, "texts": texts}
+    return done()
+
+
+def typed_count(typed: tuple, count: int) -> int:
+    """typedCount in topics.ts: how many letters show at all (the cursor stands after them)."""
+    return sum(1 for k in range(count) if typed_letter(typed, k) > 0)
+
+
+def typed_text(words: str, byte: int, typed: tuple, size: float) -> str:
+    """A text being typed in (Type in): every letter written (so the row sits where it will), each as solid as typed_letter
+    says, times the whole text's own (byte), as the preview's letters are; the cursor after the letters shown, an inline
+    drawing in the letters' colour as wide and tall as the preview's (caretWide, caretTall), standing on the baseline."""
+    out, last = [], None
+    letters = topic_letters(words)
+    at = typed_count(typed, len(letters)) if typed[2] else -1
+    w, h = round(size * TOPICS["type"]["caretWide"]), round(size * TOPICS["type"]["caretTall"])
+    for k, c in enumerate(letters + [""]):
+        if k == at:
+            out.append(f"{{\\alpha&H{byte:02X}&\\p1}}m 0 0 l {w} 0 {w} {h} 0 {h}{{\\p0}}")
+            last = byte
+        if not c:
+            break
+        a = round(255 - (255 - byte) * typed_letter(typed, k))
+        if a != last:
+            out.append(f"{{\\alpha&H{a:02X}&}}")
+            last = a
+        out.append(ass_text(c))
+    return "".join(out)
 
 
 def topics_events(lists: list, width: int, height: int, style: dict | None = None) -> list[str]:
@@ -1848,15 +2091,28 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
 
         def close(key, first, look, f):
             kind, body = look
-            if kind == "shape":
-                points, colour, byte = body
+            if kind == "box":
+                # TopicsLayer's padded box: as wide as the letters (harfbuzz, as the preview's own letters measure) and as
+                # tall as the row, padded, stretched with the letters, its middle on their place; the line inside its edge.
+                (words, x, y, size, sx, sy, clip), colour, byte, box, part = body
+                w = (text_width(words, shown, size) + 2 * box["padX"]) * sx
+                h = (size + 2 * box["padY"]) * sy
+                left, top = x - w / 2, y - h / 2
+                k = box["thick"]
+                rects = [(0, 0, w, h)] if part == "fill" else [(0, 0, w, k), (0, h - k, w, h), (0, k, k, h - k), (w - k, k, w, h - k)]
+                path = " ".join(f"m {round(a * 8)} {round(b * 8)} l {round(c * 8)} {round(b * 8)} {round(c * 8)} {round(d * 8)} {round(a * 8)} {round(d * 8)}" for a, b, c, d in rects)
+                alpha = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
+                cut = "" if clip is None else f"\\clip({clip[0]:.2f},0,{clip[1]:.2f},{height})"
+                events.append((TOPICS_LAYER + 1, number, key, first, f"Dialogue: {TOPICS_LAYER + 1},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0\\bord0\\1c{ass_colour(colour)}\\pos({left:.2f},{top:.2f}){alpha}{cut}\\p4}}{path}{{\\p0}}"))
+            elif kind == "shape":
+                points, colour, byte, blur = body
                 left = min(x for x, _ in points)
                 top = min(y for _, y in points)
                 path = "m " + " l ".join(f"{round((x - left) * 8)} {round((y - top) * 8)}" for x, y in points)
                 alpha = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
-                events.append((TOPICS_LAYER, number, key, first, f"Dialogue: {TOPICS_LAYER},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0\\bord0\\1c{ass_colour(colour)}\\pos({left:.2f},{top:.2f}){alpha}\\p4}}{path}{{\\p0}}"))
+                events.append((TOPICS_LAYER, number, key, first, f"Dialogue: {TOPICS_LAYER},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0\\bord0\\1c{ass_colour(colour)}\\pos({left:.2f},{top:.2f}){alpha}{f'\\blur{blur:.2f}' if blur else ''}\\p4}}{path}{{\\p0}}"))
             else:
-                words, x, y, size, sx, sy, colour, byte, anchor, clip = body
+                words, x, y, size, sx, sy, colour, byte, anchor, clip, typed = body
                 shift = middle_shift(face, size, size) * sy
                 alpha = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
                 an = 5 if anchor == "center" else 4
@@ -1864,7 +2120,7 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
                 events.append((TOPICS_LAYER + 1, number, key, first,
                     f"Dialogue: {TOPICS_LAYER + 1},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,"
                     f"{{\\an{an}{NO_WRAP}\\pos({x:.2f},{y + shift:.2f})\\fn{name}\\fs{size:.2f}\\fscx{sx * 100:.2f}\\fscy{sy * 100:.2f}"
-                    f"\\1c{ass_colour(colour)}\\bord0\\shad0{alpha}{cut}}}{ass_text(words)}"
+                    f"\\1c{ass_colour(colour)}\\bord0\\shad0{alpha}{cut}}}{typed_text(words, byte, typed, size) if typed else ass_text(words)}"
                 ))
 
         first, last = math.ceil(g["start"] * FPS - 1e-6), math.ceil(g["end"] * FPS - 1e-6)
@@ -1875,12 +2131,17 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
                 for s in frame["shapes"]:
                     byte = round((1 - s["opacity"]) * 255)
                     if byte < 255:
-                        now["s:" + s["id"]] = ("shape", (tuple((round(x, 2), round(y, 2)) for x, y in s["points"]), s["color"], byte))
+                        now["s:" + s["id"]] = ("shape", (tuple((round(x, 2), round(y, 2)) for x, y in s["points"]), s["color"], byte, round(s.get("blur") or 0, 2)))
                 for t in frame["texts"]:
                     byte = round((1 - t["opacity"]) * 255)
                     if byte < 255:
                         clip = t.get("clip")
-                        now["t:" + t["id"]] = ("text", (t["text"], round(t["x"], 2), round(t["y"], 2), round(t["size"], 2), round(t["sx"], 4), round(t["sy"], 4), t["color"], byte, t["anchor"], None if clip is None else (round(clip[0], 2), round(clip[1], 2))))
+                        box = t.get("box")
+                        if box:  # a box round the letters (Peak), its fill and then its line, just under them
+                            place = (t["text"], round(t["x"], 2), round(t["y"], 2), round(t["size"], 2), round(t["sx"], 4), round(t["sy"], 4), None if clip is None else (round(clip[0], 2), round(clip[1], 2)))
+                            now["b:" + t["id"]] = ("box", (place, box["fill"], round((1 - t["opacity"] * box["solid"]) * 255), box, "fill"))
+                            now["l:" + t["id"]] = ("box", (place, box["line"], byte, box, "line"))
+                        now["t:" + t["id"]] = ("text", (t["text"], round(t["x"], 2), round(t["y"], 2), round(t["size"], 2), round(t["sx"], 4), round(t["sy"], 4), t["color"], byte, t["anchor"], None if clip is None else (round(clip[0], 2), round(clip[1], 2)), t.get("type")))
             seen(list(now))
             for key in list(runs):
                 if now.get(key) != runs[key][1]:
@@ -1978,15 +2239,37 @@ def _smooth(p: float) -> float:
     return q * q * (3 - 2 * q)
 
 
+SLIDE = {"time": 0.3}  # SLIDE in behind.ts
+BAR_LEAD = 0.2  # BAR_LEAD in behind.ts
+UNROLL_TEXT = {"open": 0.3, "fade": 0.15, "alone": 0.5, "margin": 16, "rise": 0.35}  # UNROLL_TEXT in behind.ts
+
+
 def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
-    """Where a text is at final-video second t (behindMotion in behind.ts): opacity, x, y, sx, sy, align."""
+    """Where a text is at final-video second t (behindMotion in behind.ts): opacity, x, y, sx, sy, align; the first also its bar's
+    (barOpacity, barX, barY, barSx, barSy), which arrives BAR_LEAD before the words."""
     start, end = float(b["start"]), float(b["end"])
     if t < start or t >= end:
         return []
     s = t - start
+    out = min(1.0, (end - t) / BEHIND["fade"]) if fades_of(b)[1] else 1.0
+    poses = _motion_at(b, s, out, width, height)
+    if b.get("bar") is not True or b.get("fx") in ("runLeft", "runRight"):
+        return poses
+    if b.get("fx") == "unroll":  # the bar opens; the words, not cut, fade in once it is half open (behindMotion)
+        k = ARRIVE_TIME.get(b.get("speed"), 1)
+        bar = {key: v for key, v in poses[0].items() if key != "reveal"}
+        words = min(1.0, max(0.0, (s - UNROLL_TEXT["open"] * k / 2) / (UNROLL_TEXT["fade"] * k)))
+        return [{**bar, "opacity": bar["opacity"] * words, "barOpacity": bar["opacity"], "barX": bar["x"], "barY": bar["y"], "barSx": bar["sx"], "barSy": bar["sy"], "barReveal": poses[0]["reveal"]}]
+    later = _motion_at(b, max(0.0, s - BAR_LEAD * ARRIVE_TIME.get(b.get("speed"), 1)), out, width, height)
+    words = [{**p, "opacity": later[0]["opacity"]} for p in poses] if b.get("fx") == "pulse" else later
+    bar = poses[0]
+    return [{**p, "barOpacity": bar["opacity"], "barX": bar["x"], "barY": bar["y"], "barSx": bar["sx"], "barSy": bar["sy"], **({"barReveal": bar["reveal"]} if "reveal" in bar else {})} if i == 0 else p for i, p in enumerate(words)]
+
+
+def _motion_at(b: dict, s: float, out: float, width: int, height: int) -> list[dict]:
+    """One effect's poses s seconds after the text starts; out: how much of it is left before it fades out."""
     k = ARRIVE_TIME.get(b.get("speed"), 1)
-    on_in, on_out = fades_of(b)
-    out = min(1.0, (end - t) / BEHIND["fade"]) if on_out else 1.0
+    on_in, _ = fades_of(b)
     y = float(b["y"]) * height
     size = float(b["size"])
 
@@ -2020,6 +2303,12 @@ def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
         q = s - fall
         squash = math.exp(-q / 0.07) * math.cos(q * 45)
         return [pose(1, y + 20 * squash, 1 + 0.12 * squash, 1 - 0.18 * squash)]
+    if fx == "slide":
+        p = min(1.0, max(0.0, s / (SLIDE["time"] * k)))
+        return [pose(1, y, 1, 1, middle - width * (1 - p) ** 3)]  # ease out: fast, then stops
+    if fx == "unroll":
+        p = min(1.0, max(0.0, s / ((UNROLL_TEXT["open"] if b.get("bar") is True else UNROLL_TEXT["alone"]) * k)))
+        return [{**pose(1, y), "reveal": 1 - (1 - p) ** 3}]  # opens from its left edge, fast then slowing
     if fx == "runLeft":
         return [pose(arrive(min(1.0, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED.get(b.get("speed"), 300) * s, "left")]
     if fx == "runRight":
@@ -2028,6 +2317,24 @@ def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
         return [pose(1, y)]
     p = _smooth(s / (0.8 * k))  # fade
     return [pose(p, y + 40 * (1 - p))]
+
+
+BEHIND_BAR = {"padX": 0.4, "padY": 0.06, "round": {"min": 0, "max": 0.6, "start": 0.22}, "color": "#000000", "opacity": {"min": 0.05, "max": 1, "start": 0.75}, "text": {"min": 0.05, "max": 1}}  # BEHIND_BAR in behind.ts
+
+
+def bar_of(b: dict) -> dict | None:
+    """A text's bar (the Letters card's With bar, readCutout in behind.ts), or None: its colour and how solid it is."""
+    if b.get("bar") is not True or b.get("fx") in ("runLeft", "runRight"):
+        return None
+    lo, hi = BEHIND_BAR["opacity"]["min"], BEHIND_BAR["opacity"]["max"]
+    solid = b.get("barOpacity")
+    return {"colour": ass_colour(str(b.get("barColor") or BEHIND_BAR["color"])), "opacity": min(hi, max(lo, float(BEHIND_BAR["opacity"]["start"] if solid is None else solid))), "round": min(BEHIND_BAR["round"]["max"], max(BEHIND_BAR["round"]["min"], float(BEHIND_BAR["round"]["start"] if b.get("barRound") is None else b["barRound"])))}
+
+
+def text_solid(b: dict) -> float:
+    """How solid a text's letters are on their own (textOpacity in behind.ts), 1 when not set."""
+    v = b.get("textOpacity")
+    return 1.0 if v is None else min(BEHIND_BAR["text"]["max"], max(BEHIND_BAR["text"]["min"], float(v)))
 
 
 FRONT_STRENGTH = {"min": 0.1, "max": 0.9, "ghost": 0.35, "outline": 0.75}  # FRONT in behind.ts
@@ -2082,6 +2389,27 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
         if len(rows) > 1 and b.get("align") in ("left", "right"):
             half = max(text_width(row, shown, int(b["size"])) for row in rows) / 2
             edge = (-half, 4) if b["align"] == "left" else (half, 6)
+        # The bar: one box behind every row, as wide as the widest row plus room each side, as tall as the rows (the preview: the
+        # text's own box with padding). Its middle is the rows' middle, so it moves and scales with them.
+        bar = None if front else bar_of(b)
+        solid_text = text_solid(b)
+        # Unroll: the words (or the bar) come out from the left edge of one region (unroll_clip). The region is the bar's box, or without a bar the words' box with room above and below; a margin more all round.
+        # Not for the outline drawing in front (the preview does not cut it).
+        unroll = b.get("fx") == "unroll" and not (again and again["kind"] == "outline")
+        widest = max(text_width(row, shown, int(b["size"])) for row in rows) if (bar or unroll) else 0.0
+        if bar:
+            bar_w = widest + 2 * BEHIND_BAR["padX"] * float(b["size"])
+            bar_h = len(rows) * row_step + 2 * BEHIND_BAR["padY"] * float(b["size"])
+            bar_box = rounded_box(bar_w, bar_h, bar["round"] * float(b["size"]))
+        if unroll:
+            cut = UNROLL_TEXT["margin"] + stroke
+            core_w, core_h = (bar_w, bar_h) if bar else (widest, len(rows) * row_step)
+            up = cut if bar else cut + UNROLL_TEXT["rise"] * float(b["size"])
+
+            def unroll_clip(cx: float, cy: float, reveal: float, room: float) -> str:
+                left = cx - core_w / 2 - cut
+                return f"\\clip({left:.1f},{cy - core_h / 2 - room:.1f},{left + (core_w + 2 * cut) * reveal:.1f},{cy + core_h / 2 + room:.1f})"
+
         look = f"\\fn{font}\\fs{int(b['size'])}\\1c{ass_colour(b.get('color', '#FFFFFF'))}\\3c{ass_colour(b.get('strokeColor', '#000000'))}\\bord{stroke}\\shad2\\4c&H000000&"
         if again:
             # In front: the letters alone, or only a line round them in their colour (libass leaves the inside of an
@@ -2090,7 +2418,14 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
             look = f"\\fn{font}\\fs{int(b['size'])}\\1c{colour}\\3c{colour}\\shad0" + ("\\bord0" if again["kind"] == "ghost" else "")
         for f in range(math.ceil(float(b["start"]) * FPS), math.ceil(float(b["end"]) * FPS)):
             for pose in behind_motion(b, f / FPS, width, height):
-                if pose["opacity"] <= 0.004:
+                if bar and "barOpacity" in pose and pose["barOpacity"] > 0.004 and pose.get("barReveal", 1) > 0:
+                    events.append(
+                        f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,"
+                        f"{{\\an5\\pos({pose['barX']:.1f},{pose['barY']:.1f})\\fscx{pose['barSx'] * 100:.2f}\\fscy{pose['barSy'] * 100:.2f}\\bord0\\shad0\\1c{bar['colour']}\\1a{alpha_of(bar['opacity'] * pose['barOpacity'])}{unroll_clip(pose['barX'], pose['barY'], pose['barReveal'], cut) if unroll and pose['barReveal'] < 1 else ''}\\p1}}{bar_box}{{\\p0}}"
+                    )
+                shut = unroll and pose.get("reveal", 1) <= 0  # not opened at all yet: nothing of the words shows
+                cut_tag = unroll_clip(pose["x"], pose["y"], pose["reveal"], up) if unroll and pose.get("reveal", 1) < 1 else ""
+                if pose["opacity"] <= 0.004 or shut:
                     continue
                 an = {"center": 5, "left": 4, "right": 6}[pose["align"]]
                 x = pose["x"]
@@ -2101,7 +2436,7 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
                     # The soft shadow under the letters, as in the preview (roundOutline in PlayerFrame): 40% black.
                     tags = (
                         f"\\an{an}\\pos({x:.1f},{y:.1f})\\fscx{pose['sx'] * 100:.2f}\\fscy{pose['sy'] * 100:.2f}"
-                        f"\\alpha{alpha_of(pose['opacity'])}\\4a{alpha_of(0.4 * pose['opacity'])}"
+                        f"\\alpha{alpha_of(pose['opacity'] * solid_text)}\\4a{alpha_of(0.4 * pose['opacity'] * solid_text)}"
                     )
                     if again:
                         solid = alpha_of(pose["opacity"] * again["strength"])
@@ -2110,7 +2445,7 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
                             tags += f"\\alpha{solid}"
                         else:  # the line grows and squashes with the letters, as the preview's does
                             tags += f"\\xbord{again['line'] * pose['sx']:.2f}\\ybord{again['line'] * pose['sy']:.2f}\\1a&HFF&\\3a{solid}"
-                    events.append(f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,{{{look}{tags}}}{row}")
+                    events.append(f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,{{{look}{tags}{cut_tag}}}{row}")
     return "\n".join(
         [
             "[Script Info]",
@@ -2558,6 +2893,23 @@ def layout_ease_expr(l: dict, layouts: list[dict], t: str = "t") -> str:
     return f"if(lt({u},0.5),4*pow({u},3),1-pow(2-2*{u},3)/2)"
 
 
+LAYOUT_FILE_BLUR = (0, 40)  # LAYOUT.fileBlur in layout.ts: px of the video
+LAYOUT_FILE_DARK = (0.0, 0.9)  # LAYOUT.fileDark
+
+
+def layout_file_backdrop(blur: int, dark: float, ow: int, oh: int) -> str:
+    """The other part's picture as a background (fileBlur, fileDark; layout.ts). Blurred small and blown up again as Frame Me's
+    Blur is (the same look for a fraction of the work), a little bigger than its part and cut back to it, so the blur's soft
+    edge stays outside: the preview does the same (scale by 1 + 4 x the blur / the part's shorter side). Then black over it."""
+    out = ""
+    if blur > 0:
+        grow = 1 + 4 * blur / min(ow, oh)
+        out += f"scale=trunc(iw/8)*2:trunc(ih/8)*2,gblur=sigma={blur / 4:g},scale=trunc({ow * grow:.3f}/2)*2:trunc({oh * grow:.3f}/2)*2:flags=bilinear,crop={ow}:{oh},"
+    if dark > 0:
+        out += f"drawbox=c=black@{dark:.2f}:t=fill,"
+    return out
+
+
 def layout_filters(parts: list[str], base: str, size: tuple[int, int], layouts: list[dict], inputs: list[int | None], every: list[dict] | None = None) -> str:
     """Layout: for each layout's time, the picture so far (the speaker and the Cutout layers) is moved, never scaled, so
     the point (meX, meY) sits in the middle of the speaker's part, and the other part (a project picture or clip filling
@@ -2611,6 +2963,8 @@ def layout_filters(parts: list[str], base: str, size: tuple[int, int], layouts: 
             fx, fy = (min(1.0, max(0.0, float(l.get(k, 0.5)))) for k in ("fileX", "fileY"))
             grow = f"max({ow}/iw,{oh}/ih)*{z:g}"
             cut = f"crop={ow}:{oh}:x='clip(iw*{fx:g}-{ow / 2:g},0,iw-{ow})':y='clip(ih*{fy:g}-{oh / 2:g},0,ih-{oh})'"
+            blur = min(LAYOUT_FILE_BLUR[1], max(LAYOUT_FILE_BLUR[0], js_round(float(l.get("fileBlur") or 0))))
+            dark = min(LAYOUT_FILE_DARK[1], max(LAYOUT_FILE_DARK[0], float(l.get("fileDark") or 0)))
             turn = float(l.get("fileRotate") or 0)
             if turn:
                 # Turned around its part's middle (fileRotate, as the preview): a square big enough for any angle is cut
@@ -2626,6 +2980,7 @@ def layout_filters(parts: list[str], base: str, size: tuple[int, int], layouts: 
             parts.append(
                 f"[{inputs[j]}:v]{to_video_rate(l, l.get('media') == 'video')},{hold}trim=duration={d:.3f},scale=w='ceil(iw*{grow}/2)*2':h='ceil(ih*{grow}/2)*2',"
                 f"{cut},setsar=1,"
+                f"{layout_file_backdrop(blur, dark, ow, oh)}"
                 f"{layout_file_zoom(l, d, (ow, oh))}format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[lyf{j}]"
             )
         else:

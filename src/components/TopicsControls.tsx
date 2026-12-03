@@ -14,7 +14,7 @@ import { FontField } from "./FontField";
 import { AppearanceCard, useSampleClock } from "./AppearanceCard";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { Switch, TransitionCard } from "./FadeSwitches";
-import { PICKED, PLAIN_BUTTON, ToolGroup } from "./ToolGroup";
+import { FinePart, FineTune, PICKED, PLAIN_BUTTON, ToolGroup } from "./ToolGroup";
 
 type Props = {
 	graphics: Graphic[]; // every graphic (their order is their layers); this box shows the Topics lists
@@ -75,6 +75,8 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 	const lists = graphics.filter(isTopics);
 	const [open, setOpen] = useState<string | null>(focus);
 	const [removing, setRemoving] = useState<TopicsGraphic | null>(null);
+	const [styleOpen, setStyleOpen] = useState(false);
+	const [pane, setPane] = useState<"topic" | "you">("topic"); // the list's own settings, or what happens to you (Make room)
 	const [seenFresh, setSeenFresh] = useState(fresh);
 	if (fresh !== seenFresh) {
 		setSeenFresh(fresh);
@@ -127,10 +129,10 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 		onShow?.(Math.min(g.end - 0.05, last + TOPICS.enter + 0.1));
 	};
 
-	const range = (label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void) => (
+	const range = (label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void, normal?: number) => (
 		<label className="flex items-center gap-2 text-xs text-foreground/70">
 			<span className="w-16 shrink-0">{label}</span>
-			<input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
+			<input type="range" min={min} max={max} step={step} value={value} data-default={normal} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
 			<span className="w-12 tabular-nums">{show}</span>
 		</label>
 	);
@@ -151,29 +153,49 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 		const setTopic = (i: number, text: string) => update(g.id, { topics: g.topics.map((t, k) => (k === i ? cleanTopic(text) : t)) });
 		return (
 			<div className="flex flex-col gap-2">
+				{/* Coach 3 Dec: the box had grown too long; the list's own settings on Topic, Make room (what happens to you) on You. */}
+				<div role="tablist" aria-label="List settings" className="flex gap-1 border-b border-foreground/15 pb-1">
+					{([["topic", "Topic"], ["you", "You"]] as const).map(([id, name]) => (
+						<button key={id} role="tab" aria-selected={pane === id} onClick={() => setPane(id)} className={`flex-1 rounded-t-md px-3 py-1 text-sm font-semibold ${pane === id ? "bg-blue-600 text-white" : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10"}`}>
+							{name}
+						</button>
+					))}
+				</div>
+				{pane === "topic" && (
+				<>
 				<ToolGroup tone={1} title="Style">
-					<div role="radiogroup" aria-label="Look" className="grid grid-cols-3 gap-1">
-						{(Object.keys(TOPIC_LAYOUTS) as TopicLayout[]).map((layout) => {
-							const look = TOPIC_LAYOUTS[layout];
-							return (
-								<button
-									key={layout}
-									role="radio"
-									aria-checked={g.layout === layout}
-									title={look.note}
-									// A look comes with its own colours and movement (a template); both can be changed after.
-									onClick={() => {
-										update(g.id, { layout, color: look.color, ink: look.ink, accent: look.accent, motion: look.motion, round: look.round, numbers: look.numbers });
-										showAll(g);
-									}}
-									className={`flex flex-col items-center gap-0.5 rounded-lg border bg-background px-0.5 pt-1.5 pb-1 text-[11px] leading-tight ${g.layout === layout ? PICKED : "border-foreground/20"}`}
-								>
-									<Picture g={sampleOf(g, { layout, color: look.color, ink: look.ink, accent: look.accent })} at={5} />
-									{look.name}
-								</button>
-							);
-						})}
-					</div>
+					{/* Folded to the look picked (coach 3 Dec: the seven looks took the whole box); open, all of them. */}
+					<button type="button" onClick={() => setStyleOpen(!styleOpen)} aria-expanded={styleOpen} className="flex items-center gap-2 rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm">
+						{styleOpen ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
+						<span aria-hidden>
+							<Picture g={sampleOf(g, {})} at={5} size={32} />
+						</span>
+						{TOPIC_LAYOUTS[g.layout].name}
+					</button>
+					{styleOpen && (
+						<div role="radiogroup" aria-label="Look" className="grid grid-cols-3 gap-1">
+							{(Object.keys(TOPIC_LAYOUTS) as TopicLayout[]).map((layout) => {
+								const look = TOPIC_LAYOUTS[layout];
+								return (
+									<button
+										key={layout}
+										role="radio"
+										aria-checked={g.layout === layout}
+										title={look.note}
+										// A look comes with its own colours and movement (a template); both can be changed after.
+										onClick={() => {
+											update(g.id, { layout, color: look.color, ink: look.ink, accent: look.accent, motion: look.motion, round: look.round, numbers: look.numbers });
+											showAll(g);
+										}}
+										className={`flex flex-col items-center gap-0.5 rounded-lg border bg-background px-0.5 pt-1.5 pb-1 text-[11px] leading-tight ${g.layout === layout ? PICKED : "border-foreground/20"}`}
+									>
+										<Picture g={sampleOf(g, { layout, color: look.color, ink: look.ink, accent: look.accent })} at={5} />
+										{look.name}
+									</button>
+								);
+							})}
+						</div>
+					)}
 				</ToolGroup>
 
 				<AppearanceCard
@@ -182,9 +204,11 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 					onPick={(motion) => update(g.id, { motion })}
 				>
 					<span className="text-xs text-foreground/70">
-						<Switch on={g.dim} label="The ones before fade back" onChange={(dim) => update(g.id, { dim })} />
+						<Switch on={Boolean(g.glow)} label="Glow on the one being talked about" onChange={(glow) => update(g.id, { glow: glow ? true : undefined })} />
 					</span>
 				</AppearanceCard>
+
+				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
 
 				<ToolGroup tone={3} title={`Points (${g.topics.length} of ${TOPICS.max})`}>
 					{g.topics.map((t, i) => (
@@ -198,10 +222,10 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 								<input
 									value={g.cues[i] ?? ""}
 									maxLength={TOPICS.maxCue}
-									placeholder={g.when === "word" && g.cue.trim() ? `${g.cue.trim()} ${i + 1}` : i === 0 ? "First" : `Number ${i + 1}`}
+									placeholder={t.trim() || "What I say"}
 									onChange={(e) => update(g.id, { cues: g.topics.map((_, k) => (k === i ? cleanCue(e.target.value) : (g.cues?.[k] ?? ""))) })}
 									aria-label={`What you say for point ${i + 1}`}
-									title="What you say for this point. Empty: found as usual"
+									title="What you say for this point. Empty: the point's own words. Only these words bring it in"
 									className="w-24 shrink-0 rounded-md border border-foreground/20 bg-background px-1.5 py-0.5 text-xs"
 								/>
 							)}
@@ -218,34 +242,21 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 				</ToolGroup>
 
 				<ToolGroup tone={1} title="When each point shows">
-					<fieldset className="flex flex-col gap-1 text-xs text-foreground/70">
-						<legend className="sr-only">When each point shows</legend>
-						{(
-							[
-								["all", "Still show all"],
-								["said", "When I say its number"],
-								["even", "Evenly over its strip"],
-								["word", "When I say"],
-							] as [TopicTiming, string][]
-						).map(([when, name]) => (
-							<label key={when} className="flex items-center gap-2">
-								<input type="radio" name={`when-${g.id}`} checked={g.when === when} onChange={() => update(g.id, { when })} className="accent-blue-600" />
-								{name}
-								{when === "word" && (
-									<input
-										value={g.cue}
-										maxLength={TOPICS.maxCue}
-										placeholder="ข้อที่ / Number"
-										onFocus={() => g.when !== "word" && update(g.id, { when: "word" })}
-										onChange={(e) => update(g.id, { when: "word", cue: e.target.value.replace(/[\n\r\t{}\\]/g, " ") })}
-										aria-label="The words said before each number"
-										className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm"
-									/>
-								)}
-							</label>
-						))}
-					</fieldset>
-					{(g.when === "said" || g.when === "word") && (
+					{/* A list, not four buttons (coach 3 Dec); Evenly over its strip went: When I say its number already spaces out the
+					    points no number was heard for. A list saved with it keeps it, and it shows here until changed. */}
+					<select value={g.when} onChange={(e) => update(g.id, { when: e.target.value as TopicTiming })} aria-label="When each point shows" className="rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm">
+						<option value="said">When I say its number</option>
+						<option value="word">When I say…</option>
+						<option value="all">Still show all</option>
+						{g.when === "even" && <option value="even">Evenly over its strip</option>}
+					</select>
+					{g.when === "word" && (
+						<label className="flex items-center gap-2 text-xs text-foreground/70">
+							<span className="shrink-0">I say</span>
+							<input value={g.cue} maxLength={TOPICS.maxCue} placeholder="ข้อที่ / Number" onChange={(e) => update(g.id, { cue: e.target.value.replace(/[\n\r\t{}\\]/g, " ") })} aria-label="The words said before each number" className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
+						</label>
+					)}
+					{(g.when === "word" || g.cues) && (
 						// Coach 2 Dec: someone says "First", then "Number two": each point's words can be typed in, for sure.
 						<span className="text-xs text-foreground/70">
 							<Switch on={Boolean(g.cues)} label="Type what I say for each point" onChange={(on) => update(g.id, { cues: on ? g.topics.map(() => "") : undefined })} />
@@ -262,10 +273,10 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 					</span>
 				</ToolGroup>
 
-				<ToolGroup tone={2} title="Look">
-					{range("Width", g.size, TOPICS.size.min, TOPICS.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }))}
-					{range("Text size", g.text, TOPICS.text.min, TOPICS.text.max, 1, `${g.text}px`, (text) => update(g.id, { text }))}
-					{(g.layout === "cards" || g.layout === "plain") && range("Corners", g.round, 0, 1, 0.01, `${Math.round(g.round * 100)}%`, (r) => update(g.id, { round: r }))}
+				<ToolGroup tone={2} title="Design">
+					{range("Width", g.size, TOPICS.size.min, TOPICS.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }), 0.86)}
+					{range("Text size", g.text, TOPICS.text.min, TOPICS.text.max, 1, `${g.text}px`, (text) => update(g.id, { text }), 60)}
+					{(g.layout === "cards" || g.layout === "plain" || g.layout === "ranked") && range("Corners", g.round, 0, 1, 0.01, `${Math.round(g.round * 100)}%`, (r) => update(g.id, { round: r }), TOPIC_LAYOUTS[g.layout].round)}
 					<span className="text-xs text-foreground/70">
 						<Switch on={g.numbers} label="Numbers" onChange={(numbers) => update(g.id, { numbers })} />
 					</span>
@@ -302,6 +313,21 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 					{swatches("Now", TEXT_COLORS, g.accent, (accent) => update(g.id, { accent }))}
 				</ToolGroup>
 
+
+				<FineTune note="Position, the ones before fade back">
+					<FinePart title="Position">
+					{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
+					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
+					</FinePart>
+					<FinePart title="Look">
+					<span className="text-xs text-foreground/70">
+						<Switch on={g.dim} label="The ones before fade back" onChange={(dim) => update(g.id, { dim })} />
+					</span>
+					</FinePart>
+				</FineTune>
+				</>
+				)}
+				{pane === "you" && (
 				<ToolGroup tone={1} title="Make room">
 					<span className="text-[11px] text-foreground/55">You get smaller while this list shows, so the list can be big. It also shows on the timeline as its own strip.</span>
 					<div role="radiogroup" aria-label="How you get smaller" className="flex flex-wrap items-center gap-1 text-xs">
@@ -344,6 +370,8 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 							<>
 								{/* You and the frame grow and shrink together (coach 2 Dec), you staying where you are in it. */}
 								{range("Size", f.size, FRAME.size.min, FRAME.size.max, 0.01, `${Math.round(f.size * 100)}%`, (size) => changeFrame(g, { size, zoom: Math.min(FRAME.zoom.max, Math.max(FRAME.zoom.min, Math.round(((f.zoom * size) / f.size) * 1000) / 1000)) }))}
+								{f.shape === "rounded" && range("Corners", f.round ?? FRAME.round.start, FRAME.round.min, FRAME.round.max, 0.01, `${Math.round(((f.round ?? FRAME.round.start) / FRAME.round.max) * 100)}%`, (round) => changeFrame(g, { round }), FRAME.round.start)}
+								<FineTune note="Shape, border">
 								<div role="radiogroup" aria-label="Shape" className="flex flex-wrap items-center gap-1 text-xs text-foreground/70">
 									<span className="w-16 shrink-0">Shape</span>
 									{ROOM_SHAPES.map((shape) => (
@@ -352,9 +380,9 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 										</button>
 									))}
 								</div>
-								{f.shape === "rounded" && range("Corners", f.round ?? FRAME.round.start, FRAME.round.min, FRAME.round.max, 0.01, `${Math.round(((f.round ?? FRAME.round.start) / FRAME.round.max) * 100)}%`, (round) => changeFrame(g, { round }))}
-								{range("Border", f.border, 0, FRAME.border.max, 1, `${f.border}px`, (border) => changeFrame(g, { border }))}
+								{range("Border", f.border, 0, FRAME.border.max, 1, `${f.border}px`, (border) => changeFrame(g, { border }), FRAME.border.start)}
 								{f.border > 0 && swatches("Border colour", BORDER_COLORS, f.borderColor, (borderColor) => changeFrame(g, { borderColor }))}
+								</FineTune>
 								{onOpenRoom && (
 									<button onClick={() => onOpenRoom("frame", f.id)} className={`${PLAIN_BUTTON} self-start`}>
 										<ExternalLink className="h-3 w-3" aria-hidden /> More in Frame Me
@@ -369,7 +397,9 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 						return (
 							<>
 								{range("Size", c.speakerScale ?? ROOM.cut, INSERT.scale.min, INSERT.scale.max, 0.01, `${Math.round((c.speakerScale ?? ROOM.cut) * 100)}%`, (speakerScale) => changeCut(g, { speakerScale }))}
-								{range("Darken", c.dim ?? 0, 0, BACKDROP.dim.max, 0.05, `${Math.round((c.dim ?? 0) * 100)}%`, (dim) => changeCut(g, { dim }))}
+								<FineTune note="Darken the background">
+								{range("Darken", c.dim ?? 0, 0, BACKDROP.dim.max, 0.05, `${Math.round((c.dim ?? 0) * 100)}%`, (dim) => changeCut(g, { dim }), 0)}
+								</FineTune>
 								<span className="text-[11px] text-foreground/55">Press Cut me out in the Cutout box once, so you can be cut out here.</span>
 								{onOpenRoom && (
 									<button onClick={() => onOpenRoom("cutout", c.id)} className={`${PLAIN_BUTTON} self-start`}>
@@ -380,13 +410,8 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 						);
 					})()}
 				</ToolGroup>
+				)}
 
-				<ToolGroup tone={3} title="Position">
-					{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
-					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
-				</ToolGroup>
-
-				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
 			</div>
 		);
 	};

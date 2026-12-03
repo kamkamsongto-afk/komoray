@@ -6,10 +6,11 @@ import { LOGO_EFFECTS, LOGO_MOTION, type LogoEffect } from "@/lib/logo-motion";
 import { asOwnFont, ownValue, useMyFonts } from "@/lib/use-my-fonts";
 import { FontField } from "./FontField";
 import { ClashNote } from "./MyFilePickers";
-import { type Tone, ToolGroup } from "./ToolGroup";
+import { FineTune, type Tone, ToolGroup } from "./ToolGroup";
 import { type Motion, MOTIONS } from "@/lib/motion";
 import {
 	COLORS,
+	DEFAULT_STYLE,
 	EDGE_COLORS,
 	TEXT_COLORS,
 	type Format,
@@ -19,9 +20,9 @@ import {
 	LIMITS,
 	LOGO_CORNERS,
 	type LogoCorner,
+	MAX_LOGO_LENGTH,
 	type Look,
 	LOOKS,
-	MAX_LOGO_LENGTH,
 	type SubtitleStyle,
 	type Zoom,
 	ZOOM_SPEEDS,
@@ -55,6 +56,8 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 	// In the AI studio's boxes every group of settings is a card, as in the other tool boxes (coach 2 Dec). The Brand Kit
 	// page has its own areas (Zone) instead.
 	const card = (tone: Tone, title: string, children: ReactNode) => (section ? <ToolGroup tone={tone} title={title}>{children}</ToolGroup> : <>{children}</>);
+	// Fine-tune (ToolGroup): folded in the AI studio's boxes; on the Brand Kit page everything shows, as it did.
+	const fine = (note: string, children: ReactNode) => (section ? <FineTune note={note}>{children}</FineTune> : <>{children}</>);
 	// Own fonts: My files and the one from before (lib/use-my-fonts.ts). A pick pins that very file in the style.
 	const myFonts = useMyFonts();
 
@@ -128,6 +131,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 			<span className="w-24 shrink-0">{label}</span>
 			<input
 				type="range"
+				data-default={DEFAULT_STYLE[key]}
 				min={LIMITS[key].min}
 				max={LIMITS[key].max}
 				step={LIMITS[key].step}
@@ -239,49 +243,23 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 					onUploaded={(font) => onChange({ ...style, font: "own", ownFont: font })}
 				/>
 			</ToolGroup>
-			{card(1, "Letters", <>
+			{card(1, "Colour & size", <>
 			{slider("Text size", "size")}
-			{style.look !== "box" && slider("Outline", "outline")}
-			{slider("Letter spacing", "letterSpacing")}
-			{style.look === "two" && slider("Line spacing", "lineSpacing")}
-			</>)}
-			{card(2, "Colours", <>
 			{colours("Text color", "textColor", TEXT_COLORS)}
 			{style.look === "box" ? colours("Box color", "boxColor", EDGE_COLORS) : colours("Outline color", "outlineColor", EDGE_COLORS)}
 			{style.look === "box" && slider("Corners", "boxRadius")}
-			{style.look === "box" && slider("Box opacity", "boxOpacity", (n) => `${Math.round(n * 100)}%`)}
 			{section === "text" && style.look === "highlight" && colours("Highlight", "color", COLORS)}
 			</>)}
 			<p className="text-xs text-foreground/60">Drag the subtitles on the video to move them up or down.</p>
+			{fine("Outline, letter and line spacing, box see-through", <>
+			{style.look !== "box" && slider("Outline", "outline")}
+			{slider("Letter spacing", "letterSpacing")}
+			{style.look === "two" && slider("Line spacing", "lineSpacing")}
+			{style.look === "box" && slider("Box opacity", "boxOpacity", (n) => `${Math.round(n * 100)}%`)}
+			</>)}
 			</Zone>}
 			{on("brand") && <Zone on={!section} title="Brand & logo" tint="amber">
-			{card(1, "Colour and name", <>
-			{colours("Brand color", "color", COLORS, "Used by the Highlight style and banners")}
-			<label className="flex items-center gap-3 text-sm text-foreground/70">
-				<span className="w-24 shrink-0">Channel name</span>
-				<input
-					value={style.logo}
-					maxLength={MAX_LOGO_LENGTH}
-					onChange={(e) => onChange({ ...style, logo: e.target.value })}
-					placeholder="e.g. @yourchannel"
-					className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-1 text-foreground"
-				/>
-				<select
-					value={style.logoAt}
-					onChange={(e) => onChange({ ...style, logoAt: e.target.value as LogoCorner })}
-					aria-label="Logo corner"
-					disabled={!style.logo && !style.logoImage}
-					className="rounded-md border border-foreground/20 bg-background px-1 py-1 text-foreground disabled:opacity-40"
-				>
-					{(Object.keys(LOGO_CORNERS) as LogoCorner[]).map((c) => (
-						<option key={c} value={c}>
-							{LOGO_CORNERS[c]}
-						</option>
-					))}
-				</select>
-			</label>
-			</>)}
-			{card(2, "Logo", <>
+			{card(1, "Logo", <>
 			<div className="flex items-center gap-3 text-sm text-foreground/70">
 				<span className="w-24 shrink-0">Logo</span>
 				<div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs">
@@ -324,12 +302,45 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 					{logoClash && <ClashNote clash={logoClash} what="logo" onUse={() => void uploadLogo(logoClash.file, "use")} onKeep={() => void uploadLogo(logoClash.file, "keep")} onCancel={() => setLogoClash(null)} />}
 				</div>
 			</div>
-			{style.logoImage && (
+			{/* A channel name typed before 2 Dec (the Colour and name card went: a Logo is a picture now). It still shows in the
+			    video, so it can still be changed or taken off here (agent review 3 Dec). */}
+			{style.logo && (
+				<label className="flex items-center gap-3 text-sm text-foreground/70">
+					<span className="w-24 shrink-0">Channel name</span>
+					<input
+						value={style.logo}
+						maxLength={MAX_LOGO_LENGTH}
+						onChange={(e) => onChange({ ...style, logo: e.target.value })}
+						className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-1 text-foreground"
+					/>
+					<button type="button" onClick={() => onChange({ ...style, logo: "" })} className="shrink-0 rounded-md border border-foreground/20 px-2 py-1 text-xs hover:bg-foreground/5">
+						Remove
+					</button>
+				</label>
+			)}
+			{(style.logoImage || style.logo) && (
 				<>
+					<label className="flex items-center gap-3 text-sm text-foreground/70">
+						<span className="w-24 shrink-0">Corner</span>
+						<select
+							value={style.logoAt}
+							onChange={(e) => onChange({ ...style, logoAt: e.target.value as LogoCorner })}
+							aria-label="Logo corner"
+							className="rounded-md border border-foreground/20 bg-background px-1 py-1 text-foreground"
+						>
+							{(Object.keys(LOGO_CORNERS) as LogoCorner[]).map((c) => (
+								<option key={c} value={c}>
+									{LOGO_CORNERS[c]}
+								</option>
+							))}
+						</select>
+					</label>
+					{style.logoImage && (
 					<label className="flex items-center gap-3 text-sm text-foreground/70">
 						<span className="w-24 shrink-0">Logo size</span>
 						<input
 							type="range"
+							data-default={DEFAULT_STYLE.logoSize}
 							min={LIMITS.logoSize.min}
 							max={LIMITS.logoSize.max}
 							step={LIMITS.logoSize.step}
@@ -339,19 +350,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 						/>
 						<span className="w-8 text-right tabular-nums">{style.logoSize}</span>
 					</label>
-					<label className="flex items-center gap-3 text-sm text-foreground/70">
-						<span className="w-24 shrink-0">Logo opacity</span>
-						<input
-							type="range"
-							min={LIMITS.logoOpacity.min}
-							max={LIMITS.logoOpacity.max}
-							step={LIMITS.logoOpacity.step}
-							value={style.logoOpacity}
-							onChange={(e) => onChange({ ...style, logoOpacity: Number(e.target.value) })}
-							className="flex-1"
-						/>
-						<span className="w-8 text-right tabular-nums">{Math.round(style.logoOpacity * 100)}%</span>
-					</label>
+					)}
 				</>
 			)}
 			{(style.logo || style.logoImage) && (
@@ -375,11 +374,33 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 							))}
 						</div>
 					</div>
+				</>
+			)}
+			{(style.logo || style.logoImage) && fine("See-through, effect speed, how often it shows", <>
+					{style.logoImage && (
+<label className="flex items-center gap-3 text-sm text-foreground/70">
+						<span className="w-24 shrink-0">Logo opacity</span>
+						<input
+							type="range"
+							data-default={DEFAULT_STYLE.logoOpacity}
+							min={LIMITS.logoOpacity.min}
+							max={LIMITS.logoOpacity.max}
+							step={LIMITS.logoOpacity.step}
+							value={style.logoOpacity}
+							onChange={(e) => onChange({ ...style, logoOpacity: Number(e.target.value) })}
+							className="flex-1"
+						/>
+						<span className="w-8 text-right tabular-nums">{Math.round(style.logoOpacity * 100)}%</span>
+					</label>
+					)}
+					{(style.logo || style.logoImage) && (
+						<>
 					{style.logoEffect !== "still" && (
 						<label className="flex items-center gap-3 text-sm text-foreground/70" title="How long it takes to come in and to go">
 							<span className="w-24 shrink-0">Speed</span>
 							<input
 								type="range"
+								data-default={DEFAULT_STYLE.logoSpeed}
 								min={LIMITS.logoSpeed.min}
 								max={LIMITS.logoSpeed.max}
 								step={LIMITS.logoSpeed.step}
@@ -394,6 +415,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 						<span className="w-24 shrink-0">Shows</span>
 						<input
 							type="range"
+							data-default={DEFAULT_STYLE.logoEvery}
 							min={LIMITS.logoEvery.min}
 							max={LIMITS.logoEvery.max}
 							step={LIMITS.logoEvery.step}
@@ -403,8 +425,9 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 						/>
 						<span className="w-32 text-right tabular-nums">{style.logoEvery === 0 ? "Always" : `${LOGO_MOTION.show} s on, ${style.logoEvery} s off`}</span>
 					</label>
-				</>
-			)}
+						</>
+					)}
+			</>)}
 			</>)}
 			</Zone>}
 			{/* The editor's Zoom box only: not on the Brand Kit page (withVideoZoom in lib/subtitle-style.ts). */}
@@ -435,6 +458,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 					<span className="w-24 shrink-0">Zoom amount</span>
 					<input
 						type="range"
+						data-default={DEFAULT_STYLE.zoomAmount}
 						min={LIMITS.zoomAmount.min}
 						max={LIMITS.zoomAmount.max}
 						step={LIMITS.zoomAmount.step}

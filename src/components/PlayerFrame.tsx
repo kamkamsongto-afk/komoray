@@ -2,15 +2,16 @@
 
 import { Pause, Play, RotateCw } from "lucide-react";
 import { Anton, Bebas_Neue, Chakra_Petch, Fira_Sans, Kanit, Mitr, Poppins, Prompt, Sarabun, Itim, Sriracha, Pattaya, Chonburi, Charm, Mali, Bai_Jamjuree, K2D, Krub, Kodchasan, Trirong, Maitree, Bangers, Pacifico, Lobster, Abril_Fatface, Alfa_Slab_One, Righteous, Archivo_Black, Titan_One } from "next/font/google";
-import { type CSSProperties, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
-import { BANNER_ANIMS, BANNER_FILE, BANNER_SCALE, BANNER_TOP, type Banner, bannerFileSrc, bannerFit, bannerInk, bannerMotion, bannerPad, bannerRoll, bannerRows, bannerStrokeShadow, bannerTall } from "@/lib/banners";
+import { type CSSProperties, Fragment, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import { SLANT_FONT, slantParts } from "@/lib/slant";
+import { BANNER_ANIMS, BANNER_FILE, BANNER_SCALE, BANNER_TOP, type Banner, bannerFileSrc, bannerFit, bannerInk, bannerMotion, bannerPad, bannerReveal, bannerRoll, bannerRows, bannerStrokeShadow, bannerTall, UNROLL } from "@/lib/banners";
 import type { Graphic } from "@/lib/graphics";
 import { FrontOutline } from "./FrontOutline";
 import { GraphicLayer } from "./GraphicLayer";
 import { TopicsLayer } from "./TopicsLayer";
 import { type TopicsGraphic, topicsFont } from "@/lib/topics";
-import { backdropShown, behindMotion, type BehindText, type CutoutLayers, frontLook, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerLayer, speakerOnScreen, speakerTransform } from "@/lib/behind";
-import { bgStyle } from "@/lib/bg-motion";
+import { backdropShown, BEHIND_BAR, behindMotion, UNROLL_TEXT, type BehindText, type CutoutLayers, frontLook, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerLayer, speakerOnScreen, speakerTransform } from "@/lib/behind";
+import { BgMove } from "./BgMove";
 import { clipGain, soundOf } from "@/lib/clip-sound";
 import { type FrameMe, FRAME, frameAt, frameBackMoved, frameBackPlace, frameBackWindow, frameShown, framePicture, frameRect, shapeMask, shapePolygon } from "@/lib/frame-me";
 import { LAYOUT, LAYOUT_DRAG, type LayoutDrop, layoutAlpha, layoutAt, layoutFileWindow, layoutFilePlace, layoutFlash, layoutPose, layoutProgress, type VideoLayout } from "@/lib/layout";
@@ -48,6 +49,8 @@ const k2d = K2D({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preloa
 const krub = Krub({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preload: false });
 const kodchasan = Kodchasan({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preload: false });
 const trirong = Trirong({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preload: false });
+// A banner's slanted words (lib/slant.ts; Trirong-Italic.ttf on the renderer).
+const trirongSlant = Trirong({ weight: "400", style: "italic", subsets: ["thai", "latin", "latin-ext"], preload: false });
 const maitree = Maitree({ weight: "600", subsets: ["thai", "latin", "latin-ext"], preload: false });
 const bangers = Bangers({ weight: "400", subsets: ["latin", "latin-ext"], preload: false });
 const pacifico = Pacifico({ weight: "400", subsets: ["latin", "latin-ext"], preload: false });
@@ -524,7 +527,7 @@ function LogoPicture({ src, place, opacity, look }: { src: string; place: CSSPro
 			<div
 				style={{ ...place, aspectRatio: "3 / 1", borderRadius: 16, background: "rgba(220,38,38,0.9)", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", color: "white", fontSize: 26, lineHeight: 1.2, fontFamily: "sans-serif", padding: 8 }}
 			>
-				Logo missing: upload it again in Use Brand Kit
+				Logo missing: upload it again in Logo
 			</div>
 		);
 	}
@@ -749,38 +752,63 @@ mode === "move"
 		// A see-through second drawing is faded row by row, as the final video's separate rows are: where rows overlap
 		// (a negative Line gap) they add up there, so here too.
 		const byRow = Boolean(front) && rows.length > 1;
+		// The Letters card's bar (bar_of in render.py): one box round every row, the words keeping their own places. A left or right
+		// edge of the words stays where it was, so the box reaches past it by its room.
+		const bar = !front && t.bar ? { padX: BEHIND_BAR.padX * t.size, padY: BEHIND_BAR.padY * t.size, radius: (t.barRound ?? BEHIND_BAR.round.start) * t.size } : null;
+		// Unroll: the words (or the bar) open from the left edge of one region (the bar's box, or the words' box with room above and
+		// below), a margin more all round. unroll_clip in render.py. Not the outline drawing in front.
+		const unroll = t.fx === "unroll" && front?.kind !== "outline";
+		const cut = UNROLL_TEXT.margin + t.stroke;
+		const opened = (reveal: number | undefined, ex: number, ey: number): CSSProperties =>
+			unroll && reveal !== undefined && reveal < 1 ? { clipPath: `inset(${-ey}px calc(${100 * (1 - reveal)}% + ${ex * (1 - 2 * reveal)}px) ${-ey}px ${-ex}px)` } : {};
+		const barRgb = bar ? [1, 3, 5].map((i) => parseInt((t.barColor ?? BEHIND_BAR.color).slice(i, i + 2), 16)).join(",") : "";
 		return behindMotion(t, outTime, W, H).map((pose, k) => {
 			const key = `${t.id}-${front ? "front-" : ""}${k}`;
+			// The bar is its own box, arriving a moment before the words (pose.bar*, BAR_LEAD); only the text's first pose has one.
+			const apart = bar !== null && pose.barX !== undefined;
+			const barLook = bar
+				? { background: `rgba(${barRgb},${t.barOpacity ?? BEHIND_BAR.opacity.start})`, padding: `${bar.padY}px ${bar.padX}px`, borderRadius: bar.radius, marginLeft: pose.align === "left" ? -bar.padX : pose.align === "right" ? bar.padX : undefined }
+				: {};
 			if (front?.kind === "outline")
 				return <FrontOutline key={key} rows={rows} align={t.align} step={rowStep} family={face.family} weight={face.weight} size={t.size / em} color={t.color} line={front.line} opacity={pose.opacity * front.strength} pose={pose} width={W} height={H} />;
+			const base: CSSProperties = {
+				position: "absolute",
+				left: pose.x,
+				top: pose.y,
+				transform: `translate(${pose.align === "center" ? "-50%" : pose.align === "right" ? "-100%" : "0"}, -50%) scale(${pose.sx}, ${pose.sy})`,
+				transformOrigin: pose.align === "center" ? "50% 50%" : pose.align === "right" ? "100% 50%" : "0 50%",
+				whiteSpace: "pre",
+				textAlign: t.align ?? "center", // rows within the widest one, as row_shifts in render.py
+				fontFamily: face.family,
+				fontWeight: face.weight,
+				fontSize: t.size / em,
+				lineHeight: `${rowStep}px`,
+				color: t.color,
+				textShadow: front ? "none" : roundOutline(t.stroke, t.strokeColor),
+				opacity: front ? (byRow ? 1 : pose.opacity * front.strength) : pose.opacity,
+			};
 			return (
-				<div
-					key={key}
-					style={{
-						position: "absolute",
-						left: pose.x,
-						top: pose.y,
-						transform: `translate(${pose.align === "center" ? "-50%" : pose.align === "right" ? "-100%" : "0"}, -50%) scale(${pose.sx}, ${pose.sy})`,
-						transformOrigin: pose.align === "center" ? "50% 50%" : pose.align === "right" ? "100% 50%" : "0 50%",
-						whiteSpace: "pre",
-						textAlign: t.align ?? "center", // rows within the widest one, as row_shifts in render.py
-						fontFamily: face.family,
-						fontWeight: face.weight,
-						fontSize: t.size / em,
-						lineHeight: `${rowStep}px`,
-						color: t.color,
-						textShadow: front ? "none" : roundOutline(t.stroke, t.strokeColor),
-						opacity: front ? (byRow ? 1 : pose.opacity * front.strength) : pose.opacity,
-					}}
-				>
-					{byRow
-						? rows.map((row, r) => (
+				<Fragment key={key}>
+					{apart && (
+						// The same box as the words' (so the same size), with the words clear: only the bar shows.
+						<div style={{ ...base, ...barLook, ...opened(pose.barReveal, cut, cut), left: pose.barX, top: pose.barY, transform: `translate(-50%, -50%) scale(${pose.barSx}, ${pose.barSy})`, transformOrigin: "50% 50%", marginLeft: undefined, opacity: pose.barOpacity, color: "transparent", textShadow: "none" }} aria-hidden>
+							{words}
+						</div>
+					)}
+					<div style={{ ...base, ...opened(pose.reveal, bar ? bar.padX + cut : cut, bar ? bar.padY + cut : cut + UNROLL_TEXT.rise * t.size) }}>
+						{!front && t.textOpacity !== undefined ? (
+							<div style={{ opacity: t.textOpacity }}>{words}</div>
+						) : byRow ? (
+							rows.map((row, r) => (
 								<div key={r} style={{ height: rowStep, opacity: pose.opacity * (front?.strength ?? 1) }}>
 									{row}
 								</div>
 							))
-						: words}
-				</div>
+						) : (
+							words
+						)}
+					</div>
+				</Fragment>
 			);
 		});
 	}
@@ -833,14 +861,14 @@ mode === "move"
 					const fill: CSSProperties = moved && ratio ? { position: "absolute", maxWidth: "none", objectFit: "fill", ...picturePlace(i, ratio, W / H) } : { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" };
 					return (
 						<div key={i.id} className="absolute inset-0 overflow-hidden" style={{ opacity: show, zIndex: 1, background: moved && !i.seeThrough ? "#000" : undefined }}>
-							<div className="absolute inset-0 overflow-hidden" style={bgStyle(pictureWindow(i, outTime))}>
+							<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => pictureWindow(i, t)} start={i.start} end={i.end} outTime={outTime} playing={playing} rate={speed} canvas={!(moved && ratio)}>
 								{i.kind === "video" ? (
 									<InsertClip src={src} at={Math.max(0, outTime - i.start)} from={i.clipFrom} playing={playing && outTime >= i.start} style={fill} onRatio={seen} volume={soundOf(i)} length={i.end - i.start} />
 								) : (
 									// eslint-disable-next-line @next/next/no-img-element
 									<img src={src} alt="" style={fill} onLoad={(e) => e.currentTarget.naturalHeight && seen(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
 								)}
-							</div>
+							</BgMove>
 						</div>
 					);
 				})}
@@ -939,14 +967,14 @@ mode === "move"
 			<div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ background: f.back === "color" || moved ? f.backColor : "#000" }}>
 				{f.back === "blur" && <BlurBack source={pictureRef} blur={f.blur * scale} dim={f.dim} ratio={W / H} />}
 				{src && (
-<div className="absolute inset-0 overflow-hidden" style={bgStyle(frameBackWindow(f, outTime))}>
+<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => frameBackWindow(f, t)} start={f.start} end={f.end} outTime={outTime} playing={playing} rate={speed} canvas={!moved} follow={f.media === "video" ? (f.clipFrom ?? 0) : undefined}>
 {f.media === "video" ? (
 <InsertClip src={src} at={outTime - f.start} from={f.clipFrom} playing={playing} style={fill} onRatio={seen} volume={soundOf(f)} length={f.end - f.start} />
 ) : (
 // eslint-disable-next-line @next/next/no-img-element -- a private link to the customer's own upload
 <img src={src} alt="" style={fill} onLoad={(e) => e.currentTarget.naturalHeight && seen(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
 )}
-</div>
+</BgMove>
 )}
 			</div>
 		);
@@ -1005,10 +1033,15 @@ mode === "move"
 					...(l.fileRotate && { transform: `rotate(${l.fileRotate}deg)`, transformOrigin: `${(box.w / 2 - place.x) * scale}px ${(box.h / 2 - place.y) * scale}px` }),
 				}
 			: { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" };
+		// The picture as a background: blurred (blown up a little so the blur's soft edge stays outside, as layout_file_backdrop
+		// in render.py does) and dimmed (black over it).
+		const blur = (l.fileBlur ?? 0) * scale;
+		const grow = blur > 0 ? 1 + (4 * blur) / Math.min(box.w * scale, box.h * scale) : 1;
 		return (
 			<div className="pointer-events-none overflow-hidden" style={{ ...at(box), background: l.color }}>
 				{/* Zoom, pan or tilt (layoutFileWindow, lib/bg-motion.ts), as layout_file_zoom in render.py. */}
-<div className="absolute inset-0 overflow-hidden" style={bgStyle(layoutFileWindow(l, outTime))}>
+<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => layoutFileWindow(l, t)} start={l.start} end={l.end} outTime={outTime} playing={playing} rate={speed} canvas={!place} canvasLook={blur > 0 ? { filter: `blur(${blur}px)`, transform: `scale(${grow})` } : undefined} follow={l.media === "video" ? (l.clipFrom ?? 0) : undefined}>
+					<div className="absolute inset-0" style={blur > 0 ? { filter: `blur(${blur}px)`, transform: `scale(${grow})` } : undefined}>
 					{src &&
 						(l.media === "video" ? (
 							<InsertClip src={src} at={outTime - l.start} from={l.clipFrom} playing={playing} style={fill} onRatio={seen} volume={soundOf(l)} length={l.end - l.start} />
@@ -1016,7 +1049,9 @@ mode === "move"
 							// eslint-disable-next-line @next/next/no-img-element -- a private link to the customer's own upload
 							<img src={src} alt="" style={fill} onLoad={(e) => e.currentTarget.naturalHeight && seen(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
 						))}
-				</div>
+					</div>
+					{src && l.fileDark ? <div className="absolute inset-0" style={{ background: `rgba(0,0,0,${l.fileDark})` }} /> : null}
+				</BgMove>
 			</div>
 		);
 	}
@@ -1193,6 +1228,11 @@ const padY = (pad / 2) * size;
 						const tall = bannerTall(b, size);
 						const restTop = b.x !== undefined && b.y !== undefined ? b.y * H - tall / 2 : Math.round(BANNER_TOP[subtitle.format][b.place] * H) - padY;
 						const rolled = rolling ? bannerRoll(b, outTime, H, restTop, tall) : 0;
+						// Unroll: opened from its left edge to its right, evenly, behind a small roll at the cut (render.py's clip and roll).
+						// The cut runs from a margin left of the box to a margin right of it, the margin grown by a line round the letters.
+						const unrolling = Boolean(BANNER_ANIMS[b.anim ?? "fade"].unroll);
+						const open = unrolling ? bannerReveal(b, outTime) : 1;
+						const cutMargin = UNROLL.margin + (b.stroke ?? 0) * size;
 						// One box around all its rows (coach, 11 Nov: two lines were two boxes), as banner_events draws it: rows
 						// row-size tall, lineGap apart, inside the padding; never shorter than its tallest row. It arrives as one
 						// piece, around the box's middle (render.py works that out frame by frame for the growing kinds).
@@ -1231,7 +1271,7 @@ const padY = (pad / 2) * size;
 									onClick={(e) => movable && e.stopPropagation()}
 									onPointerDown={(e) => movable && startBannerDrag(e, b, "move", rolled / H)}
 									// Roll up moves the whole frame, so the box you grab goes where the letters are.
-									style={{ ...(rolling ? { transform: `translateY(${rolled}px)` } : b.rotate ? { transform: `rotate(${b.rotate}deg)` } : {}), ...(movable ? { pointerEvents: "auto", cursor: "move", touchAction: "none", outline: "4px dashed rgba(255,255,255,0.8)", outlineOffset: 8 } : {}) }}
+									style={{ ...(rolling ? { transform: `translateY(${rolled}px)` } : b.rotate && !unrolling ? { transform: `rotate(${b.rotate}deg)` } : {}), ...(open < 1 ? { clipPath: `inset(${-cutMargin}px calc(${100 * (1 - open)}% + ${cutMargin * (1 - 2 * open)}px) ${-cutMargin}px ${-cutMargin}px)` } : {}), ...(movable ? { pointerEvents: "auto", cursor: "move", touchAction: "none", outline: "4px dashed rgba(255,255,255,0.8)", outlineOffset: 8 } : {}) }}
 									title={movable ? "Drag to move. Drag the corner to make it bigger or smaller." : undefined}
 								>
 									<span style={box}>
@@ -1254,12 +1294,28 @@ lineHeight: `${row.size * size}px`,
 ...(b.stroke ? { textShadow: bannerStrokeShadow(b.stroke * size, b.strokeColor ?? "#000000") } : {}),
 													}}
 												>
-													{row.text}
+													{/* Slanted words in Trirong Italic, as big as libass draws them (SLANT_FONT; banner_events). */}
+													{slantParts(row.text, b.slant).map((p, k) =>
+														p.slant ? (
+															<span key={k} style={{ fontFamily: trirongSlant.style.fontFamily, fontStyle: "italic", fontWeight: 400, fontSize: (row.size / SLANT_FONT.em) * size }}>
+																{p.text}
+															</span>
+														) : (
+															p.text
+														),
+													)}
 												</span>
 											);
 										})}
 									</span>
-									{movable && !rolling && (
+									{open < 1 && (
+										<span
+											aria-hidden
+											className="absolute"
+											style={{ left: `calc(${100 * open}% + ${cutMargin * (2 * open - 1)}px)`, top: -tall * 0.05, width: Math.max(4, tall * 0.14), height: tall * 1.1, borderRadius: Math.max(4, tall * 0.14) / 2, transform: "translateX(-50%)", background: b.noBox ? (b.ink ?? bannerInk(b.color ?? subtitle.color)) : (b.color ?? subtitle.color) }}
+										/>
+									)}
+									{movable && !rolling && !unrolling && (
 										<span
 											onPointerDown={(e) => startBannerDrag(e, b, "rotate")}
 											title="Drag round to turn it"

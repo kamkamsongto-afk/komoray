@@ -12,7 +12,7 @@ export const WATERMARK = {
 	ratio: 321 / 1225, // its height to its width
 	opacity: 0.45, // coach 18 Nov: 30%, then 35%, then 45%: readable, so it works as a way people find Komoray
 	width: 0.237, // of the frame's shorter side: 256 px on a 1080 px side, the word itself ~245 px (coach 18 Nov: +10%, then +15%)
-	margin: 0.08, // from both edges of its corner, of the shorter side: 86 px (the Brand Kit logo sits 40 px in)
+	margin: 0.08, // from both edges of its corner, of the shorter side: 86 px (the Logo sits 40 px in)
 	every: 8, // seconds in one corner before it moves
 	// Coach 18 Nov: drift slowly in a small loop, like a screensaver, and fade out and back in at the next corner.
 	fade: 0.6, // seconds to fade in at a corner, and out before leaving it

@@ -9,7 +9,7 @@ import { accessFor } from "@/lib/access";
 import { newPinsProblem, type Pins } from "@/lib/my-files-usage";
 import { type Fix, readFixes, readSpans } from "@/lib/edit";
 import { type Graphic, readGraphics } from "@/lib/graphics";
-import { getJson, putObject, siblingKey, VIDEO_KEY } from "@/lib/r2";
+import { getJson, readMarked, siblingKey, VIDEO_KEY, writeIfSame } from "@/lib/r2";
 import { readStyle } from "@/lib/subtitle-style";
 import { readZoomParts, type ZoomPart } from "@/lib/zoom";
 
@@ -32,9 +32,31 @@ import { readZoomParts, type ZoomPart } from "@/lib/zoom";
 //   spellingApplied  the AI's spelling fixes were put on once (api/spelling)
 //   cutoutApplied  Cut person, ticked when uploading, was started once (never again by itself)
 // Any of them can be sent on its own.
+// What an AI connected to Komoray last changed (lib/ai-edit.ts stamps edit.json with aiStamp), for the AI studio: a page
+// opened before it asks to load the video again (api/edit GET, and the 409 below).
+export async function GET(request: Request) {
+	const key = new URL(request.url).searchParams.get("key") ?? "";
+	if (!VIDEO_KEY.test(key) || !(await ownsVideo(key))) return Response.json({ error: "Unknown video" }, { status: 404 });
+	const edit = await getJson<{ aiStamp?: string }>(siblingKey(key, "edit.json"));
+	return Response.json({ aiStamp: edit?.aiStamp ?? null }, { headers: { "Cache-Control": "no-store" } });
+}
+
+// Written only if nobody wrote edit.json since it was read (an AI's change, lib/ai-edit.ts, or another save), else this
+// save is worked out again on the newest: it never puts back an older copy over theirs (agent review 3 Dec).
 export async function PUT(request: Request) {
-	const { key, deleted, fixes, dictionaryApplied, takesApplied, badTakesApplied, spellingApplied, style, banners, pace, manual, keep, noZoom, zoomParts, zoomMomentsApplied, cutoutApplied, cutout, frames, layouts, graphics } = (await request.json()) as {
+	const body: unknown = await request.json();
+	for (let turn = 0; turn < 6; turn++) {
+		const answer = await putOnce(body);
+		if (answer) return answer;
+		await new Promise((r) => setTimeout(r, 50 + Math.random() * 150 * (turn + 1)));
+	}
+	return Response.json({ error: "Busy saving this video, please try again" }, { status: 503 });
+}
+
+async function putOnce(body: unknown): Promise<Response | null> {
+	const { key, aiSeen, deleted, fixes, dictionaryApplied, takesApplied, badTakesApplied, spellingApplied, style, banners, pace, manual, keep, noZoom, zoomParts, zoomMomentsApplied, cutoutApplied, cutout, frames, layouts, graphics } = body as {
 		key?: string;
+		aiSeen?: string | null; // the aiStamp the page loaded with
 		pace?: unknown;
 		deleted?: unknown;
 		fixes?: unknown;
@@ -58,7 +80,7 @@ export async function PUT(request: Request) {
 	if (!key || !VIDEO_KEY.test(key) || !(await ownsVideo(key))) return Response.json({ error: "Unknown video" }, { status: 404 });
 
 	const editKey = siblingKey(key, "edit.json");
-	const edit = await getJson<{
+	const { value: edit, mark } = await readMarked<{
 		duration: number;
 		words: Word[];
 		cuts: Cut[];
@@ -81,8 +103,13 @@ export async function PUT(request: Request) {
 		frames?: FrameMe[];
 		layouts?: VideoLayout[];
 		graphics?: Graphic[];
+		aiStamp?: string;
 	}>(editKey);
 	if (!edit) return Response.json({ error: "Find silences first" }, { status: 400 });
+	// An AI changed the banners or graphics after this page loaded them: saving the page's would take the AI's away. Refused
+	// as a whole (nothing of this save is written), and the page asks to load the video again (docs/bugs.md).
+	if ((banners !== undefined || graphics !== undefined) && edit.aiStamp && aiSeen !== edit.aiStamp)
+		return Response.json({ error: "Your AI changed this video. Load it again to see its changes.", aiChanged: true }, { status: 409 });
 
 	if (deleted !== undefined) {
 		const count = edit.words.length;
@@ -165,6 +192,6 @@ export async function PUT(request: Request) {
 		edit.cuts = findSilences({ duration: edit.duration, words: edit.words }, checked);
 	}
 
-	await putObject(editKey, JSON.stringify(edit, null, 2), "application/json");
+	if (!(await writeIfSame(editKey, JSON.stringify(edit, null, 2), mark))) return null;
 	return Response.json({ ok: true, cuts: edit.cuts });
 }

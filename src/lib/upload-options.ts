@@ -8,10 +8,11 @@
 //   audio      Audio optimization on (polish_sound in render.py) or off
 //   cutout     Cut person: cut the speaker out (Fast, on their own computer) when the studio first opens. Off unless
 //              ticked, and only for plans with Cutout (not Free; coach 27 Nov)
-//   kit        which Brand Kit the subtitles start from (api/brand), when the creator has more than one; none: the starred one
-export type UploadOptions = { silences: boolean; badTakes: boolean; zoom: boolean; subtitles: boolean; audio: boolean; cutout: boolean; kit?: string };
+//   kit        which Logo the video starts with (api/brand), when the creator has more than one; none: the starred one
+//   template   which Template is put on the video when the studio first opens (api/templates), none: no template
+export type UploadOptions = { silences: boolean; badTakes: boolean; zoom: boolean; subtitles: boolean; audio: boolean; cutout: boolean; kit?: string; template?: string };
 
-export type UploadToggle = Exclude<keyof UploadOptions, "kit">;
+export type UploadToggle = Exclude<keyof UploadOptions, "kit" | "template">;
 
 export const DEFAULT_OPTIONS: UploadOptions = { silences: true, badTakes: true, zoom: true, subtitles: true, audio: true, cutout: false };
 
@@ -21,6 +22,7 @@ export function readOptions(value: unknown): UploadOptions | null {
 	const v = value as Partial<Record<keyof UploadOptions, unknown>>;
 	const pick = (k: UploadToggle) => (typeof v[k] === "boolean" ? (v[k] as boolean) : DEFAULT_OPTIONS[k]);
 	const kit = (value as { kit?: unknown }).kit;
+	const template = (value as { template?: unknown }).template;
 	return {
 		silences: pick("silences"),
 		badTakes: pick("badTakes"),
@@ -29,5 +31,6 @@ export function readOptions(value: unknown): UploadOptions | null {
 		audio: pick("audio"),
 		cutout: pick("cutout"),
 		...(typeof kit === "string" && /^[a-z0-9-]{1,40}$/.test(kit) && { kit }),
+		...(typeof template === "string" && /^[0-9a-f-]{36}$/.test(template) && { template }),
 	};
 }

@@ -524,7 +524,7 @@ export default function ProjectsPage() {
 							Upload your first video
 						</Link>
 						<Link href="/brand" className="text-sm text-foreground/70 underline hover:text-foreground">
-							or set up your Brand Kit first
+							or set up your Logo first
 						</Link>
 					</div>
 				</div>

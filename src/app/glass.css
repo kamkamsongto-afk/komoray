@@ -180,8 +180,21 @@
 	border-style: solid;
 	border-radius: 999px;
 	box-shadow: var(--g-main-sh);
-	color: var(--g-main-ink);
+	color: var(--g-main-ink) !important; /* over the pill rule above, which names more (coach 3 Dec: dark ink on the light blue) */
 	font-weight: 600;
+}
+/* Whatever sits inside a light-blue button (a label, an icon, a number) takes the button's dark ink, not white or faded text
+   from its own class (coach 2 Dec: "My files", "+ Upload", Pointer, Highlight, Topics were unreadable). */
+.glass-ui header button.bg-blue-600 *,
+.glass-ui button.bg-blue-600[class*="rounded"] *,
+.glass-ui .g-panel button.g-main *,
+.glass-ui .g-panel label.g-main *,
+.glass-ui .g-panel button.border-dashed:not(.g-tab) *,
+.glass-ui .g-panel button.g-seg-on *,
+.glass-ui .g-panel button.border.border-blue-600:not([style*="background"]):not(.bg-blue-600) *,
+.glass-ui .g-panel button.border[aria-pressed="true"]:not([style*="background"]) *,
+.glass-ui .g-panel label.g-picked * {
+	color: inherit !important;
 }
 .glass-ui header .rounded-r-lg {
 	margin-left: 6px;
@@ -392,10 +405,15 @@
 
 /* the + on a folder tab: quiet, it is not the main thing on the tab (coach 2 Dec) */
 .glass-ui .g-panel .g-tab-add {
-	color: inherit;
-	opacity: 0.6;
+	color: var(--foreground); /* black on the light theme, white on the dark one, never the tab's faded ink (coach 3 Dec) */
+	opacity: 1;
 	background: transparent;
 	box-shadow: none;
+}
+/* The + sits beside the tab, not inside it, so on the selected (light-blue) tab it must take that tab's dark ink,
+   or it stays white on the dark theme (coach 3 Dec: still white after the first fix). */
+.glass-ui .g-panel .g-tab[aria-selected="true"] + .g-tab-add {
+	color: var(--g-sel-ink);
 }
 .glass-ui .g-panel .g-tab-add:hover:not(:disabled) {
 	opacity: 1;
@@ -438,11 +456,11 @@
 	box-shadow: var(--g-btn-sh);
 	color: var(--foreground);
 }
-.glass-ui.g-page :is(a, button).bg-blue-600 {
+.glass-ui.g-page :is(a, button, label).bg-blue-600 {
 	background-color: var(--g-main);
 	border-radius: 999px;
 	box-shadow: var(--g-main-sh);
-	color: var(--g-main-ink);
+	color: var(--g-main-ink) !important;
 	font-weight: 600;
 }
 .glass-ui.g-page :is(select, textarea, input[type="text"], input[type="number"], input[type="search"], input[type="email"], input:not([type])) {
@@ -482,4 +500,9 @@
 }
 .glass-ui .g-groove > div.bg-blue-600 {
 	background: var(--g-fill);
+}
+
+/* Dark ink on every light-blue button of the pages for your things too (coach 3 Dec: + Upload was unreadable). */
+.glass-ui.g-page :is(a, button, label).bg-blue-600 * {
+	color: inherit !important;
 }

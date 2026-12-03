@@ -49,6 +49,10 @@ def constants(_):
         "pop": [list(k) for k in r.POP],
         "bounce": [list(k) for k in r.BOUNCE],
         "bounceGap": r.BOUNCE_WORD_GAP,
+        "behindBar": r.BEHIND_BAR,
+        "slide": r.SLIDE,
+        "barLead": r.BAR_LEAD,
+        "unrollText": r.UNROLL_TEXT,
         "logo": [r.LOGO_MOTION[k] for k in ("show", "zoom_from", "flash", "glow")],
     }
 
@@ -221,7 +225,7 @@ def front(cases):
                     "anchor": int(re.search(r"\\an([0-9])", tags)[1]),
                     "hollow": hollow,
                 })
-            x = [{"x": float(re.search(r"\\pos\(([-0-9.]+),", row[9])[1]), "anchor": int(re.search(r"\\an([0-9])", row[9])[1])} for row in behind_rows if row[1] == at]
+            x = [{"x": float(re.search(r"\\pos\(([-0-9.]+),", row[9])[1]), "anchor": int(re.search(r"\\an([0-9])", row[9])[1])} for row in behind_rows if row[1] == at and "\\fn" in row[9]]
             frames.append({"x": x, "front": drawn})
         out.append(frames)
     r.text_width = real_width
@@ -431,6 +435,7 @@ def lines(cases):
 
 def topics(cases):
     """topics_frame on each asked frame, and topics_events written without fail."""
+    r.text_width = lambda *a, **k: 100.0  # only Peak's label boxes need it (and uharfbuzz)
     out = []
     for c in cases:
         g = r.read_graphic(c["graphic"])
@@ -483,6 +488,11 @@ def speaker(cases):
         out.append([{"full": not any(on(x, t) for x in taken),
                      "small": [layer["id"] for layer, over in smalls if on(layer, t) and not any(on(x, t) for x in over)]} for t in c["times"]])
     return out
+
+
+def slant(cases):
+    """slant_parts on each line: where its slanted words start and end."""
+    return [[[text, lean] for text, lean in r.slant_parts(c["line"], c["slant"])] for c in cases]
 
 
 def joined(cases):
@@ -545,7 +555,7 @@ def rates(cases):
     return out
 
 
-SECTIONS = {f.__name__: f for f in (export, rates, joined, graphics, lines, draws, topics, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, front, framing, logo, words, layout_file, frame_back, wraps)}
+SECTIONS = {f.__name__: f for f in (export, rates, joined, graphics, lines, draws, topics, slant, speaker, heights, plan, two_rows, bounce, constants, segments, subtitles, zoom, background, layouts, frames, banners, behind, front, framing, logo, words, layout_file, frame_back, wraps)}
 
 if __name__ == "__main__":
     asked = json.loads(sys.stdin.buffer.read().decode("utf-8"))

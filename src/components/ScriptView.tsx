@@ -13,7 +13,7 @@ import { cleanInsertName, type CutoutLayers, INSERT, type Insert } from "@/lib/b
 import { addToLibrary, filesInUse, type LibraryItem, loadLibrary, projectFileSrc } from "@/lib/media-library";
 import type { useCutout } from "@/lib/use-cutout";
 import type { Faces } from "@/lib/framing";
-import { DEFAULT_STYLE, fontMetrics, outputSize, type SubtitleStyle, withVideoZoom } from "@/lib/subtitle-style";
+import { LOGO_FIELDS, outputSize, type SubtitleStyle, withLogo } from "@/lib/subtitle-style";
 import { findRepeatedTakes, groupTakes, type TakeGroup } from "@/lib/takes";
 import { useSubtitleFit } from "@/components/PlayerFrame";
 import { FPS, keepSegments, pieceAt, stretchPlace, subtitleLines, subtitleOwner, toOutSeconds, toSourceSeconds, totalFrames, withItemSpots } from "@/lib/timeline";
@@ -233,8 +233,8 @@ type Props = {
 	onLearn?: (heard: string, fixed: string | null) => void; // null: forget (original words put back)
 	subtitle: SubtitleStyle;
 	onSubtitleChange: (style: SubtitleStyle) => void;
-	videoKey?: string | null; // to remember which Brand Kit this video uses (this computer only)
-	startKit?: string; // the Brand Kit picked when uploading (lib/upload-options.ts)
+	videoKey?: string | null; // to remember which Logo this video uses (this computer only)
+	startKit?: string; // the Logo picked when uploading (lib/upload-options.ts)
 	banners: Banner[];
 	onBannersChange: (banners: Banner[]) => void;
 	graphics: Graphic[];
@@ -254,7 +254,7 @@ type Props = {
 	onTakesApplied?: (count: number, withoutTakes: number[]) => void;
 	suggested?: Set<number> | null; // words the AI suggests cutting (BadTakes); once there, they are the ones marked in the script
 	listen?: { seconds: number; original: boolean; ask: number } | null; // play from here; ask changes every time
-	// The place in the page's header for My files and Brand kit (coach 2 Dec: they left the side menu).
+	// The place in the page's header for My files and the Logo (coach 2 Dec: they left the side menu).
 	panelSlot?: HTMLElement | null;
 	language?: string; // what the video was listened in: Topics hears its numbers in it (and in English)
 };
@@ -265,37 +265,33 @@ type Panel = ControlSection | "banners" | "graphic" | "highlight" | "topics" | "
 const SCRIPT_HEIGHT = "komoray.scriptHeight"; // the script box's dragged height, px
 const SCRIPT_ROOM = 280; // px of script (about seven lines) kept before the timeline shows more rows of strips
 const AROUND_ROOM = 490; // px of what else is on the screen then: the header, the buttons over the script, the timeline without its rows
-// group "focus" (shown as Point Out): tools that draw the eye to something, folded under one button so the bar stays short (coach 30 Nov;
-// Circle joins them when it is built). They must stay next to each other here.
-const PANELS: { id: Panel; icon: LucideIcon; name: string; group?: "focus" }[] = [
-	// My files and Brand kit are buttons in the header (coach 2 Dec), not in the side menu: TOP_PANELS. Pictures and clips:
+// group: the side menu in three labelled groups (coach 3 Dec: nine buttons in a row had grown hard to read): Text (words on
+// the video), Focus (what draws the eye: Zoom, Pointer, Highlight; Point Out's folded button before) and You (the speaker:
+// cut out, framed, beside a picture). New tools go into one of them. Each group's tools stand together, in this order.
+type RailGroup = "text" | "focus" | "you";
+const RAIL_GROUPS: { id: RailGroup; name: string }[] = [
+	{ id: "text", name: "Text" },
+	{ id: "focus", name: "Focus" },
+	{ id: "you", name: "You" },
+];
+const PANELS: { id: Panel; icon: LucideIcon; name: string; group?: RailGroup }[] = [
+	// My files and the Logo are buttons in the header (coach 2 Dec), not in the side menu: TOP_PANELS. Pictures and clips:
 	// My files (coach 21 Nov; was Import, Yoshi 12 Nov).
-	// Named for what they do to this video (coach 2 Dec: not mixed up with the My files and Brand Kits pages, where they
+	// Named for what they do to this video (coach 2 Dec: not mixed up with the My files and Logos pages, where they
 	// are kept): verbs here, nouns there.
 	{ id: "import", icon: FolderInput, name: "Add media" },
-	{ id: "text", icon: Type, name: "Subtitles" },
-	{ id: "zoom", icon: ZoomIn, name: "Zoom" },
-	{ id: "banners", icon: Tag, name: "Banners" },
+	{ id: "text", icon: Type, name: "Subtitles", group: "text" },
+	{ id: "banners", icon: Tag, name: "Banners", group: "text" },
+	{ id: "topics", icon: ListOrdered, name: "Topics", group: "text" }, // points that come in as their number is said (coach 2 Dec)
+	{ id: "zoom", icon: ZoomIn, name: "Zoom", group: "focus" },
 	{ id: "graphic", icon: MoveUpRight, name: "Pointer", group: "focus" }, // arrows that point at things (coach 29 Nov)
 	{ id: "highlight", icon: Highlighter, name: "Highlight", group: "focus" }, // lines under what matters (coach 30 Nov)
-	{ id: "topics", icon: ListOrdered, name: "Topics" }, // points that come in as their number is said (coach 2 Dec)
-	{ id: "cutout", icon: Layers, name: "Cutout" }, // only for people with Cutout on (/admin)
-	{ id: "frame", icon: Shapes, name: "Frame Me" }, // the speaker in a shape, nothing cut out (coach, 12 Nov)
-	{ id: "layout", icon: Columns2, name: "Layout" }, // the screen split: you and a picture or clip (coach, 14 Nov)
-	{ id: "brand", icon: Palette, name: "Use Brand Kit" },
+	{ id: "cutout", icon: Layers, name: "Cutout", group: "you" }, // only for people with Cutout on (/admin)
+	{ id: "frame", icon: Shapes, name: "Frame Me", group: "you" }, // the speaker in a shape, nothing cut out (coach, 12 Nov)
+	{ id: "layout", icon: Columns2, name: "Layout", group: "you" }, // the screen split: you and a picture or clip (coach, 14 Nov)
+	{ id: "brand", icon: Palette, name: "Logo" }, // the channel's logo and where it shows (coach 2 Dec; it was Use Brand Kit)
 ];
 const TOP_PANELS: Panel[] = ["import", "brand"];
-
-// Point Out: two rings and a dot, like a target being pointed out (coach 2 Dec).
-function PointOutIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className} aria-hidden>
-			<circle cx="12" cy="12" r="10" />
-			<circle cx="12" cy="12" r="5.5" />
-			<circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none" />
-		</svg>
-	);
-}
 
 const PREVIEW_PREF = "komoray.previewWidth"; // remembers how wide the video's side is, in this browser
 const PREVIEW_WIDTH = { start: 400, min: 280, screen: 0.6 }; // px; at most this part of the screen
@@ -378,8 +374,6 @@ export function ScriptView({
 	const [panel, setPanel] = useState<Panel | null>(null);
 	const [focusBanner, setFocusBanner] = useState<string | null>(null);
 	const [focusGraphic, setFocusGraphic] = useState<string | null>(null);
-	const [focusOpen, setFocusOpen] = useState(false); // the Focus button's tools, folded out
-	const inFocus = PANELS.some((p) => p.id === panel && p.group === "focus");
 	const [focusCutout, setFocusCutout] = useState<string | null>(null);
 	const [focusFrame, setFocusFrame] = useState<string | null>(null);
 	const [focusLayout, setFocusLayout] = useState<string | null>(null);
@@ -1054,15 +1048,14 @@ export function ScriptView({
 		edit: (from, to) => startEdit(from, to),
 	};
 
-	// Brand Kits (api/brand, coach 13 Nov: one per channel). The panel shows the one this video uses, and can only save
-	// into that one, or into a new one: picking a kit in one place and saving into another made one channel's kit take
-	// another's look (coach, 13 Nov). Another kit is changed on the Brand Kit page. Which kit a video uses is kept on
+	// Logos (api/brand, coach 13 Nov: one per channel; 2 Dec: a Logo is the logo and nothing else, the look is a Template).
+	// The panel shows the one this video uses, and can only save into that one, or into a new one: picking a kit in one
+	// place and saving into another made one channel's kit take another's logo (coach, 13 Nov). Another is changed on the Logos page. Which kit a video uses is kept on
 	// this computer; else the one picked when uploading, else the starred one.
 	type Kit = { id: string; name: string; style: SubtitleStyle };
 	const [kits, setKits] = useState<Kit[] | null>(null);
 	const [inUse, setInUse] = useState<string | null>(null);
 	const [brandSaved, setBrandSaved] = useState<"saving" | "saved" | "failed" | null>(null);
-	const [savedNew, setSavedNew] = useState(false); // which button the "Saved" goes after
 	const kitMemory = videoKey ? `komoray-kit-in-use:${videoKey}` : null;
 	const remember = (id: string) => {
 		setInUse(id);
@@ -1089,17 +1082,13 @@ export function ScriptView({
 				setInUse([kept, startKit, data?.defaultId].find((id) => id && list.some((k) => k.id === id)) ?? null);
 			});
 	}, [panel, kitMemory, startKit]);
-	// A kit's look as it goes on this video: an English-only font has no Thai letters, so a Thai video uses Kanit
-	// instead, as when a video first opens (edit page; Codex review 13 Nov).
-	// Its zoom stays this video's own (withVideoZoom, coach 21 Nov), so a kit never changes the zoom, nor counts it as a change.
-	const onThisVideo = (kit: Kit) => ({ ...withVideoZoom(kit.style, subtitle), font: thaiClip && !fontMetrics(kit.style).thai ? DEFAULT_STYLE.font : kit.style.font });
-	// Same look, whatever order the settings are in; where subtitles were split or moved belongs to the video.
+	// A kit's logo as it goes on this video: the logo and nothing else of it (coach 2 Dec); the look, the zoom and the rest
+	// stay this video's own.
+	const onThisVideo = (kit: Kit) => withLogo(subtitle, kit.style);
+	// Same logo, whatever order the settings are in.
 	const lookKey = (style: SubtitleStyle) => {
 		const sorted = (v: unknown): unknown => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v);
-		const look: Record<string, unknown> = { ...style };
-		delete look.splits;
-		delete look.spots;
-		return JSON.stringify(sorted(look));
+		return JSON.stringify(sorted(Object.fromEntries(LOGO_FIELDS.map((k) => [k, style[k]]))));
 	};
 	const kitInUse = kits?.find((k) => k.id === inUse) ?? null;
 	const kitChanged = Boolean(kitInUse && lookKey(subtitle) !== lookKey(onThisVideo(kitInUse)));
@@ -1107,14 +1096,13 @@ export function ScriptView({
 		const kit = kits?.find((k) => k.id === id);
 		if (!kit) return;
 		if (kitChanged && !window.confirm(`Put "${kit.name}" on this video? The changes you made to "${kitInUse?.name}" here go.`)) return;
-		onSubtitleChange({ ...onThisVideo(kit), splits: subtitle.splits, spots: subtitle.spots });
+		onSubtitleChange(onThisVideo(kit));
 		remember(id);
 	}
 	async function saveBrand(fresh: boolean) {
 		if (!fresh && !kitInUse) return;
-		const name = fresh ? window.prompt("Name the new Brand Kit (a channel name, say):", `Brand Kit ${(kits?.length ?? 0) + 1}`) : null;
+		const name = fresh ? window.prompt("Name the new Logo (a channel name, say):", `Logo ${(kits?.length ?? 0) + 1}`) : null;
 		if (fresh && name === null) return;
-		setSavedNew(fresh);
 		setBrandSaved("saving");
 		const res = await fetch("/api/brand", {
 			method: "PUT",
@@ -1124,7 +1112,7 @@ export function ScriptView({
 		const data = res?.ok ? ((await res.json()) as { kits?: Kit[] }) : null;
 		setBrandSaved(data ? "saved" : "failed");
 		if (res?.status === 404) {
-			window.alert("That Brand Kit was deleted. Use Create New Brand Kit instead.");
+			window.alert("That Logo was deleted. Use Create new Logo instead.");
 			kitsAsked.current = false; // read the kits again next time the panel opens
 			setKits((list) => list?.filter((k) => k.id !== kitInUse?.id) ?? null);
 			setInUse(null);
@@ -1397,7 +1385,7 @@ if (!panel) return;
 								data-panel-opener
 								aria-pressed={on}
 								onClick={() => togglePanel(id)}
-								title={id === "import" ? "Put a picture or clip from My files on this video, or upload one" : "Give this video the look of one of your Brand Kits: subtitles, channel name and logo"}
+								title={id === "import" ? "Put a picture or clip from My files on this video, or upload one" : "Pick one of your logos for this video, and set where it shows, how big and how clear"}
 								className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm ${on ? "border-blue-600 bg-blue-600/15 font-medium" : "border-foreground/20 hover:bg-foreground/5"}`}
 							>
 								<span className="relative">
@@ -1512,7 +1500,7 @@ if (!panel) return;
 					{/* Beside the video on big screens, so the tools never take height from it. */}
 					<div ref={tabsRef} className="g-rail flex shrink-0 flex-wrap justify-center gap-1 lg:flex-col" role="tablist" aria-label="Settings">
 						{mode === "preview" &&
-							PANELS.filter((p) => !TOP_PANELS.includes(p.id) && (p.id !== "cutout" || cutout.on)).map((p) => {
+							RAIL_GROUPS.map((group) => {
 								const toolButton = (p: (typeof PANELS)[number]) => (
 									<button
 										key={p.id}
@@ -1521,11 +1509,7 @@ if (!panel) return;
 										title={p.name}
 										onClick={() => togglePanel(p.id)}
 										className={`flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 ${
-											panel === p.id
-												? p.group
-													? "bg-blue-600 font-semibold text-white"
-													: "bg-foreground text-background"
-												: "text-foreground/70 hover:bg-foreground/5 hover:text-foreground"
+											panel === p.id ? "bg-foreground text-background" : "text-foreground/70 hover:bg-foreground/5 hover:text-foreground"
 										}`}
 									>
 										<span className="relative">
@@ -1536,30 +1520,13 @@ if (!panel) return;
 										{p.id === "cutout" && cutout.timeLeft !== null && cutout.timeLeft > 0 ? <span className="tabular-nums">{clock(cutout.timeLeft)}</span> : p.name}
 									</button>
 								);
-								if (!p.group) return toolButton(p);
-								const tools = PANELS.filter((x) => x.group === p.group);
-								if (tools[0] !== p) return null; // drawn once, where the first of them stands
-								const out = focusOpen || inFocus;
-								// Open, a soft blue lies under the button and its tools, and the one in use is a solid blue (coach 30 Nov:
-								// the icons look alike, and which was picked, and that it sat under this button, was hard to see).
+								const tools = PANELS.filter((p) => p.group === group.id && !TOP_PANELS.includes(p.id) && (p.id !== "cutout" || cutout.on));
+								if (!tools.length) return null;
+								// A soft tint under each group and its name over it, so the three groups read apart at a glance.
 								return (
-									<div key={p.group} className={`g-group flex gap-1 rounded-xl lg:flex-col ${out ? "g-open bg-sky-400/20 p-0.5 ring-1 ring-sky-500/50" : ""}`}>
-										<button
-											aria-expanded={out}
-											title={out ? "Fold these tools away" : "Point Out: open Pointer and Highlight"}
-											onClick={() => {
-												// Folding away also closes the box of the tool that was open in it.
-												if (inFocus) setPanel(null);
-												setFocusOpen(!out);
-											}}
-											className={`relative flex w-14 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-3 hover:bg-sky-400/20 hover:text-foreground ${out ? "font-semibold text-foreground" : "text-foreground/70"}`}
-										>
-											<PointOutIcon className="h-[18px] w-[18px]" />
-											Point Out
-											{/* The corner mark: there is more behind this button. */}
-											<span aria-hidden className={`absolute top-1 right-1 h-0 w-0 border-b-[7px] border-l-[7px] border-b-current border-l-transparent transition-transform ${out ? "rotate-180" : ""}`} />
-										</button>
-										{out && tools.map(toolButton)}
+									<div key={group.id} role="group" aria-label={group.name} className="g-group g-open flex items-center gap-1 rounded-xl bg-sky-400/10 p-0.5 lg:flex-col">
+										<span className="px-1 text-[9px] font-semibold tracking-wide text-foreground/50 uppercase">{group.name}</span>
+										{tools.map(toolButton)}
 									</div>
 								);
 							})}
@@ -1644,6 +1611,56 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 											<p className="text-xs text-foreground/60">How the whole video zooms. Nothing changes until you press Apply, which asks whether the parts with their own zoom change too.</p>
 										)}
 									</TabGroup>
+								) : panel === "brand" ? (
+									<div className="flex flex-col gap-2">
+										{kits && kits.length > 0 && (
+											<label className="flex flex-wrap items-center gap-2 text-sm">
+												<span className="text-foreground/70">Logo for this video</span>
+												<select value={inUse ?? ""} onChange={(e) => applyKit(e.target.value)} className="rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm">
+													{!inUse && (
+														<option value="" disabled>
+															Custom logo
+														</option>
+													)}
+													{kits.map((k) => (
+														<option key={k.id} value={k.id}>
+															{k.name}
+														</option>
+													))}
+												</select>
+												{kitChanged && <span className="text-xs font-medium text-amber-600">changed</span>}
+											</label>
+										)}
+										{/* Coach, 13 Nov: "Save to" the kit in use, "Saved" right after the button pressed, "Create new Logo" beside it (2 Dec: one row). */}
+										<div className="flex flex-wrap items-center gap-2 text-sm">
+											{kitInUse && (
+												<button
+													onClick={() => void saveBrand(false)}
+													disabled={brandSaved === "saving" || !kitChanged}
+													title={kitChanged ? `Your next videos with "${kitInUse.name}" start with this logo` : "Nothing changed yet"}
+													className="rounded-md border border-foreground/20 px-2.5 py-1 hover:bg-foreground/5 disabled:opacity-50"
+												>
+													Save to &ldquo;{kitInUse.name}&rdquo;
+												</button>
+											)}
+											<button
+												onClick={() => void saveBrand(true)}
+												disabled={brandSaved === "saving" || kits === null}
+												className="rounded-md border border-foreground/20 px-2.5 py-1 hover:bg-foreground/5 disabled:opacity-50"
+											>
+												Create new Logo
+											</button>
+											{brandSaved === "saved" && <span className="text-xs font-medium text-green-600">Saved</span>}
+											{brandSaved === "failed" && <span className="text-xs text-red-600">Could not save, try again</span>}
+										</div>
+										<p className="text-xs text-foreground/60">
+											Logos are kept on the{" "}
+											<a href="/brand" className="underline">
+												Logos page
+											</a>
+											.
+										</p>
+									</div>
 								) : undefined
 							}
 							footer={
@@ -1701,59 +1718,6 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 												</div>
 											</div>
 										)}
-									</div>
-								) : panel === "brand" ? (
-									<div className="flex flex-col gap-2">
-										{kits && kits.length > 0 && (
-											<label className="flex flex-wrap items-center gap-2 text-sm">
-												<span className="text-foreground/70">Brand Kit for this video</span>
-												<select value={inUse ?? ""} onChange={(e) => applyKit(e.target.value)} className="rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm">
-													{!inUse && (
-														<option value="" disabled>
-															Custom look
-														</option>
-													)}
-													{kits.map((k) => (
-														<option key={k.id} value={k.id}>
-															{k.name}
-														</option>
-													))}
-												</select>
-												{kitChanged && <span className="text-xs font-medium text-amber-600">changed</span>}
-											</label>
-										)}
-										{/* Coach, 13 Nov: "Save to" the kit in use, "Saved" right after the button pressed, "Create New Brand Kit" below. */}
-										{kitInUse && (
-											<div className="flex flex-wrap items-center gap-2 text-sm">
-												<button
-													onClick={() => void saveBrand(false)}
-													disabled={brandSaved === "saving" || !kitChanged}
-													title={kitChanged ? `Your next videos with "${kitInUse.name}" start with this look` : "Nothing changed yet"}
-													className="rounded-md border border-foreground/20 px-2.5 py-1 hover:bg-foreground/5 disabled:opacity-50"
-												>
-													Save to &ldquo;{kitInUse.name}&rdquo;
-												</button>
-												{!savedNew && brandSaved === "saved" && <span className="text-xs font-medium text-green-600">Saved</span>}
-												{!savedNew && brandSaved === "failed" && <span className="text-xs text-red-600">Could not save, try again</span>}
-											</div>
-										)}
-										<div className="flex flex-wrap items-center gap-2 text-sm">
-											<button
-												onClick={() => void saveBrand(true)}
-												disabled={brandSaved === "saving" || kits === null}
-												className="rounded-md border border-foreground/20 px-2.5 py-1 hover:bg-foreground/5 disabled:opacity-50"
-											>
-												Create New Brand Kit
-											</button>
-											{savedNew && brandSaved === "saved" && <span className="text-xs font-medium text-green-600">Saved</span>}
-											{savedNew && brandSaved === "failed" && <span className="text-xs text-red-600">Could not save, try again</span>}
-										</div>
-										{/* Coach, 6 Nov: does a saved logo stay? 13 Nov: several Brand Kits, one per channel. */}
-										<p className="text-xs text-foreground/60">
-											Brand Kits are looks kept in your account, one per channel if you like. New videos start with the starred one, or the one you pick when
-											uploading. Here you save only into the kit this video uses, or a new one; change other kits on the Brand Kit page. Videos you already made keep their own look, but your logo is one picture: Change picture
-											uses the new one everywhere.
-										</p>
 									</div>
 								) : undefined
 							}
@@ -2096,7 +2060,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							</button>
 						)}
 						{!editing && !finding && !selected.length && (
-							<p className="ml-auto text-xs text-foreground/60" title="On the timeline, drag across any part to cut it or keep it. Click a green sentence for subtitle settings. Shift+S or ← goes back 3 seconds before what you are working on; Space plays.">
+							<p className="ml-auto text-xs text-foreground/60" title="On the timeline, drag across any part to cut it or keep it. Click a green sentence for subtitle settings. Shift+S or ← goes back 2 seconds before what you are working on; Space plays.">
 								Click a word to jump there. Double-click to fix it. Drag across words to delete them.
 							</p>
 						)}

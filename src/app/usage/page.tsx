@@ -105,6 +105,7 @@ export default function UsagePage() {
 					</>
 				)}
 			</section>
+			<a href="/ai" className="self-start text-sm text-blue-600 underline underline-offset-2 hover:text-blue-700">Connect your own AI (Claude, ChatGPT) to Komoray</a>
 			<FeedbackLink />
 		</main>
 	);

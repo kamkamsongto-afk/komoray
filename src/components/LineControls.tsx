@@ -12,7 +12,7 @@ import { AngleDial } from "./AngleDial";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { AppearanceCard, useSampleClock } from "./AppearanceCard";
 import { TransitionCard } from "./FadeSwitches";
-import { PICKED, ToolGroup } from "./ToolGroup";
+import { FinePart, FineTune, PICKED, ToolGroup } from "./ToolGroup";
 
 type Props = {
 	graphics: Graphic[]; // arrows and lines together (their order is their layers); this box shows the lines
@@ -86,10 +86,10 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 	};
 	const play = (key: string) => setRun((r) => ({ ...r, [key]: (r[key] ?? 0) + 1 }));
 
-	const range = (label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void) => (
+	const range = (label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void, normal?: number) => (
 		<label className="flex items-center gap-2 text-xs text-foreground/70">
 			<span className="w-16 shrink-0">{label}</span>
-			<input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
+			<input type="range" min={min} max={max} step={step} value={value} data-default={normal} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
 			<span className="w-12 tabular-nums">{show}</span>
 		</label>
 	);
@@ -140,6 +140,39 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 					value={g.anim}
 					onPick={(anim) => update(g.id, { anim })}
 				>
+					<span className="text-[11px] text-foreground/55">Drag its strip on the timeline to set when it starts and ends.</span>
+				</AppearanceCard>
+
+				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
+
+				<ToolGroup tone={2} title="Direction">
+					<AngleDial angle={g.angle} onChange={(angle) => update(g.id, { angle })} />
+				</ToolGroup>
+
+				<ToolGroup tone={3} title="Line">
+					{range("Length", g.size, GRAPHIC.size.min, GRAPHIC.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }), 0.5)}
+					{range("Thickness", g.thick, LINE.thick.min, LINE.thick.max, 1, `${g.thick}px`, (thick) => update(g.id, { thick }), 24)}
+					<div className="flex items-center gap-2 text-xs text-foreground/70">
+						<span className="w-16 shrink-0">Color</span>
+						<div className="flex flex-wrap items-center gap-1">
+							{TEXT_COLORS.map((c) => (
+								<button key={c} onClick={() => update(g.id, { color: c })} aria-label={`Color ${c}`} className={`h-5 w-5 rounded-full border-2 ${g.color === c ? "border-blue-600" : "border-foreground/20"}`} style={{ background: c }} />
+							))}
+							<input type="color" value={g.color} onChange={(e) => update(g.id, { color: e.target.value.toUpperCase() })} aria-label="Any color" className="h-5 w-7 cursor-pointer rounded border border-foreground/20 bg-transparent" />
+						</div>
+					</div>
+				</ToolGroup>
+
+				<FineTune note="Position, strength, how often it shows">
+					<FinePart title="Position">
+						{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
+						{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
+						<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>
+					</FinePart>
+					<FinePart title="Look">
+					{range("Strength", g.opacity, LINE.opacity.min, LINE.opacity.max, 0.05, `${Math.round(g.opacity * 100)}%`, (opacity) => update(g.id, { opacity }), 1)}
+					</FinePart>
+					<FinePart title="How often it shows">
 					<fieldset className="flex flex-col gap-1 text-xs text-foreground/70">
 						<legend className="sr-only">How often it appears</legend>
 						<label className="flex items-center gap-2">
@@ -162,35 +195,8 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 					</fieldset>
 					{range("Show for", timing.show, GRAPHIC_SHOW.min, 30, GRAPHIC_SHOW.step, `${timing.show}s`, (show) => setTiming({ show: round(show) }))}
 					{!(timing.mode === "times" && timing.times === 1) && range("Gap", timing.gap, GRAPHIC_GAP.min, 30, GRAPHIC_GAP.step, `${timing.gap}s`, (gap) => setTiming({ gap }))}
-					<span className="text-[11px] text-foreground/55">Drag its strip on the timeline to set when it starts and ends.</span>
-				</AppearanceCard>
-
-				<ToolGroup tone={2} title="Direction">
-					<AngleDial angle={g.angle} onChange={(angle) => update(g.id, { angle })} />
-				</ToolGroup>
-
-				<ToolGroup tone={3} title="Line">
-					{range("Length", g.size, GRAPHIC.size.min, GRAPHIC.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }))}
-					{range("Thickness", g.thick, LINE.thick.min, LINE.thick.max, 1, `${g.thick}px`, (thick) => update(g.id, { thick }))}
-					<div className="flex items-center gap-2 text-xs text-foreground/70">
-						<span className="w-16 shrink-0">Color</span>
-						<div className="flex flex-wrap items-center gap-1">
-							{TEXT_COLORS.map((c) => (
-								<button key={c} onClick={() => update(g.id, { color: c })} aria-label={`Color ${c}`} className={`h-5 w-5 rounded-full border-2 ${g.color === c ? "border-blue-600" : "border-foreground/20"}`} style={{ background: c }} />
-							))}
-							<input type="color" value={g.color} onChange={(e) => update(g.id, { color: e.target.value.toUpperCase() })} aria-label="Any color" className="h-5 w-7 cursor-pointer rounded border border-foreground/20 bg-transparent" />
-						</div>
-					</div>
-					{range("Strength", g.opacity, LINE.opacity.min, LINE.opacity.max, 0.05, `${Math.round(g.opacity * 100)}%`, (opacity) => update(g.id, { opacity }))}
-				</ToolGroup>
-
-				<ToolGroup tone={1} title="Position">
-					{range("Left / right", g.x, 0, 1, 0.005, `${Math.round(g.x * 100)}%`, (x) => update(g.id, { x }))}
-					{range("Up / down", g.y, 0, 1, 0.005, `${Math.round(g.y * 100)}%`, (y) => update(g.id, { y }))}
-					<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>
-				</ToolGroup>
-
-				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
+					</FinePart>
+				</FineTune>
 			</div>
 		);
 	};

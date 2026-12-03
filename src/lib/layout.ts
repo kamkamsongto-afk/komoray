@@ -52,6 +52,10 @@ export type VideoLayout = {
 	// The picture or clip turned around its part's middle, degrees clockwise (coach 24 Nov); the layout's colour shows in
 	// the corners it leaves. Left out: 0.
 	fileRotate?: number;
+	// The picture or clip as a background (coach 3 Dec): blurred (px of the video, 0 = sharp) and dimmed (black laid over it,
+	// 0..LAYOUT.fileDark.max). Left out: sharp and bright. Same as layout_filters in render.py.
+	fileBlur?: number;
+	fileDark?: number;
 	// Zoom in / Zoom out (coach 20 Nov, as Cutout's Movement): the picture or clip grows (in) or shrinks (out) slowly
 	// around its part's middle while the layout shows, on top of Size; fileMotionZoom: how much bigger it gets in that
 	// time (LAYOUT.motionZoom). Left out: still. Same as layoutFileZoom = layout_file_zoom in render.py.
@@ -72,6 +76,8 @@ export const LAYOUT = {
 	seconds: 5,
 	fileZoom: { min: 1, max: 3 },
 	fileRotate: 180,
+	fileBlur: { min: 0, max: 40 }, // px of the video: the blur's width. LAYOUT_FILE_BLUR in render.py
+	fileDark: { min: 0, max: 0.9 }, // black over the picture
 	meZoom: { min: 0.4, max: 2.5, start: 1 },
 	meRange: { min: -0.5, max: 1.5 }, // meX / meY once meZoom is set: may go past the picture's edge
 	fill: { blur: 30, dim: 0.3 }, // the blurred copy under you, as Frame Me's Blur. LAYOUT_FILL in render.py
@@ -260,6 +266,8 @@ export function readLayouts(value: unknown): VideoLayout[] | null {
 			...(file && l.fileX !== undefined && { fileX: round(num(l.fileX, 0, 1, 0.5)) }),
 			...(file && l.fileY !== undefined && { fileY: round(num(l.fileY, 0, 1, 0.5)) }),
 			...(file && Math.round(Number(l.fileRotate)) && { fileRotate: Math.round(num(l.fileRotate, -LAYOUT.fileRotate, LAYOUT.fileRotate, 0)) }),
+			...(file && Number(l.fileBlur) > 0 && { fileBlur: Math.round(num(l.fileBlur, LAYOUT.fileBlur.min, LAYOUT.fileBlur.max, 0)) }),
+			...(file && Number(l.fileDark) > 0 && { fileDark: round(num(l.fileDark, LAYOUT.fileDark.min, LAYOUT.fileDark.max, 0), 100) }),
 			...(file && isBgMotion(l.fileMotion) && { fileMotion: l.fileMotion, fileMotionZoom: round(num(l.fileMotionZoom, LAYOUT.motionZoom.min, LAYOUT.motionZoom.max, LAYOUT.motionZoom.start), 100), ...(l.fileMotionSpeed !== undefined && { fileMotionSpeed: round(num(l.fileMotionSpeed, BG_MOTION.speed.min, BG_MOTION.speed.max, BG_MOTION.speed.start), 100) }) }),
 			...readSubAt(l),
 			...(typeof l.name === "string" && l.name.trim() && { name: l.name.replace(/[\n\r\t]/g, " ").trim().slice(0, 40) }),

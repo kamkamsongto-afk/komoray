@@ -17,7 +17,7 @@ import { ConfirmDelete } from "./ConfirmDelete";
 import { Switch } from "./FadeSwitches";
 import { AppearanceCard } from "./AppearanceCard";
 import { LayoutSample } from "./AppearanceSamples";
-import { MAIN_BUTTON, mainStyle, PLAIN_BUTTON, TabGroup, ToolGroup } from "./ToolGroup";
+import { FinePart, FineTune, MAIN_BUTTON, mainStyle, PICKED, PLAIN_BUTTON, TabGroup, ToolGroup } from "./ToolGroup";
 import { type Clock, FINAL_CLOCK, ON_TIMELINE, rangeText, TimeRange } from "./TimeField";
 
 type Props = {
@@ -113,15 +113,15 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 	const remove = (l: VideoLayout) => setRemoving({ name: layoutName(l), remove: () => onChange(layouts.filter((x) => x.id !== l.id)) });
 
 	const row = (label: React.ReactNode, control: React.ReactNode, middle?: () => void) => (
-		// Double-click the name: back to the middle (coach 23 Nov).
-		<label onDoubleClick={middle} title={middle ? "Double-click the name: back to the middle" : undefined} className="flex items-center gap-2 text-xs text-foreground/70">
+		// Click the name: back to the middle (coach 23 Nov was a double-click, 3 Dec one click).
+		<label onClick={(e) => middle && !(e.target as HTMLElement).closest("input, button") && (e.preventDefault(), middle())} title={middle ? "Click the name: back to the middle" : undefined} className="flex items-center gap-2 text-xs text-foreground/70">
 			<span className="w-16 shrink-0">{label}</span>
 			{control}
 		</label>
 	);
-	const range = (value: number, min: number, max: number, step: number, show: string, set: (n: number) => void) => (
+	const range = (value: number, min: number, max: number, step: number, show: string, set: (n: number) => void, normal?: number) => (
 		<>
-			<input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
+			<input type="range" min={min} max={max} step={step} value={value} data-default={normal} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
 			<span className="w-12 tabular-nums">{show}</span>
 		</>
 	);
@@ -182,7 +182,9 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 			{openLayout &&
 				[openLayout].map((l) => {
 					const current = l.file ? files.find((i) => i.file === l.file) : undefined;
-					const choosing = !l.file || picking === l.id;
+					const choosing = (!l.file && picking === l.id) || (Boolean(l.file) && picking === l.id);
+					// Picture or clip, or a solid colour (the colour shows until a picture is asked for).
+					const mode = l.file || picking === l.id ? "pic" : "color";
 					return (
 					<div key={l.id} className="flex flex-col gap-2">
 						<div className="flex flex-col gap-1">
@@ -236,7 +238,7 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 									else update(l.id, { kind });
 								})}
 							</div>
-							{row("Your part", range(l.split, LAYOUT.split.min, LAYOUT.split.max, 0.01, percent(l.split), (split) => update(l.id, { split })))}
+							{row("Your part", range(l.split, LAYOUT.split.min, LAYOUT.split.max, 0.01, percent(l.split), (split) => update(l.id, { split }), LAYOUT.split.start))}
 							<button onClick={() => update(l.id, { meFirst: !l.meFirst })} className={`self-start ${MAIN_BUTTON}`} style={mainStyle(2)}>
 								<ArrowLeftRight className="h-3.5 w-3.5" aria-hidden /> Swap sides
 							</button>
@@ -256,9 +258,7 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 									<span className="text-[11px] text-foreground/60">Pause, then drag yourself on the video</span>
 							{/* meX / meY: the point of you in your part's middle. Sliding right moves you right, so it goes down. */}
 							{/* Zoom: you bigger or smaller; what you then don't cover shows a blurred, dimmed copy of yourself. Setting it frees you to move both ways and past your own edge. */}
-							{row("Zoom", range(l.meZoom ?? 1, LAYOUT.meZoom.min, LAYOUT.meZoom.max, 0.01, percent(l.meZoom ?? 1), (meZoom) => update(l.id, { meZoom })))}
-							{(l.meZoom !== undefined || l.kind === "side") && row("Left / right", range(1 - l.meX, l.meZoom !== undefined ? 1 - LAYOUT.meRange.max : 0, l.meZoom !== undefined ? 1 - LAYOUT.meRange.min : 1, 0.005, percent(1 - l.meX), (v) => update(l.id, { meX: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { meX: LAYOUT.me.x }))}
-							{(l.meZoom !== undefined || l.kind !== "side") && row("Up / down", range(1 - l.meY, l.meZoom !== undefined ? 1 - LAYOUT.meRange.max : 0, l.meZoom !== undefined ? 1 - LAYOUT.meRange.min : 1, 0.005, percent(1 - l.meY), (v) => update(l.id, { meY: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { meY: LAYOUT.me.y }))}
+							{row("Zoom", range(l.meZoom ?? 1, LAYOUT.meZoom.min, LAYOUT.meZoom.max, 0.01, percent(l.meZoom ?? 1), (meZoom) => update(l.id, { meZoom }), 1))}
 							<button onClick={() => update(l.id, { meX: LAYOUT.me.x, meY: LAYOUT.me.y, ...(l.meZoom !== undefined && { meZoom: LAYOUT.meZoom.start }) })} className={`self-start ${PLAIN_BUTTON}`}>
 								Center me
 							</button>
@@ -266,6 +266,23 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 							)}
 							{tab === "other" && (
 								<>
+							{/* What fills it (coach 3 Dec): a picture or clip, or one colour. With a colour, only colours are offered. */}
+							<div role="radiogroup" aria-label="What fills the other part" className="flex gap-1.5 text-xs">
+								<button role="radio" aria-checked={mode === "pic"} onClick={() => !l.file && setPicking(l.id)} className={`${PLAIN_BUTTON} flex-1 justify-center ${mode === "pic" ? PICKED : ""}`}>
+									Picture or clip
+								</button>
+								<button
+									role="radio"
+									aria-checked={mode === "color"}
+									onClick={() => {
+										setPicking(null);
+										if (l.file) update(l.id, { file: undefined, media: undefined, volume: undefined, muted: undefined });
+									}}
+									className={`${PLAIN_BUTTON} flex-1 justify-center ${mode === "color" ? PICKED : ""}`}
+								>
+									Solid color
+								</button>
+							</div>
 							{/* Picked: one row (its picture, its name, Change); the pictures to pick from open only on Change (coach 22 Nov: it was crowded). */}
 							<>
 										<div className="relative flex flex-col gap-1.5">
@@ -296,7 +313,7 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 												footer={
 													<div className="flex flex-wrap items-center gap-1">
 														{l.file && (
-															<button onClick={() => update(l.id, { file: undefined, media: undefined, volume: undefined, muted: undefined })} className={PLAIN_BUTTON}>
+															<button onClick={() => { setPicking(null); update(l.id, { file: undefined, media: undefined, volume: undefined, muted: undefined }); }} className={PLAIN_BUTTON}>
 																Use a color
 															</button>
 														)}
@@ -309,7 +326,7 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 										)}
 									</div>
 </>
-							{!l.file && (
+							{mode === "color" && (
 								<div className="flex flex-wrap items-center gap-1">
 									{LAYOUT_COLORS.map((c) => (
 										<button key={c} onClick={() => update(l.id, { color: c })} aria-label={`Color ${c}`} className={`h-5 w-5 rounded-full border-2 ${l.color === c ? "border-[#4D8DBA]" : "border-foreground/20"}`} style={{ background: c }} />
@@ -321,7 +338,7 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 								// Its size and which bit of it shows (coach, 14 Nov). fileX / fileY: the point of it in the part's middle,
 								// so sliding right moves it right and the number goes down. Drag it on the video too.
 								<>
-									{row("Size", range(l.fileZoom ?? 1, LAYOUT.fileZoom.min, LAYOUT.fileZoom.max, 0.01, percent(l.fileZoom ?? 1), (fileZoom) => update(l.id, { fileZoom })))}
+									{row("Size", range(l.fileZoom ?? 1, LAYOUT.fileZoom.min, LAYOUT.fileZoom.max, 0.01, percent(l.fileZoom ?? 1), (fileZoom) => update(l.id, { fileZoom }), 1))}
 									<BgMotionControl
 										motion={l.fileMotion}
 										amount={l.fileMotionZoom}
@@ -330,9 +347,6 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 										onAmount={(fileMotionZoom) => update(l.id, { fileMotionZoom })}
 										onSpeed={(fileMotionSpeed) => update(l.id, { fileMotionSpeed })}
 									/>
-									{row("Left / right", range(1 - (l.fileX ?? 0.5), 0, 1, 0.005, percent(1 - (l.fileX ?? 0.5)), (v) => update(l.id, { fileX: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { fileX: undefined }))}
-									{row("Up / down", range(1 - (l.fileY ?? 0.5), 0, 1, 0.005, percent(1 - (l.fileY ?? 0.5)), (v) => update(l.id, { fileY: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { fileY: undefined }))}
-									{row("Rotate", range(l.fileRotate ?? 0, -LAYOUT.fileRotate, LAYOUT.fileRotate, 1, `${l.fileRotate ?? 0}°`, (fileRotate) => update(l.id, { fileRotate: fileRotate || undefined })), () => update(l.id, { fileRotate: undefined }))}
 									<span className="text-[11px] text-foreground/55" title="It always fills its part, so it moves only where it is bigger than the part: make it bigger to move it both ways.">
 										Pause, then drag it. Bigger than the part to move it.
 									</span>
@@ -352,12 +366,6 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 							)}
 						</TabGroup>
 
-						<ToolGroup tone={1} title="Transition">
-							<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-foreground/70" title="On: that end fades instead">
-								<Switch on={l.enter === "fade" || Boolean(l.inFade)} label="Fade in" onChange={(on) => setFade(l, "in", on)} />
-								<Switch on={l.enter === "fade" || Boolean(l.outFade)} label="Fade out" onChange={(on) => setFade(l, "out", on)} />
-							</div>
-						</ToolGroup>
 						<AppearanceCard
 							choices={APPEARS.map((id) => {
 								const e = LAYOUT_ENTERS.find((x) => x.id === id)!;
@@ -368,6 +376,13 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 							// Slide and Flash show at both ends: the fades go off (switch one on again to fade that end).
 							onPick={(enter) => update(l.id, { enter, ...(enter !== "cut" && { inFade: undefined, outFade: undefined }) })}
 						/>
+
+						<ToolGroup tone={1} title="Transition">
+							<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-foreground/70" title="On: that end fades instead">
+								<Switch on={l.enter === "fade" || Boolean(l.inFade)} label="Fade in" onChange={(on) => setFade(l, "in", on)} />
+								<Switch on={l.enter === "fade" || Boolean(l.outFade)} label="Fade out" onChange={(on) => setFade(l, "out", on)} />
+							</div>
+						</ToolGroup>
 
 						{subtitles && (
 							<SubtitlesCard item={l} subtitles={subtitles} tone={2}>
@@ -382,6 +397,26 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 						<ToolGroup tone={1} title="When">
 							{row(ON_TIMELINE, <TimeRange id={l.id} start={l.start} end={l.end} total={total} clock={ruler} onChange={(patch) => update(l.id, patch)} />)}
 						</ToolGroup>
+						<FineTune note="Where you are in your part, moving and rotating the other part, blur">
+							<FinePart title="You in your part">
+							{(l.meZoom !== undefined || l.kind === "side") && row("Left / right", range(1 - l.meX, l.meZoom !== undefined ? 1 - LAYOUT.meRange.max : 0, l.meZoom !== undefined ? 1 - LAYOUT.meRange.min : 1, 0.005, percent(1 - l.meX), (v) => update(l.id, { meX: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { meX: LAYOUT.me.x }))}
+							{(l.meZoom !== undefined || l.kind !== "side") && row("Up / down", range(1 - l.meY, l.meZoom !== undefined ? 1 - LAYOUT.meRange.max : 0, l.meZoom !== undefined ? 1 - LAYOUT.meRange.min : 1, 0.005, percent(1 - l.meY), (v) => update(l.id, { meY: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { meY: LAYOUT.me.y }))}
+							</FinePart>
+							{l.file && (
+								<FinePart title="The other part">
+									{row("Left / right", range(1 - (l.fileX ?? 0.5), 0, 1, 0.005, percent(1 - (l.fileX ?? 0.5)), (v) => update(l.id, { fileX: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { fileX: undefined }))}
+									{row("Up / down", range(1 - (l.fileY ?? 0.5), 0, 1, 0.005, percent(1 - (l.fileY ?? 0.5)), (v) => update(l.id, { fileY: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { fileY: undefined }))}
+									{row("Rotate", range(l.fileRotate ?? 0, -LAYOUT.fileRotate, LAYOUT.fileRotate, 1, `${l.fileRotate ?? 0}°`, (fileRotate) => update(l.id, { fileRotate: fileRotate || undefined })), () => update(l.id, { fileRotate: undefined }))}
+								</FinePart>
+							)}
+							{l.file && (
+								// The picture as a background (coach 3 Dec): blurred and dimmed, as layout_file_backdrop does in the video.
+								<FinePart title="Blur and darken it">
+									{row("Blur", range(l.fileBlur ?? 0, LAYOUT.fileBlur.min, LAYOUT.fileBlur.max, 1, `${l.fileBlur ?? 0}px`, (fileBlur) => update(l.id, { fileBlur: fileBlur || undefined })), () => update(l.id, { fileBlur: undefined }))}
+									{row("Dark", range(l.fileDark ?? 0, LAYOUT.fileDark.min, LAYOUT.fileDark.max, 0.05, percent(l.fileDark ?? 0), (fileDark) => update(l.id, { fileDark: fileDark || undefined })), () => update(l.id, { fileDark: undefined }))}
+								</FinePart>
+							)}
+						</FineTune>
 
 					</div>
 				);

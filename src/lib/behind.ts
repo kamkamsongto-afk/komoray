@@ -13,12 +13,14 @@ import { type Fades, fadeLevel, fadesOn, readFades } from "./fades";
 import { MY_REF } from "./my-files";
 
 // How a text arrives. run*: slides across the screen all the time it shows (a news ticker).
-export type BehindFx = "fade" | "burst" | "drop" | "pulse" | "runLeft" | "runRight";
+export type BehindFx = "fade" | "burst" | "drop" | "pulse" | "slide" | "unroll" | "runLeft" | "runRight";
 export const BEHIND_FX: Record<BehindFx, string> = {
 	fade: "Fade in",
 	burst: "Burst from behind",
 	drop: "Drop and slam",
 	pulse: "Heartbeat",
+	slide: "Slide in",
+	unroll: "Unroll",
 	runLeft: "Run right to left",
 	runRight: "Run left to right",
 };
@@ -65,6 +67,14 @@ export type BehindText = {
 	// Added 30 Nov (coach: as a banner's): its rows start, or end, where the widest row does. The block as a whole stays
 	// in the middle of the screen. None = each row centred, as before. Running text is one row. See rowShifts.
 	align?: "left" | "right";
+	// Added 3 Dec (coach: Letters card): a bar behind the words, one for all the rows (like a banner's box), with its own colour and
+	// how solid it is (barOpacity), and how solid the letters are on their own (textOpacity), so the bar can be faint and the words
+	// clear or the other way round. None = the words alone, as before. Running text has no bar (it crosses the whole screen).
+	bar?: true;
+	barColor?: string;
+	barOpacity?: number;
+	barRound?: number; // how round the bar's corners are, as a share of the letters' size (0 = square; past half the bar's height it is a pill)
+	textOpacity?: number;
 } & Fades & SubtitlePlace; // Fade in / Fade out switches (lib/fades.ts). Added 20 Nov
 
 // ghost: the letters, see-through. outline: only a line round each letter. Neither has the text's shadow or stroke.
@@ -120,6 +130,8 @@ export type Insert = {
 export type CutoutLayers = { texts: BehindText[]; inserts: Insert[] };
 export const NO_LAYERS: CutoutLayers = { texts: [], inserts: [] };
 
+// The bar's room round the words, as shares of the letters' size, and its corners. Same as BEHIND_BAR in render.py.
+export const BEHIND_BAR = { padX: 0.4, padY: 0.06, round: { min: 0, max: 0.6, start: 0.22 }, color: "#000000", opacity: { min: 0.05, max: 1, start: 0.75 }, text: { min: 0.05, max: 1 } };
 export const BEHIND = { size: { min: 80, max: 1600, start: 420 }, stroke: { max: 24 }, maxText: 200, maxLines: 5, lineGap: { min: -200, max: 160 }, maxName: 40, maxItems: 10, seconds: 3, fade: 0.25, y: 0.13 };
 // edgeFade: how much a smaller speaker's edges melt away when the customer hasn't chosen (Soft edges, Insert.soft).
 // 0 since 10 Nov: Yoshi saw the fade eat the shoulders (VID20261028143211 at 0:23) and wants a sharp cut, with a
@@ -142,17 +154,43 @@ const smooth = (p: number) => {
 	const q = Math.min(1, Math.max(0, p));
 	return q * q * (3 - 2 * q);
 };
+export const SLIDE = { time: 0.3 }; // Slide in: seconds (times the speed) to arrive. SLIDE in render.py
+// Unroll (coach 3 Dec, from the Topics heading's tag; the roll of paper before it did not please): with a bar, the bar opens from
+// its left edge in `open` seconds (times the speed, fast then slowing), and the words fade in over `fade` once it is half open;
+// words alone open from their left edge in `alone`. margin: px the cut starts and ends outside the box (more with an outline);
+// rise: without a bar, the room above and below the letters (a share of their size). Same as UNROLL_TEXT in render.py.
+export const UNROLL_TEXT = { open: 0.3, fade: 0.15, alone: 0.5, margin: 16, rise: 0.35 };
+export const BAR_LEAD = 0.2; // With a bar: seconds (times the speed) the bar arrives before the words, whatever the effect. BAR_LEAD in render.py
+const easeOutCubic = (p: number) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 const easeOutBack = (p: number) => 1 + 2.9 * (p - 1) ** 3 + 1.9 * (p - 1) ** 2;
 
 // Where a text is at final-video second t, on a width x height video. align: which point x is
 // (its middle, or its left / right end for running text). ghosts: fading copies (Burst).
-export type Pose = { opacity: number; x: number; y: number; sx: number; sy: number; align: "center" | "left" | "right" };
+// reveal: how much of an Unroll text is open, 0..1, from its left edge (barReveal: its bar). bar*: the bar's own place and look, on a text's first pose (BehindText bar): it arrives a moment before the words (BAR_LEAD).
+export type Pose = { opacity: number; x: number; y: number; sx: number; sy: number; align: "center" | "left" | "right"; barOpacity?: number; barX?: number; barY?: number; barSx?: number; barSy?: number; reveal?: number; barReveal?: number };
 export function behindMotion(b: BehindText, t: number, width: number, height: number): Pose[] {
 	if (t < b.start || t >= b.end) return [];
 	const s = t - b.start;
+	const out = fadesOn(b).out ? Math.min(1, (b.end - t) / BEHIND.fade) : 1;
+	const poses = motionAt(b, s, out, width, height);
+	if (b.bar !== true || b.fx === "runLeft" || b.fx === "runRight") return poses;
+	if (b.fx === "unroll") {
+		// The bar opens; the words, not cut, fade in once it is half open.
+		const k = ARRIVE_TIME[b.speed];
+		const { reveal, ...bar } = poses[0];
+		const words = Math.min(1, Math.max(0, (s - (UNROLL_TEXT.open * k) / 2) / (UNROLL_TEXT.fade * k)));
+		return [{ ...bar, opacity: bar.opacity * words, barOpacity: bar.opacity, barX: bar.x, barY: bar.y, barSx: bar.sx, barSy: bar.sy, barReveal: reveal }];
+	}
+	// The bar goes the way the effect says; the words do the same BAR_LEAD later (a beating bar: its beat, with the words fading in later).
+	const later = motionAt(b, Math.max(0, s - BAR_LEAD * ARRIVE_TIME[b.speed]), out, width, height);
+	const words = b.fx === "pulse" ? poses.map((p) => ({ ...p, opacity: later[0].opacity })) : later;
+	const bar = poses[0];
+	return words.map((p, i) => (i === 0 ? { ...p, barOpacity: bar.opacity, barX: bar.x, barY: bar.y, barSx: bar.sx, barSy: bar.sy, barReveal: bar.reveal } : p));
+}
+// One effect's poses s seconds after the text starts; out: how much of it is left before it fades out.
+function motionAt(b: BehindText, s: number, out: number, width: number, height: number): Pose[] {
 	const k = ARRIVE_TIME[b.speed];
 	const on = fadesOn(b);
-	const out = on.out ? Math.min(1, (b.end - t) / BEHIND.fade) : 1;
 	// Fade in switched off: solid from its first frame, whatever the effect (the arrival's own fade is that fade).
 	const arrive = (opacity: number) => (on.in ? opacity : 1);
 	const y = b.y * height;
@@ -183,6 +221,15 @@ export function behindMotion(b: BehindText, t: number, width: number, height: nu
 			const q = s - fall;
 			const squash = Math.exp(-q / 0.07) * Math.cos(q * 45);
 			return [pose(1, y + 20 * squash, 1 + 0.12 * squash, 1 - 0.18 * squash)];
+		}
+		case "slide": {
+			// Slides in from the left fast, and stops. Same in render.py.
+			const middle = (b.x ?? 0.5) * width;
+			return [pose(1, y, 1, 1, middle - width * (1 - easeOutCubic(s / (SLIDE.time * k))))];
+		}
+		case "unroll": {
+			// Opens from its left edge to its right, fast then slowing (its bar, or the words alone). Same in render.py.
+			return [{ ...pose(1, y), reveal: easeOutCubic(s / ((b.bar === true ? UNROLL_TEXT.open : UNROLL_TEXT.alone) * k)) }];
 		}
 		case "runLeft":
 			return [pose(arrive(Math.min(1, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED[b.speed] * s, "left")];
@@ -378,6 +425,13 @@ export function readCutout(value: unknown): CutoutLayers | null {
 			...readSpeaker(t),
 			...readFront(t),
 			...((t.align === "left" || t.align === "right") && { align: t.align as "left" | "right" }),
+			...(t.bar === true && t.fx !== "runLeft" && t.fx !== "runRight" && {
+				bar: true as const,
+				barColor: typeof t.barColor === "string" && HEX.test(t.barColor) ? t.barColor.toUpperCase() : BEHIND_BAR.color,
+				barOpacity: round(num(t.barOpacity, BEHIND_BAR.opacity.min, BEHIND_BAR.opacity.max, BEHIND_BAR.opacity.start)),
+				barRound: round(num(t.barRound, BEHIND_BAR.round.min, BEHIND_BAR.round.max, BEHIND_BAR.round.start)),
+			}),
+			...(num(t.textOpacity, BEHIND_BAR.text.min, BEHIND_BAR.text.max, 1) < 1 && { textOpacity: round(num(t.textOpacity, BEHIND_BAR.text.min, BEHIND_BAR.text.max, 1)) }),
 			...readFades(t),
 			...readSubAt(t),
 		});

@@ -1,9 +1,10 @@
 "use client";
 
-import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, ImagePlus, Plus, RefreshCw, Star, Trash2, Type, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, ImagePlus, Plus, RefreshCw, Trash2, Type, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { BANNER, BANNER_ANIMS, BANNER_FILE, BANNER_KINDS, BANNER_LINE_GAP, BANNER_OPACITY, BANNER_PADDING, BANNER_RADIUS, BANNER_ROTATE, BANNER_SCALE, BANNER_STROKE, BANNER_TOP, type Banner, type BannerAnim, type BannerKind, bannerFit, bannerInk, bannerPad, bannerTall, canBeBanner, cleanBannerText, keepBannerFile } from "@/lib/banners";
 import { fontChoice, ownValue, useMyFonts } from "@/lib/use-my-fonts";
+import { SLANT_FONT, slantParts } from "@/lib/slant";
 import { FontField } from "./FontField";
 import { EDGE_COLORS } from "@/lib/subtitle-style";
 import { ConfirmDelete } from "./ConfirmDelete";
@@ -14,7 +15,7 @@ import { AppearanceCard } from "./AppearanceCard";
 import { BannerSample } from "./AppearanceSamples";
 import { type Format, FORMATS } from "@/lib/subtitle-style";
 import { SubtitlesCard, type SubtitlesHere } from "./SubtitlesCard";
-import { PICKED, TabGroup, ToolGroup } from "./ToolGroup";
+import { FinePart, FineTune, PICKED, TabGroup, ToolGroup } from "./ToolGroup";
 import { addToLibrary, clipLength, type LibraryItem } from "@/lib/media-library";
 import { FilePicker, PickedFile, useLibrary } from "./FilePicker";
 import { newClipSound } from "@/lib/clip-sound";
@@ -25,7 +26,7 @@ type Props = {
 	onChange: (banners: Banner[]) => void;
 	now: () => number; // where the preview is, in seconds of the final video
 	total: number; // length of the final video, seconds
-	brand: string; // the Brand Kit's colour: a banner's background until one is picked
+	brand: string; // the channel colour: a banner's background until one is picked
 	focus: string | null; // the banner just clicked on the timeline: open it here
 	fresh: number; // goes up when the box should show its main view again
 	videoKey?: string; // the video, for uploading a banner of your own next to it
@@ -37,6 +38,27 @@ type Props = {
 
 // Two tabs (coach 23 Nov): Text (any words: Call to action, a price, a title; old Price and Follow banners show here too) and
 // Pic & Clip (an uploaded picture, GIF or clip). Price and Follow are no longer added, only kept.
+// A bookmark with a gold line that shades from light to deep (coach 2 Dec: it was a yellow star). `on`: filled softly.
+function GoldBookmark({ on, className }: { on: boolean; className?: string }) {
+	const id = useId();
+	return (
+		<svg viewBox="0 0 24 24" className={className} fill={on ? `url(#${id}f)` : "none"} stroke={`url(#${id}s)`} strokeWidth={2} strokeLinejoin="round" aria-hidden>
+			<defs>
+				<linearGradient id={`${id}s`} x1="0" y1="0" x2="1" y2="1">
+					<stop offset="0" stopColor="#fcd34d" />
+					<stop offset="0.5" stopColor="#d97706" />
+					<stop offset="1" stopColor="#92400e" />
+				</linearGradient>
+				<linearGradient id={`${id}f`} x1="0" y1="0" x2="1" y2="1">
+					<stop offset="0" stopColor="#fbbf24" />
+					<stop offset="1" stopColor="#d97706" />
+				</linearGradient>
+			</defs>
+			<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" />
+		</svg>
+	);
+}
+
 type BannerTab = "text" | "file";
 const tabOf = (kind: BannerKind): BannerTab => (kind === "file" ? "file" : "text");
 // What the browser can show in the preview, and render.py can put on the final video (api/banner-file).
@@ -53,6 +75,7 @@ const BANNER_ANIM_BUTTONS: Record<BannerAnim, { name: string; note: string }> = 
 	slideSide: { name: "Side", note: "Slides in from the side" },
 	pulse: { name: "Pulse", note: "Beats while it shows" },
 	rollUp: { name: "Roll up", note: "Travels up the whole screen, like film credits" },
+	unroll: { name: "Unroll", note: "Opens from the left, like a scroll" },
 };
 
 // The editor's Banners box: add a price tag, a call to action or "follow me" at the spot the
@@ -88,6 +111,7 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 	};
 	// The banner waiting for "yes, delete it" (coach, 11 Nov: the × is small and easy to hit).
 	const [removing, setRemoving] = useState<Banner | null>(null);
+	const [myOpen, setMyOpen] = useState(false); // My banners folded away until asked for (coach 2 Dec)
 
 	// Own fonts, as for the subtitles (lib/use-my-fonts.ts): a pick pins that very file in the banner.
 	const myFonts = useMyFonts();
@@ -167,7 +191,7 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 	}
 	// The banner's looks that My banners keeps; if they differ from the saved one, Update My banner shows (coach 23 Nov).
 	const looksOf = (b: Banner) =>
-		JSON.stringify([b.text, b.sub, b.color, b.ink, b.radius, b.opacity, b.anim, b.font, b.ownFont?.file, b.lineGap, b.noBox, b.align, b.scale, b.stroke, b.strokeColor, b.padding, b.rotate, b.fadeIn, b.fadeOut]);
+		JSON.stringify([b.text, b.sub, b.color, b.ink, b.radius, b.opacity, b.anim, b.font, b.ownFont?.file, b.lineGap, b.noBox, b.align, b.scale, b.stroke, b.strokeColor, b.padding, b.rotate, b.fadeIn, b.fadeOut, b.slant]);
 	const master = (b: Banner) => (b.templateId ? templates.find((t) => t.id === b.templateId) : undefined);
 	const changedFromMaster = (b: Banner) => {
 		const m = master(b);
@@ -214,15 +238,16 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 			</div>
 		</div>
 	);
-	const range = (b: Banner, label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void) => (
+	const range = (b: Banner, label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void, normal?: number) => (
 		<label className="flex items-center gap-2 text-xs text-foreground/70">
 			<span className="w-16 shrink-0">{label}</span>
-			<input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
+			<input type="range" min={min} max={max} step={step} value={value} data-default={normal} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
 			<span className="w-10 tabular-nums">{show}</span>
 		</label>
 	);
 
-	const inTemplates = (b: Banner) => Boolean(master(b)) || templates.some((t) => t.text === cleanBannerText(b.text, BANNER.maxLines) && t.sub === b.sub);
+	// Active only while linked to a My banner; Separate cuts the link (coach 2 Dec).
+	const inTemplates = (b: Banner) => Boolean(master(b));
 
 	// The choices, as a pop-up (coach 23 Nov: not unrolled down the box), for a banner (it is changed) or for a new one.
 	const filePicker = (target: string | "new", current?: string) => (
@@ -278,7 +303,7 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 						aria-label="Save to My banners"
 						className="rounded p-1 text-foreground/50 hover:bg-foreground/10 hover:text-foreground disabled:opacity-30"
 					>
-						<Star className={`h-3.5 w-3.5 shrink-0 ${inTemplates(b) ? "fill-amber-400 text-amber-500" : ""}`} aria-hidden />
+						<GoldBookmark on={inTemplates(b)} className={`h-4 w-4 shrink-0 ${inTemplates(b) ? "" : "opacity-40 grayscale"}`} />
 					</button>
 				)}
 				<span className="shrink-0 text-[11px] text-foreground/60" title="Its layer among the things showing with it">
@@ -300,13 +325,23 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 		);
 	};
 
-	// Transition (the fades), then Appearance (how it arrives), as in every box (coach 30 Nov). "fade" is the plain
+	// Appearance (how it arrives), then Transition (the fades) right after it (coach 3 Dec). "fade" is the plain
 	// arrival: what it does is the switches, so it is called Plain. Roll up goes past the screen's edges: no fades.
 	const transition = (b: Banner) => {
 		const anim = b.anim ?? "fade";
 		const now = BANNER_ANIMS[anim];
 		return (
 			<>
+				<AppearanceCard
+					choices={(Object.keys(BANNER_ANIMS) as BannerAnim[])
+						.filter((a) => b.kind !== "file" || !(BANNER_ANIMS[a].roll || BANNER_ANIMS[a].unroll))
+						.map((a) => ({ id: a, ...BANNER_ANIM_BUTTONS[a], sample: (run: number) => <BannerSample anim={a} run={run} /> }))}
+					value={anim}
+					onPick={(a) => update(b.id, { anim: a })}
+				>
+					{now.roll && <span className="text-[11px] text-foreground/60">It travels for as long as it shows: make it longer to go slower.</span>}
+					{now.unroll && <span className="text-[11px] text-foreground/60">It opens in under a second, then stays. Rotate doesn&apos;t apply to it.</span>}
+				</AppearanceCard>
 				{now.roll ? (
 					<ToolGroup tone={1} title="Transition">
 						<span className="text-[11px] text-foreground/60">Roll up travels from below the screen to above it, so it has no fades. Rotate doesn&apos;t apply either.</span>
@@ -316,15 +351,6 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 						{!now.fadeIn && <span className="text-[11px] text-foreground/60">{BANNER_ANIM_BUTTONS[anim].name} arrives its own way, so Fade in doesn&apos;t change it.</span>}
 					</TransitionCard>
 				)}
-				<AppearanceCard
-					choices={(Object.keys(BANNER_ANIMS) as BannerAnim[])
-						.filter((a) => b.kind !== "file" || !BANNER_ANIMS[a].roll)
-						.map((a) => ({ id: a, ...BANNER_ANIM_BUTTONS[a], sample: (run: number) => <BannerSample anim={a} run={run} /> }))}
-					value={anim}
-					onPick={(a) => update(b.id, { anim: a })}
-				>
-					{now.roll && <span className="text-[11px] text-foreground/60">It travels for as long as it shows: make it longer to go slower.</span>}
-				</AppearanceCard>
 			</>
 		);
 	};
@@ -342,11 +368,11 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 		const at = middleOf(b);
 		const move = (patch: { x?: number; y?: number }) => update(b.id, { x: Math.round((patch.x ?? at.x) * 1000) / 1000, y: Math.round((patch.y ?? at.y) * 1000) / 1000 });
 		return (
-			<ToolGroup tone={3} title="Position">
-				{range(b, "Left / right", at.x, 0.05, 0.95, 0.005, `${Math.round(at.x * 100)}%`, (x) => move({ x }))}
+			<FinePart title="Position">
+				{range(b, "Left / right", at.x, 0.05, 0.95, 0.005, `${Math.round(at.x * 100)}%`, (x) => move({ x }), 0.5)}
 				{range(b, "Up / down", at.y, 0.03, 0.97, 0.005, `${Math.round(at.y * 100)}%`, (y) => move({ y }))}
 				<span className="text-[11px] text-foreground/55">Or pause the video while it shows and drag it.</span>
-			</ToolGroup>
+			</FinePart>
 		);
 	};
 
@@ -366,6 +392,16 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 				{b.kind === "price" && (
 					<input value={b.sub} maxLength={BANNER.maxText} onChange={(e) => update(b.id, { sub: e.target.value })} placeholder="Small line under it (optional)" aria-label="Small line" className="rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
 				)}
+				{/* Slanted words (coach 3 Dec, from the Topics heading: "Matter For *Views*"): typed as they are written in the banner. */}
+				<label className="flex items-center gap-2 text-xs text-foreground/70">
+					<span className="shrink-0">Slanted word</span>
+					<input value={b.slant ?? ""} maxLength={SLANT_FONT.max} onChange={(e) => update(b.id, { slant: e.target.value.replace(/[\n\r\t]/g, " ") || undefined })} placeholder="e.g. Views" title="A word from your banner, typed as it is written there: it is drawn slanted, in a magazine-style font" aria-label="Slanted word" className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
+				</label>
+				{b.slant?.trim() &&
+					(() => {
+						const found = [...b.text.split("\n"), b.sub].some((line) => slantParts(line, b.slant).some((p) => p.slant));
+						return <span className={`text-[11px] ${found ? "text-foreground/55" : "text-amber-600"}`}>{found ? `"${b.slant.trim()}" is slanted.` : `"${b.slant.trim()}" is not in the banner, so nothing is slanted. Type it as it is written there.`}</span>;
+					})()}
 			</ToolGroup>
 
 			<ToolGroup tone={3} title="Font">
@@ -381,11 +417,24 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 				/>
 			</ToolGroup>
 
-			<ToolGroup tone={1} title="Letters">
+			<ToolGroup tone={1} title="Colour & size">
 				{swatches(b, "Text", "ink", b.ink ?? bannerInk(b.color ?? brand))}
-				{range(b, "Size", b.scale ?? 1, BANNER_SCALE.min, BANNER_SCALE.max, 0.05, `${Math.round((b.scale ?? 1) * 100)}%`, (n) => update(b.id, { scale: n }))}
-				{range(b, "Line gap", b.lineGap ?? 0, BANNER_LINE_GAP.min, BANNER_LINE_GAP.max, 2, String(b.lineGap ?? 0), (n) => update(b.id, { lineGap: n }))}
-				{!BANNER_ANIMS[b.anim ?? "fade"].roll && range(b, "Rotate", b.rotate ?? 0, BANNER_ROTATE.min, BANNER_ROTATE.max, 1, `${Math.round(b.rotate ?? 0)}°`, (n) => update(b.id, { rotate: n || undefined }))}
+				<label className="flex items-center gap-2 text-xs text-foreground/70">
+					<span className="w-16 shrink-0">Background</span>
+					<input type="checkbox" checked={!b.noBox} onChange={(e) => update(b.id, { noBox: e.target.checked ? undefined : true })} className="accent-blue-600" />
+					<span>{b.noBox ? "Off: letters only" : "On"}</span>
+				</label>
+				{!b.noBox && swatches(b, "Box colour", "color", b.color ?? brand)}
+				{!b.noBox && range(b, "Corners", b.radius ?? 0, BANNER_RADIUS.min, BANNER_RADIUS.max, 2, String(b.radius ?? 0), (n) => update(b.id, { radius: n }), 0)}
+				{range(b, "Size", b.scale ?? 1, BANNER_SCALE.min, BANNER_SCALE.max, 0.05, `${Math.round((b.scale ?? 1) * 100)}%`, (n) => update(b.id, { scale: n }), 1)}
+			</ToolGroup>
+			{transition(b)}
+			{subtitles && <SubtitlesCard item={b} subtitles={subtitles} tone={1} />}
+			<FineTune note="Position, line gap, rotate, align, stroke, box padding">
+				{position(b)}
+				<FinePart title="Letters">
+				{range(b, "Line gap", b.lineGap ?? 0, BANNER_LINE_GAP.min, BANNER_LINE_GAP.max, 2, String(b.lineGap ?? 0), (n) => update(b.id, { lineGap: n }), 0)}
+				{!(BANNER_ANIMS[b.anim ?? "fade"].roll || BANNER_ANIMS[b.anim ?? "fade"].unroll) && range(b, "Rotate", b.rotate ?? 0, BANNER_ROTATE.min, BANNER_ROTATE.max, 1, `${Math.round(b.rotate ?? 0)}°`, (n) => update(b.id, { rotate: n || undefined }), 0)}
 				<div className="flex items-center gap-2 text-xs text-foreground/70">
 					<span className="w-16 shrink-0">Align</span>
 					{(
@@ -407,27 +456,18 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 						</button>
 					))}
 				</div>
-			</ToolGroup>
-
-			<ToolGroup tone={2} title="Stroke">
-				{range(b, "Stroke", b.stroke ?? 0, BANNER_STROKE.min, BANNER_STROKE.max, 0.5, b.stroke ? `${b.stroke}px` : "Off", (n) => update(b.id, { stroke: n > 0 ? n : undefined }))}
+				</FinePart>
+				<FinePart title="Stroke">
+				{range(b, "Stroke", b.stroke ?? 0, BANNER_STROKE.min, BANNER_STROKE.max, 0.5, b.stroke ? `${b.stroke}px` : "Off", (n) => update(b.id, { stroke: n > 0 ? n : undefined }), 0)}
 				{b.stroke ? swatches(b, "Colour", "strokeColor", b.strokeColor ?? "#000000") : <span className="text-[11px] text-foreground/55">The line round the letters is always round at the corners.</span>}
-			</ToolGroup>
-
-			<ToolGroup tone={3} title="Box">
-				<label className="flex items-center gap-2 text-xs text-foreground/70">
-					<span className="w-16 shrink-0">Background</span>
-					<input type="checkbox" checked={!b.noBox} onChange={(e) => update(b.id, { noBox: e.target.checked ? undefined : true })} className="accent-blue-600" />
-					<span>{b.noBox ? "Off: letters only" : "On"}</span>
-				</label>
-				{!b.noBox && swatches(b, "Box colour", "color", b.color ?? brand)}
-				{!b.noBox && range(b, "Padding", b.padding ?? BANNER.padding, BANNER_PADDING.min, BANNER_PADDING.max, 1, String(b.padding ?? BANNER.padding), (n) => update(b.id, { padding: n === BANNER.padding ? undefined : n }))}
-				{!b.noBox && range(b, "Corners", b.radius ?? 0, BANNER_RADIUS.min, BANNER_RADIUS.max, 2, String(b.radius ?? 0), (n) => update(b.id, { radius: n }))}
-				{!b.noBox && range(b, "Opacity", b.opacity ?? 1, BANNER_OPACITY.min, BANNER_OPACITY.max, 0.05, `${Math.round((b.opacity ?? 1) * 100)}%`, (n) => update(b.id, { opacity: n }))}
-			</ToolGroup>
-			{position(b)}
-			{transition(b)}
-			{subtitles && <SubtitlesCard item={b} subtitles={subtitles} tone={1} />}
+				</FinePart>
+				{!b.noBox && (
+					<FinePart title="Box">
+				{range(b, "Padding", b.padding ?? BANNER.padding, BANNER_PADDING.min, BANNER_PADDING.max, 1, String(b.padding ?? BANNER.padding), (n) => update(b.id, { padding: n === BANNER.padding ? undefined : n }), BANNER.padding)}
+				{range(b, "Opacity", b.opacity ?? 1, BANNER_OPACITY.min, BANNER_OPACITY.max, 0.05, `${Math.round((b.opacity ?? 1) * 100)}%`, (n) => update(b.id, { opacity: n }), 1)}
+					</FinePart>
+				)}
+			</FineTune>
 		</div>
 	);
 
@@ -444,13 +484,17 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 				{b.media === "video" && b.file && <ClipTrim id={b.id} file={b.file} start={b.start} end={b.end} clipFrom={b.clipFrom} total={total} onChange={(patch) => update(b.id, patch)} />}
 			</ToolGroup>
 			<ToolGroup tone={3} title="Size">
-				{range(b, "Size", b.scale ?? 1, BANNER_SCALE.min, BANNER_SCALE.max, 0.05, `${Math.round((b.scale ?? 1) * 100)}%`, (n) => update(b.id, { scale: n }))}
-				{range(b, "Opacity", b.opacity ?? 1, BANNER_OPACITY.min, BANNER_OPACITY.max, 0.05, `${Math.round((b.opacity ?? 1) * 100)}%`, (n) => update(b.id, { opacity: n }))}
-				{range(b, "Rotate", b.rotate ?? 0, BANNER_ROTATE.min, BANNER_ROTATE.max, 1, `${Math.round(b.rotate ?? 0)}°`, (n) => update(b.id, { rotate: n || undefined }))}
+				{range(b, "Size", b.scale ?? 1, BANNER_SCALE.min, BANNER_SCALE.max, 0.05, `${Math.round((b.scale ?? 1) * 100)}%`, (n) => update(b.id, { scale: n }), 1)}
 			</ToolGroup>
-			{position(b)}
 			{transition(b)}
 			{subtitles && <SubtitlesCard item={b} subtitles={subtitles} tone={1} />}
+			<FineTune note="Position, see-through, rotate">
+				{position(b)}
+				<FinePart title="Look">
+				{range(b, "Opacity", b.opacity ?? 1, BANNER_OPACITY.min, BANNER_OPACITY.max, 0.05, `${Math.round((b.opacity ?? 1) * 100)}%`, (n) => update(b.id, { opacity: n }), 1)}
+				{range(b, "Rotate", b.rotate ?? 0, BANNER_ROTATE.min, BANNER_ROTATE.max, 1, `${Math.round(b.rotate ?? 0)}°`, (n) => update(b.id, { rotate: n || undefined }), 0)}
+				</FinePart>
+			</FineTune>
 		</div>
 	);
 
@@ -499,12 +543,13 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 					<>
 						{templates.length > 0 && (
 							<div className="flex flex-col gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2">
-								<p className="flex items-center gap-1 text-xs font-medium">
-									<Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500" aria-hidden />
+								<button onClick={() => setMyOpen(!myOpen)} aria-expanded={myOpen} className="flex items-center gap-1 text-left text-xs font-medium">
+									<GoldBookmark on className="h-4 w-4 shrink-0" />
 									My banners
-									<span className="font-normal text-foreground/60">· add your favorite banner</span>
-								</p>
-								<div className="flex flex-wrap items-center gap-1.5 text-sm">
+									<span className="font-normal text-foreground/60">· {templates.length} saved</span>
+									<ChevronDown className={`ml-auto h-3.5 w-3.5 shrink-0 transition-transform ${myOpen ? "" : "-rotate-90"}`} aria-hidden />
+								</button>
+								{myOpen && <div className="flex flex-col gap-1.5 text-sm">
 									{templates.map((t) =>
 										forgetting === t.id ? (
 											<span key={t.id} className="flex items-center gap-1.5 rounded-md border border-red-500/50 bg-background px-2 py-0.5 text-xs">
@@ -517,10 +562,9 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 												</button>
 											</span>
 										) : (
-											<span key={t.id} className="flex items-center overflow-hidden rounded-md border border-foreground/20 bg-background">
-												<button onClick={() => addTemplate(t)} disabled={banners.length >= BANNER.maxBanners} title="Add it where the video is now" className="flex max-w-44 items-center gap-1.5 px-2 py-0.5 hover:bg-foreground/5 disabled:opacity-40">
-													<span className="h-3 w-3 shrink-0 rounded-sm border border-foreground/20" style={{ background: t.color ?? brand }} aria-hidden />
-													<span className="truncate">{t.text.replace(/\n/g, " ")}</span>
+											<span key={t.id} className="flex w-full items-center overflow-hidden rounded-md border border-foreground/20 bg-background">
+												<button onClick={() => addTemplate(t)} disabled={banners.length >= BANNER.maxBanners} title="Add it where the video is now" className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1 text-left hover:bg-foreground/5 disabled:opacity-40">
+													<span className="min-w-0 flex-1 truncate">{t.text.replace(/\n/g, " ")}</span>
 													<Plus className="h-3 w-3 shrink-0 text-foreground/50" aria-hidden />
 												</button>
 												<button onClick={() => setForgetting(t.id)} aria-label={`Delete ${t.text} from My banners`} title="Delete from My banners" className="border-l border-foreground/10 px-1.5 py-1 text-foreground/50 hover:bg-red-500/10 hover:text-red-600">
@@ -529,7 +573,7 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 											</span>
 										),
 									)}
-								</div>
+								</div>}
 							</div>
 						)}
 						{shown.length === 0 && <p className="text-xs text-foreground/60">Any words on the video: a price, a link, a title. Press + on the Text tab: it is added where the video is now and shows on the timeline, where you can drag it to change when it appears.</p>}
@@ -549,10 +593,15 @@ export function BannerControls({ banners, onChange, now, total, brand, focus, fr
 				{shown.map((b) => (
 					<div key={b.id} className={`flex flex-col gap-2 rounded-md bg-foreground/5 p-1.5 text-sm ${open === b.id ? "ring-1 ring-blue-400" : ""}`}>
 						{bannerHeader(b)}
-						{b.kind !== "file" && changedFromMaster(b) && (
-							<button onClick={() => updateMaster(b)} title="Save these changes to My banners. Banners already on the timeline stay as they are." className="inline-flex items-center justify-center gap-1.5 rounded-md border border-amber-500/60 bg-amber-500/15 px-2 py-1 text-xs font-medium hover:bg-amber-500/25">
+						{b.kind !== "file" && open === b.id && inTemplates(b) && (
+							<div className="flex flex-wrap gap-1.5">
+							<button onClick={() => updateMaster(b)} disabled={!changedFromMaster(b)} title={changedFromMaster(b) ? "Save these changes to My banners. Banners already on the timeline stay as they are." : "Nothing changed yet"} className="inline-flex items-center justify-center gap-1.5 rounded-md border border-amber-500/60 bg-amber-500/15 px-2 py-1 text-xs font-medium hover:bg-amber-500/25 disabled:opacity-40">
 								<RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden /> Update My banner
 							</button>
+							<button onClick={() => update(b.id, { templateId: undefined })} title="Keep this change on this banner only. It stops being linked to My banners, which stay as they are." className="inline-flex items-center justify-center gap-1.5 rounded-md border border-foreground/25 px-2 py-1 text-xs font-medium hover:bg-foreground/5">
+								Separate
+							</button>
+							</div>
 						)}
 						{open === b.id && (b.kind === "file" ? fileCards(b) : textCards(b))}
 					</div>

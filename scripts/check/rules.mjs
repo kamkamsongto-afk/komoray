@@ -68,17 +68,17 @@ survives("Frame Me", "src/lib/frame-me.ts", "FrameMe", {
 
 survives("Layout", "src/lib/layout.ts", "VideoLayout", {
 	id: "a", start: 1, end: 4, kind: "side", meFirst: false, split: 0.4, meX: 0.3, meY: 0.6, meZoom: 1.4, color: "#34C759", enter: "flash", inFade: true, outFade: true, file: "media-abc.mp4", media: "video", ...CLIP,
-	fileZoom: 1.5, fileX: 0.3, fileY: 0.7, ...(layout.LAYOUT.fileRotate && { fileRotate: -40 }), fileMotion: "in", fileMotionZoom: 0.3, fileMotionSpeed: 3, name: "Mine",
+	fileZoom: 1.5, fileX: 0.3, fileY: 0.7, ...(layout.LAYOUT.fileRotate && { fileRotate: -40 }), fileBlur: 12, fileDark: 0.4, fileMotion: "in", fileMotionZoom: 0.3, fileMotionSpeed: 3, name: "Mine",
 }, (x) => layout.readLayouts([x])?.[0]);
 
 survives("Banner (words)", "src/lib/banners.ts", "Banner", {
 	id: "a", kind: "price", text: "One\nTwo", sub: "small", start: 1, end: 4, place: "bottom", x: 0.3, y: 0.6, scale: 1.5, color: "#0A84FF", ink: "#FFFFFF", radius: 20, opacity: 0.8, anim: "pop",
-	font: "kanit", lineGap: 12, noBox: true, align: "left", name: "Mine", rotate: 15, padding: 10, templateId: "t-1", stroke: 4, strokeColor: "#FF3B30", ...FADES,
+	font: "kanit", lineGap: 12, noBox: true, align: "left", name: "Mine", rotate: 15, padding: 10, templateId: "t-1", stroke: 4, strokeColor: "#FF3B30", slant: "Two", ...FADES,
 }, (x) => banners.readBanners([x])?.[0], ["ownFont", "file", "media", "volume", "muted", "clipFrom"]);
 
 survives("Banner (a clip)", "src/lib/banners.ts", "Banner", {
 	id: "a", kind: "file", text: "Clip", sub: "", start: 1, end: 4, place: "middle", x: 0.3, y: 0.6, scale: 1.5, opacity: 0.8, anim: "slideUp", name: "Mine", rotate: 15, templateId: "t-1", file: "banner-abc.mp4", media: "video", ...CLIP, ...FADES,
-}, (x) => banners.readBanners([x])?.[0], ["color", "ink", "radius", "font", "ownFont", "lineGap", "noBox", "align", "padding", "stroke", "strokeColor"]);
+}, (x) => banners.readBanners([x])?.[0], ["color", "ink", "radius", "font", "ownFont", "lineGap", "noBox", "align", "padding", "stroke", "strokeColor", "slant"]);
 
 survives("Cutout picture or clip", "src/lib/behind.ts", "Insert", {
 	id: "a", kind: "video", file: "insert-abc.mp4", start: 1, end: 4, speakerScale: 0.6, speakerX: 0.7, hidden: true, name: "Mine", soft: 0.1, speakerLift: 0.1, picScale: 1.2, picX: 0.1, picY: -0.1, picRotate: 20,
@@ -86,7 +86,7 @@ survives("Cutout picture or clip", "src/lib/behind.ts", "Insert", {
 }, (x) => behind.readCutout({ texts: [], inserts: [x] })?.inserts[0]);
 
 survives("Cutout text", "src/lib/behind.ts", "BehindText", {
-	id: "a", text: "WOW", start: 1, end: 4, font: "kanit", size: 200, color: "#FFE600", stroke: 6, strokeColor: "#FF3B30", fx: "pulse", speed: "fast", y: 0.4, lineGap: 10, dim: 0.3, blur: 8, speakerScale: 0.5, speakerX: 0.3, speakerLift: 0.1, soft: 0.1, front: "outline", frontStrength: 0.5, frontLine: 6, align: "left", x: 0.25, ...FADES,
+	id: "a", text: "WOW", start: 1, end: 4, font: "kanit", size: 200, color: "#FFE600", stroke: 6, strokeColor: "#FF3B30", fx: "pulse", speed: "fast", y: 0.4, lineGap: 10, dim: 0.3, blur: 8, speakerScale: 0.5, speakerX: 0.3, speakerLift: 0.1, soft: 0.1, front: "outline", frontStrength: 0.5, frontLine: 6, align: "left", x: 0.25, bar: true, barColor: "#112233", barOpacity: 0.4, barRound: 0.3, textOpacity: 0.6, ...FADES,
 }, (x) => behind.readCutout({ texts: [x], inserts: [] })?.texts[0], ["ownFont"]);
 
 // A text with a font of one's own (from 25 Nov, once the type has the field).
@@ -466,10 +466,13 @@ if (bugs.includes("`ALL_JOBS`")) {
 				t.topicHeard(list(), say("one", "of", "them", "two", "three"), seg),
 				t.topicHeard(list(), say("number", "one", "two", "three"), seg),
 				t.topicHeard(list({ when: "word", cue: "ข้อที่" }), say("ที่", "1", "ข้อ", "ที่", "1", "ข้อที่2", "สาม", "ข้อที่", "สาม"), seg),
-				// Typed in for each point (2 Dec): "First", then "Number two" said apart; the third found as usual.
+				// Typed in for each point (2 Dec): "First", then "Number two" said apart. Since 3 Dec (coach: only what is typed counts)
+				// the third, its box empty, waits for its own words ("c"), not "three".
 				t.topicHeard(list({ when: "said", cues: ["First", "Number two", ""] }), say("first", "x", "number", "two", "three"), seg),
+				// Coach 3 Dec: point 2 typed "กฎข้อที่สอง" (box empty) came in on "ต้องมี 2 ลายเซ็นต์". Only "กฎ ข้อ ที่ 2" may bring it.
+				t.topicHeard(list({ topics: ["ข้อที่ 1", "กฎข้อที่สอง", "c"], cues: ["", "", ""] }), say("ข้อ", "ที่", "1", "ต้อง", "มี", "2", "ลายเซ็นต์", "กฎ", "ข้อ", "ที่", "2"), seg),
 			],
-			[[9, 3, null, 3, 3, null, 1], [null, 2.5, 3], [1.5, 2, 2.5], [3, 3.5, 5], [1, 2.5, 3]],
+			[[9, 3, null, 3, 3, null, 1], [null, 2.5, 3], [1.5, 2, 2.5], [3, 3.5, 5], [1, 2.5, null], [2, 6, null]],
 		);
 	});
 	check("Polar: the live shop's four products are set and tell plan and period right; none shared with the sandbox (2 Dec)", () => {
@@ -483,7 +486,36 @@ if (bugs.includes("`ALL_JOBS`")) {
 		const wrong = ids(live).filter(([plan, every, id]) => !/^[0-9a-f-]{36}$/.test(id) || JSON.stringify(b.productMeaning(id)) !== JSON.stringify({ plan, every }));
 		return clash ? "a live product is a copy of a sandbox one or of another live one" : wrong.length ? `a live product is read wrong: ${JSON.stringify(wrong)}` : null;
 	});
+	check("Logo and Template: a Logo is only the logo; a Template never carries logo or zoom; every style field belongs to one group (2 Dec)", () => {
+		const d = style.DEFAULT_STYLE;
+		const loud = { ...d, logo: "My channel", logoAt: "top-left", logoSize: 33, zoom: true, zoomAmount: 9, position: "top", format: "1:1", fontFamily: "Prompt" };
+		const logoOnly = style.withLogo(d, loud);
+		const noLogoZoom = style.withoutLogoAndZoom(loud);
+		const bad = [];
+		if (logoOnly.logo !== "My channel" || logoOnly.logoSize !== 33) bad.push("withLogo drops the logo");
+		if (logoOnly.fontFamily !== d.fontFamily || logoOnly.zoom !== d.zoom || logoOnly.position !== d.position) bad.push("withLogo lets more than the logo through");
+		for (const k of [...style.LOGO_FIELDS, ...style.ZOOM_FIELDS]) if (noLogoZoom[k] !== undefined && noLogoZoom[k] === loud[k] && loud[k] !== d[k]) bad.push(`a Template keeps ${k}`);
+		if (noLogoZoom.fontFamily !== "Prompt" || noLogoZoom.position !== "top") bad.push("a Template loses the look");
+		const overlap = style.LOGO_FIELDS.filter((k) => style.ZOOM_FIELDS.includes(k) || style.SHAPE_SOUND_FIELDS.includes(k));
+		if (overlap.length) bad.push(`a field is in two groups: ${overlap}`);
+		return bad.length ? bad.join("; ") : null;
+	});
 }
+
+	// An added picture or clip that zooms, pans or tilts in the preview is drawn on a canvas (BgMove), never moved with a CSS transform
+	// on its <video> / <img>: measured 3 Dec, CSS moved it unevenly (6.4x jumps at a slow zoom, canvas 1.0x), which showed as shaking
+	// while the page itself was smooth. docs/bugs.md. bgStyle (lib/bg-motion.ts) is the CSS way; only BgMove's fallback may use it.
+	check("Preview: a picture's or clip's zoom is drawn on a canvas by BgMove, not moved by CSS (3 Dec)", () => {
+		const read = (f) => readFileSync(join(repo, f), "utf8");
+		const frame = read("src/components/PlayerFrame.tsx");
+		const bad = [];
+		if (/\bbgStyle\s*\(/.test(frame)) bad.push("PlayerFrame.tsx moves a picture or clip with bgStyle (CSS): use <BgMove>");
+		const uses = (frame.match(/<BgMove\b/g) ?? []).length;
+		if (uses < 3) bad.push(`PlayerFrame.tsx has ${uses} <BgMove> (Frame Me, Layout and inserted pictures need one each)`);
+		const move = read("src/components/BgMove.tsx");
+		if (!/drawImage\(/.test(move) || !/getContext\("2d"\)/.test(move)) bad.push("BgMove.tsx no longer draws on a canvas");
+		return bad.length ? bad.join("; ") : null;
+	});
 
 console.log(failed ? `\n${failed} rule check(s) failed.` : "\nAll rule checks pass.");
 process.exit(failed ? 1 : 0);

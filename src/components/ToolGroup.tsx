@@ -1,5 +1,5 @@
-import { CirclePlus } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { ChevronDown, ChevronRight, CirclePlus } from "lucide-react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 
 // A group of settings in a tool box (coach 22 Nov: the menus got long): a tinted card with a short title (the coloured dot
 // before it went, coach 30 Nov).
@@ -60,7 +60,7 @@ export function TabGroup<T extends string>({ tone, tabs, value, onChange, childr
 									disabled={t.add.disabled}
 									aria-label={t.add.label}
 									title={t.add.label}
-									className={`g-tab-add absolute top-1/2 right-1.5 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-foreground/55 hover:bg-foreground/10 hover:text-foreground disabled:opacity-30 ${t.add.busy ? "animate-pulse" : ""}`}
+									className={`g-tab-add absolute top-1/2 right-1.5 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-foreground hover:bg-foreground/10 disabled:opacity-30 ${t.add.busy ? "animate-pulse" : ""}`}
 								>
 									<CirclePlus className="h-[18px] w-[18px]" strokeWidth={1.6} aria-hidden />
 								</button>
@@ -76,6 +76,37 @@ export function TabGroup<T extends string>({ tone, tabs, value, onChange, childr
 			>
 				{children}
 			</section>
+		</div>
+	);
+}
+
+// Fine-tune (coach 3 Dec: the boxes had grown so full that people gave up): every tool box shows what most people change
+// (what it is, its look, how it comes in, when) and folds the rest under this, shut each time a box opens (coach 3 Dec:
+// remembering an open one across boxes made some open on their own).
+export function FineTune({ note, children }: { note: string; children: ReactNode }) {
+	const [open, setOpen] = useState(false);
+	return (
+		<section className="g-card flex flex-col gap-2 rounded-lg border border-dashed border-foreground/30 p-2">
+			<button
+				type="button"
+				aria-expanded={open}
+				onClick={() => setOpen(!open)}
+				className="flex items-center gap-1.5 text-left text-sm font-semibold text-foreground/80"
+			>
+				{open ? <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+				<span className="shrink-0">Fine-tune</span>
+				{!open && <span className="min-w-0 truncate text-xs font-normal text-foreground/55">{note}</span>}
+			</button>
+			{open && <div className="flex flex-col gap-2">{children}</div>}
+		</section>
+	);
+}
+// One part of Fine-tune: a small heading over its settings.
+export function FinePart({ title, children }: { title: string; children: ReactNode }) {
+	return (
+		<div className="flex flex-col gap-1.5 border-t border-foreground/10 pt-1.5 first:border-t-0 first:pt-0">
+			<h4 className="text-xs font-semibold text-foreground/70">{title}</h4>
+			{children}
 		</div>
 	);
 }
