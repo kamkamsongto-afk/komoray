@@ -108,8 +108,38 @@ export const StudioPlayer = forwardRef<PreviewHandle, Props>(function StudioPlay
 					setDebugCount(debug.count());
 				}, SAMPLE_MS)
 			: undefined;
+		// How smooth the page itself is, once a second (coach 3 Dec: Frame Me's clip shook while zooming in and a test page could
+		// not make it do so): the longest wait between two screen refreshes, how many were over 40 ms (a refresh is 16.7 ms),
+		// and, for every clip playing on the page, the pictures the browser dropped and where it is.
+		let gaps = { last: 0, max: 0, slow: 0, count: 0 };
+		let watching = 0;
+		const clipDrops = new Map<HTMLVideoElement, number>();
+		const beat = (now: number) => {
+			if (gaps.last) {
+				const gap = now - gaps.last;
+				gaps = { last: now, max: Math.max(gaps.max, gap), slow: gaps.slow + (gap > 40 ? 1 : 0), count: gaps.count + 1 };
+			} else gaps.last = now;
+			watching = requestAnimationFrame(beat);
+		};
+		const smooth = debug.on
+			? setInterval(() => {
+					const clips = [...document.querySelectorAll<HTMLVideoElement>("video")]
+						.filter((v) => !v.paused && v.readyState > 1)
+						.map((v) => {
+							const q = v.getVideoPlaybackQuality();
+							const before = clipDrops.get(v) ?? 0;
+							clipDrops.set(v, q.droppedVideoFrames);
+							return { file: v.currentSrc.split("?")[0].slice(-24), at: Math.round(v.currentTime * 100) / 100, dropped: q.droppedVideoFrames - before, size: `${v.videoWidth}x${v.videoHeight}` };
+						});
+					debug.log("smooth", { refreshes: gaps.count, slow: gaps.slow, longest: Math.round(gaps.max), clips });
+					gaps = { last: gaps.last, max: 0, slow: 0, count: 0 };
+				}, 1000)
+			: undefined;
+		if (debug.on) watching = requestAnimationFrame(beat);
 		return () => {
 			clearInterval(sampler);
+			clearInterval(smooth);
+			cancelAnimationFrame(watching);
 			engine.destroy();
 			engineRef.current = null;
 			debug.close();
