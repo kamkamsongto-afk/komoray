@@ -96,6 +96,7 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 	// Pic & Clip lists what is on the video, as the other boxes do; the list makes way while the choices to add one are
 	// open (coach 15 Nov: one thing at a time).
 	const [adding, setAdding] = useState(false);
+	const [pane, setPane] = useState<"text" | "you">("text"); // an open text's settings: the words themselves, or you (and what is behind)
 	if (focus !== focused) {
 		setFocused(focus);
 		setOpen(focus);
@@ -569,6 +570,15 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 						pick(copy);
 					} : undefined, { up: () => setTexts(moveLayer(layers.texts, t.id, true)), down: () => setTexts(moveLayer(layers.texts, t.id, false)), place: layerPlace(layers.texts, t.id) })}
 					{notCutYet}
+						<div role="tablist" aria-label="Text settings" className="flex gap-1 border-b border-foreground/15 pb-1">
+							{([["text", "Text"], ["you", "You"]] as const).map(([id, name]) => (
+								<button key={id} role="tab" aria-selected={pane === id} onClick={() => setPane(id)} className={`flex-1 rounded-t-md px-3 py-1 text-sm font-semibold ${pane === id ? "bg-blue-600 text-white" : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10"}`}>
+									{name}
+								</button>
+							))}
+						</div>
+						{pane === "text" && (
+						<>
 						<ToolGroup tone={1} title="Words">
 							<textarea rows={BEHIND.maxLines} value={t.text} maxLength={BEHIND.maxText} onChange={(e) => updateText(t.id, { text: e.target.value.split("\n").slice(0, BEHIND.maxLines).join("\n") })} onBlur={(e) => updateText(t.id, { text: cleanBehindText(e.target.value) || t.text })} aria-label="Words" className="w-full resize-y rounded border border-foreground/20 bg-background px-1.5 py-0.5 text-sm" />
 							<span className="text-[11px] text-foreground/55">Enter a new line, up to {BEHIND.maxLines} lines</span>
@@ -609,7 +619,7 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 							{/* Words alone or on a bar (BehindText bar, coach 3 Dec): one bar behind every row, its own colour and solidity; the letters' solidity is their own. */}
 							{t.fx !== "runLeft" && t.fx !== "runRight" &&
 								choiceRow(
-									"Background",
+									"Behind words",
 									<span className="flex gap-1">
 										{([["Text only", false], ["With bar", true]] as const).map(([name, on]) => (
 											<button key={name} onClick={() => (Boolean(t.bar) !== on) && updateText(t.id, on ? { bar: true, barColor: t.barColor ?? BEHIND_BAR.color, barOpacity: t.barOpacity ?? BEHIND_BAR.opacity.start } : { bar: undefined, barColor: undefined, barOpacity: undefined })} aria-pressed={Boolean(t.bar) === on} className={`rounded border px-1.5 py-0.5 ${Boolean(t.bar) === on ? "border-blue-600 bg-blue-600/10" : "border-foreground/20"}`}>
@@ -626,35 +636,6 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 						<ToolGroup tone={2} title="Stroke">
 							{row("Outline", range(t.stroke, 0, BEHIND.stroke.max, 1, `${t.stroke}px`, (stroke) => updateText(t.id, { stroke }), 8))}
 							{t.stroke > 0 && row("Outline color", swatches(EDGE_COLORS, t.strokeColor, (strokeColor) => updateText(t.id, { strokeColor }), "Outline color"))}
-						</ToolGroup>
-						{/* The words once more over you, lightly (BehindText front, coach 29 Nov): readable where you cover them. */}
-						<ToolGroup tone={1} title="In front of you">
-							{choiceRow(
-								"Show",
-								<span className="flex gap-1">
-									{FRONT_CHOICES.map(([id, name]) => (
-										<button key={name} onClick={() => t.front !== id && updateText(t.id, { front: id, frontStrength: undefined, ...(id !== "outline" && { frontLine: undefined }) })} className={`rounded border px-1.5 py-0.5 ${t.front === id ? "border-blue-600 bg-blue-600/10" : "border-foreground/20"}`}>
-											{name}
-										</button>
-									))}
-								</span>,
-							)}
-							{t.front && row("Strength", range(t.frontStrength ?? FRONT.strength[t.front], FRONT.strength.min, FRONT.strength.max, 0.05, `${Math.round((t.frontStrength ?? FRONT.strength[t.front]) * 100)}%`, (frontStrength) => updateText(t.id, { frontStrength }), t.front ? FRONT.strength[t.front] : undefined))}
-							{t.front === "outline" && row("Line", range(t.frontLine ?? FRONT.line.start, FRONT.line.min, FRONT.line.max, 1, `${t.frontLine ?? FRONT.line.start}px`, (frontLine) => updateText(t.id, { frontLine }), FRONT.line.start))}
-							<span className="text-xs text-foreground/60">Your words show lightly over you too, so they can be read where you cover them.</span>
-						</ToolGroup>
-						{/* Smaller over the video itself while this text shows (coach 29 Nov). */}
-						<ToolGroup tone={2} title="You">
-							{row("Your size", range(t.speakerScale ?? 1, INSERT.scale.min, INSERT.scale.max, 0.05, `${Math.round((t.speakerScale ?? 1) * 100)}%`, (speakerScale) => updateText(t.id, { speakerScale, ...softened(t, speakerScale) })), () => updateText(t.id, { speakerScale: undefined, speakerX: undefined, speakerLift: undefined, soft: undefined }))}
-							{row("Left / right", range(t.speakerX ?? 0.5, INSERT.stand.min, INSERT.stand.max, 0.01, `${Math.round((t.speakerX ?? 0.5) * 100)}%`, (speakerX) => updateText(t.id, { speakerX, speakerScale: t.speakerScale ?? 1 })), () => updateText(t.id, { speakerX: 0.5 }))}
-							{row("Up / down", range(-(t.speakerLift ?? 0), -INSERT.lift.max, -INSERT.lift.min, 0.01, `${Math.round(-(t.speakerLift ?? 0) * 100)}%`, (down) => updateText(t.id, { speakerLift: down ? -down : 0, speakerScale: t.speakerScale ?? 1 })), () => updateText(t.id, { speakerLift: 0 }))}
-							{t.speakerScale !== undefined && row("Soft edges", range(t.soft ?? INSERT.edgeFade, 0, INSERT.soft.max, 0.01, `${Math.round((t.soft ?? INSERT.edgeFade) * 100)}%`, (soft) => updateText(t.id, { soft }), INSERT.edgeFade))}
-							<span className="text-xs text-foreground/60">Smaller, you stand in front of the video itself: darken or blur it below.</span>
-						</ToolGroup>
-						{/* Everything but you, while this text shows (BehindText dim / blur). */}
-						<ToolGroup tone={3} title="Background">
-							{row("Darken", range(t.dim ?? 0, 0, BACKDROP.dim.max, 0.05, `${Math.round((t.dim ?? 0) * 100)}%`, (dim) => updateText(t.id, { dim: dim || undefined }), 0))}
-							{row("Blur", range(t.blur ?? 0, 0, BACKDROP.blur.max, 1, `${t.blur ?? 0}px`, (blur) => updateText(t.id, { blur: blur || undefined }), 0))}
 						</ToolGroup>
 						<ToolGroup tone={1} title="Position">
 							{/* Running text goes right across the screen: only its height can be set. */}
@@ -684,6 +665,41 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 						<ToolGroup tone={1} title="When">
 							{times(t, (patch) => updateText(t.id, patch))}
 						</ToolGroup>
+						</>
+						)}
+						{pane === "you" && (
+						<>
+						{/* Smaller over the video itself while this text shows (coach 29 Nov). */}
+						<ToolGroup tone={2} title="You">
+							{row("Your size", range(t.speakerScale ?? 1, INSERT.scale.min, INSERT.scale.max, 0.05, `${Math.round((t.speakerScale ?? 1) * 100)}%`, (speakerScale) => updateText(t.id, { speakerScale, ...softened(t, speakerScale) })), () => updateText(t.id, { speakerScale: undefined, speakerX: undefined, speakerLift: undefined, soft: undefined }))}
+							{row("Left / right", range(t.speakerX ?? 0.5, INSERT.stand.min, INSERT.stand.max, 0.01, `${Math.round((t.speakerX ?? 0.5) * 100)}%`, (speakerX) => updateText(t.id, { speakerX, speakerScale: t.speakerScale ?? 1 })), () => updateText(t.id, { speakerX: 0.5 }))}
+							{row("Up / down", range(-(t.speakerLift ?? 0), -INSERT.lift.max, -INSERT.lift.min, 0.01, `${Math.round(-(t.speakerLift ?? 0) * 100)}%`, (down) => updateText(t.id, { speakerLift: down ? -down : 0, speakerScale: t.speakerScale ?? 1 })), () => updateText(t.id, { speakerLift: 0 }))}
+							{t.speakerScale !== undefined && row("Soft edges", range(t.soft ?? INSERT.edgeFade, 0, INSERT.soft.max, 0.01, `${Math.round((t.soft ?? INSERT.edgeFade) * 100)}%`, (soft) => updateText(t.id, { soft }), INSERT.edgeFade))}
+							<span className="text-xs text-foreground/60">Smaller, you stand in front of the video itself: darken or blur it below.</span>
+						</ToolGroup>
+						{/* The words once more over you, lightly (BehindText front, coach 29 Nov): readable where you cover them. */}
+						<ToolGroup tone={1} title="In front of you">
+							{choiceRow(
+								"Show",
+								<span className="flex gap-1">
+									{FRONT_CHOICES.map(([id, name]) => (
+										<button key={name} onClick={() => t.front !== id && updateText(t.id, { front: id, frontStrength: undefined, ...(id !== "outline" && { frontLine: undefined }) })} className={`rounded border px-1.5 py-0.5 ${t.front === id ? "border-blue-600 bg-blue-600/10" : "border-foreground/20"}`}>
+											{name}
+										</button>
+									))}
+								</span>,
+							)}
+							{t.front && row("Strength", range(t.frontStrength ?? FRONT.strength[t.front], FRONT.strength.min, FRONT.strength.max, 0.05, `${Math.round((t.frontStrength ?? FRONT.strength[t.front]) * 100)}%`, (frontStrength) => updateText(t.id, { frontStrength }), t.front ? FRONT.strength[t.front] : undefined))}
+							{t.front === "outline" && row("Line", range(t.frontLine ?? FRONT.line.start, FRONT.line.min, FRONT.line.max, 1, `${t.frontLine ?? FRONT.line.start}px`, (frontLine) => updateText(t.id, { frontLine }), FRONT.line.start))}
+							<span className="text-xs text-foreground/60">Your words show lightly over you too, so they can be read where you cover them.</span>
+						</ToolGroup>
+						{/* Everything but you, while this text shows (BehindText dim / blur). */}
+						<ToolGroup tone={3} title="Background">
+							{row("Darken", range(t.dim ?? 0, 0, BACKDROP.dim.max, 0.05, `${Math.round((t.dim ?? 0) * 100)}%`, (dim) => updateText(t.id, { dim: dim || undefined }), 0))}
+							{row("Blur", range(t.blur ?? 0, 0, BACKDROP.blur.max, 1, `${t.blur ?? 0}px`, (blur) => updateText(t.id, { blur: blur || undefined }), 0))}
+						</ToolGroup>
+						</>
+						)}
 				</div>
 			))}
 
