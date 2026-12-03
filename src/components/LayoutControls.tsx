@@ -113,15 +113,15 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 	const remove = (l: VideoLayout) => setRemoving({ name: layoutName(l), remove: () => onChange(layouts.filter((x) => x.id !== l.id)) });
 
 	const row = (label: React.ReactNode, control: React.ReactNode, middle?: () => void) => (
-		// Double-click the name: back to the middle (coach 23 Nov).
-		<label onDoubleClick={middle} title={middle ? "Double-click the name: back to the middle" : undefined} className="flex items-center gap-2 text-xs text-foreground/70">
+		// Click the name: back to the middle (coach 23 Nov was a double-click, 3 Dec one click).
+		<label onClick={(e) => middle && !(e.target as HTMLElement).closest("input, button") && (e.preventDefault(), middle())} title={middle ? "Click the name: back to the middle" : undefined} className="flex items-center gap-2 text-xs text-foreground/70">
 			<span className="w-16 shrink-0">{label}</span>
 			{control}
 		</label>
 	);
-	const range = (value: number, min: number, max: number, step: number, show: string, set: (n: number) => void) => (
+	const range = (value: number, min: number, max: number, step: number, show: string, set: (n: number) => void, normal?: number) => (
 		<>
-			<input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
+			<input type="range" min={min} max={max} step={step} value={value} data-default={normal} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
 			<span className="w-12 tabular-nums">{show}</span>
 		</>
 	);
@@ -238,7 +238,7 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 									else update(l.id, { kind });
 								})}
 							</div>
-							{row("Your part", range(l.split, LAYOUT.split.min, LAYOUT.split.max, 0.01, percent(l.split), (split) => update(l.id, { split })))}
+							{row("Your part", range(l.split, LAYOUT.split.min, LAYOUT.split.max, 0.01, percent(l.split), (split) => update(l.id, { split }), LAYOUT.split.start))}
 							<button onClick={() => update(l.id, { meFirst: !l.meFirst })} className={`self-start ${MAIN_BUTTON}`} style={mainStyle(2)}>
 								<ArrowLeftRight className="h-3.5 w-3.5" aria-hidden /> Swap sides
 							</button>
@@ -258,7 +258,7 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 									<span className="text-[11px] text-foreground/60">Pause, then drag yourself on the video</span>
 							{/* meX / meY: the point of you in your part's middle. Sliding right moves you right, so it goes down. */}
 							{/* Zoom: you bigger or smaller; what you then don't cover shows a blurred, dimmed copy of yourself. Setting it frees you to move both ways and past your own edge. */}
-							{row("Zoom", range(l.meZoom ?? 1, LAYOUT.meZoom.min, LAYOUT.meZoom.max, 0.01, percent(l.meZoom ?? 1), (meZoom) => update(l.id, { meZoom })))}
+							{row("Zoom", range(l.meZoom ?? 1, LAYOUT.meZoom.min, LAYOUT.meZoom.max, 0.01, percent(l.meZoom ?? 1), (meZoom) => update(l.id, { meZoom }), 1))}
 							{(l.meZoom !== undefined || l.kind === "side") && row("Left / right", range(1 - l.meX, l.meZoom !== undefined ? 1 - LAYOUT.meRange.max : 0, l.meZoom !== undefined ? 1 - LAYOUT.meRange.min : 1, 0.005, percent(1 - l.meX), (v) => update(l.id, { meX: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { meX: LAYOUT.me.x }))}
 							{(l.meZoom !== undefined || l.kind !== "side") && row("Up / down", range(1 - l.meY, l.meZoom !== undefined ? 1 - LAYOUT.meRange.max : 0, l.meZoom !== undefined ? 1 - LAYOUT.meRange.min : 1, 0.005, percent(1 - l.meY), (v) => update(l.id, { meY: Math.round((1 - v) * 1000) / 1000 })), () => update(l.id, { meY: LAYOUT.me.y }))}
 							<button onClick={() => update(l.id, { meX: LAYOUT.me.x, meY: LAYOUT.me.y, ...(l.meZoom !== undefined && { meZoom: LAYOUT.meZoom.start }) })} className={`self-start ${PLAIN_BUTTON}`}>
@@ -340,7 +340,7 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 								// Its size and which bit of it shows (coach, 14 Nov). fileX / fileY: the point of it in the part's middle,
 								// so sliding right moves it right and the number goes down. Drag it on the video too.
 								<>
-									{row("Size", range(l.fileZoom ?? 1, LAYOUT.fileZoom.min, LAYOUT.fileZoom.max, 0.01, percent(l.fileZoom ?? 1), (fileZoom) => update(l.id, { fileZoom })))}
+									{row("Size", range(l.fileZoom ?? 1, LAYOUT.fileZoom.min, LAYOUT.fileZoom.max, 0.01, percent(l.fileZoom ?? 1), (fileZoom) => update(l.id, { fileZoom }), 1))}
 									<BgMotionControl
 										motion={l.fileMotion}
 										amount={l.fileMotionZoom}

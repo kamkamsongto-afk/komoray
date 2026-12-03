@@ -24,6 +24,7 @@ export function ClipSound({ sound, onChange }: { sound: ClipSoundSettings; onCha
 				min={0}
 				max={CLIP_SOUND.max}
 				step={0.05}
+				data-default={CLIP_SOUND.start}
 				value={volume}
 				disabled={muted}
 				onChange={(e) => onChange({ volume: Number(e.target.value) || undefined })}

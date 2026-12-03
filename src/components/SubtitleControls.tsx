@@ -10,6 +10,7 @@ import { type Tone, ToolGroup } from "./ToolGroup";
 import { type Motion, MOTIONS } from "@/lib/motion";
 import {
 	COLORS,
+	DEFAULT_STYLE,
 	EDGE_COLORS,
 	TEXT_COLORS,
 	type Format,
@@ -127,6 +128,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 			<span className="w-24 shrink-0">{label}</span>
 			<input
 				type="range"
+				data-default={DEFAULT_STYLE[key]}
 				min={LIMITS[key].min}
 				max={LIMITS[key].max}
 				step={LIMITS[key].step}
@@ -318,6 +320,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 						<span className="w-24 shrink-0">Logo size</span>
 						<input
 							type="range"
+							data-default={DEFAULT_STYLE.logoSize}
 							min={LIMITS.logoSize.min}
 							max={LIMITS.logoSize.max}
 							step={LIMITS.logoSize.step}
@@ -331,6 +334,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 						<span className="w-24 shrink-0">Logo opacity</span>
 						<input
 							type="range"
+							data-default={DEFAULT_STYLE.logoOpacity}
 							min={LIMITS.logoOpacity.min}
 							max={LIMITS.logoOpacity.max}
 							step={LIMITS.logoOpacity.step}
@@ -368,6 +372,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 							<span className="w-24 shrink-0">Speed</span>
 							<input
 								type="range"
+								data-default={DEFAULT_STYLE.logoSpeed}
 								min={LIMITS.logoSpeed.min}
 								max={LIMITS.logoSpeed.max}
 								step={LIMITS.logoSpeed.step}
@@ -382,6 +387,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 						<span className="w-24 shrink-0">Shows</span>
 						<input
 							type="range"
+							data-default={DEFAULT_STYLE.logoEvery}
 							min={LIMITS.logoEvery.min}
 							max={LIMITS.logoEvery.max}
 							step={LIMITS.logoEvery.step}
@@ -423,6 +429,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 					<span className="w-24 shrink-0">Zoom amount</span>
 					<input
 						type="range"
+						data-default={DEFAULT_STYLE.zoomAmount}
 						min={LIMITS.zoomAmount.min}
 						max={LIMITS.zoomAmount.max}
 						step={LIMITS.zoomAmount.step}

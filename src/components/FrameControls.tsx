@@ -92,15 +92,15 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 	const remove = (f: FrameMe) => setRemoving({ name: frameName(f), remove: () => onChange(frames.filter((x) => x.id !== f.id)) });
 
 	const row = (label: React.ReactNode, control: React.ReactNode, middle?: () => void) => (
-		// Double-click the name: back to the middle (coach 23 Nov).
-		<label onDoubleClick={middle} title={middle ? "Double-click the name: back to the middle" : undefined} className="flex items-center gap-2 text-xs text-foreground/70">
+		// Click the name: back to the middle (coach 23 Nov was a double-click, 3 Dec one click).
+		<label onClick={(e) => middle && !(e.target as HTMLElement).closest("input, button") && (e.preventDefault(), middle())} title={middle ? "Click the name: back to the middle" : undefined} className="flex items-center gap-2 text-xs text-foreground/70">
 			<span className="w-16 shrink-0">{label}</span>
 			{control}
 		</label>
 	);
-	const range = (value: number, min: number, max: number, step: number, show: string, set: (n: number) => void) => (
+	const range = (value: number, min: number, max: number, step: number, show: string, set: (n: number) => void, normal?: number) => (
 		<>
-			<input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
+			<input type="range" min={min} max={max} step={step} value={value} data-default={normal} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
 			<span className="w-12 tabular-nums">{show}</span>
 		</>
 	);
@@ -261,9 +261,9 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 								})}
 							</div>
 							<span className="text-[11px] text-foreground/60">Pause, then drag the frame or its corner</span>
-							{row("Size", range(f.size, FRAME.size.min, FRAME.size.max, 0.01, percent(f.size), (size) => update(f.id, { size })))}
+							{row("Size", range(f.size, FRAME.size.min, FRAME.size.max, 0.01, percent(f.size), (size) => update(f.id, { size }), FRAME.size.start))}
 								{/* Rounded: a little round to a pill (coach 2 Dec). */}
-								{f.shape === "rounded" && row("Corners", range(f.round ?? FRAME.round.start, FRAME.round.min, FRAME.round.max, 0.01, percent((f.round ?? FRAME.round.start) / FRAME.round.max), (round) => update(f.id, { round })))}
+								{f.shape === "rounded" && row("Corners", range(f.round ?? FRAME.round.start, FRAME.round.min, FRAME.round.max, 0.01, percent((f.round ?? FRAME.round.start) / FRAME.round.max), (round) => update(f.id, { round }), FRAME.round.start))}
 						</ToolGroup>
 
 						<TabGroup
@@ -278,7 +278,7 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 							{tab === "you" && (
 								<>
 									<span className="text-[11px] text-foreground/60">Pause, then drag the dot in the middle of the frame</span>
-									{row("Zoom", range(f.zoom, FRAME.zoom.min, FRAME.zoom.max, 0.01, percent(f.zoom), (zoom) => update(f.id, { zoom })))}
+									{row("Zoom", range(f.zoom, FRAME.zoom.min, FRAME.zoom.max, 0.01, percent(f.zoom), (zoom) => update(f.id, { zoom }), FRAME.zoom.start))}
 									{/* meX / meY: the point of you in the frame's middle. Sliding right moves you right, so it goes down. */}
 									{row("Left / right", range(1 - f.meX, 1 - FRAME.meRange.max, 1 - FRAME.meRange.min, 0.005, percent(1 - f.meX), (v) => update(f.id, { meX: Math.round((1 - v) * 1000) / 1000 })), () => update(f.id, { meX: FRAME.me.x }))}
 									{row("Up / down", range(1 - f.meY, 1 - FRAME.meRange.max, 1 - FRAME.meRange.min, 0.005, percent(1 - f.meY), (v) => update(f.id, { meY: Math.round((1 - v) * 1000) / 1000 })), () => update(f.id, { meY: FRAME.me.y }))}
@@ -310,8 +310,8 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 									</div>
 									{f.back === "blur" && (
 										<>
-											{row("Blur", range(f.blur, 0, FRAME.blur.max, 1, `${f.blur}px`, (blur) => update(f.id, { blur })))}
-											{row("Darken", range(f.dim, 0, FRAME.dim.max, 0.05, percent(f.dim), (dim) => update(f.id, { dim })))}
+											{row("Blur", range(f.blur, 0, FRAME.blur.max, 1, `${f.blur}px`, (blur) => update(f.id, { blur }), FRAME.blur.start))}
+											{row("Darken", range(f.dim, 0, FRAME.dim.max, 0.05, percent(f.dim), (dim) => update(f.id, { dim }), FRAME.dim.start))}
 										</>
 									)}
 									{f.back === "color" && row("Color", swatches(BACK_COLORS, f.backColor, (backColor) => update(f.id, { backColor }), "Background color"))}
@@ -387,7 +387,7 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 						</TabGroup>
 
 						<ToolGroup tone={1} title="Border">
-							{row("Width", range(f.border, 0, FRAME.border.max, 1, `${f.border}px`, (border) => update(f.id, { border })))}
+							{row("Width", range(f.border, 0, FRAME.border.max, 1, `${f.border}px`, (border) => update(f.id, { border }), FRAME.border.start))}
 							{f.border > 0 && row("Color", swatches(BORDER_COLORS, f.borderColor, (borderColor) => update(f.id, { borderColor }), "Border color"))}
 						</ToolGroup>
 						{/* Position, then the fades, after the frame's own looks: the order every box keeps (coach 30 Nov). */}

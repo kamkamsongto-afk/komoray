@@ -86,10 +86,10 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 	};
 	const play = (key: string) => setRun((r) => ({ ...r, [key]: (r[key] ?? 0) + 1 }));
 
-	const range = (label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void) => (
+	const range = (label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void, normal?: number) => (
 		<label className="flex items-center gap-2 text-xs text-foreground/70">
 			<span className="w-16 shrink-0">{label}</span>
-			<input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
+			<input type="range" min={min} max={max} step={step} value={value} data-default={normal} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
 			<span className="w-12 tabular-nums">{show}</span>
 		</label>
 	);
@@ -172,8 +172,8 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 				</ToolGroup>
 
 				<ToolGroup tone={3} title="Line">
-					{range("Length", g.size, GRAPHIC.size.min, GRAPHIC.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }))}
-					{range("Thickness", g.thick, LINE.thick.min, LINE.thick.max, 1, `${g.thick}px`, (thick) => update(g.id, { thick }))}
+					{range("Length", g.size, GRAPHIC.size.min, GRAPHIC.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }), 0.5)}
+					{range("Thickness", g.thick, LINE.thick.min, LINE.thick.max, 1, `${g.thick}px`, (thick) => update(g.id, { thick }), 24)}
 					<div className="flex items-center gap-2 text-xs text-foreground/70">
 						<span className="w-16 shrink-0">Color</span>
 						<div className="flex flex-wrap items-center gap-1">
@@ -183,7 +183,7 @@ export function LineControls({ graphics, onChange, now, total, focus, fresh, onR
 							<input type="color" value={g.color} onChange={(e) => update(g.id, { color: e.target.value.toUpperCase() })} aria-label="Any color" className="h-5 w-7 cursor-pointer rounded border border-foreground/20 bg-transparent" />
 						</div>
 					</div>
-					{range("Strength", g.opacity, LINE.opacity.min, LINE.opacity.max, 0.05, `${Math.round(g.opacity * 100)}%`, (opacity) => update(g.id, { opacity }))}
+					{range("Strength", g.opacity, LINE.opacity.min, LINE.opacity.max, 0.05, `${Math.round(g.opacity * 100)}%`, (opacity) => update(g.id, { opacity }), 1)}
 				</ToolGroup>
 
 				<ToolGroup tone={1} title="Position">

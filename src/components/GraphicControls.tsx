@@ -91,10 +91,10 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 	};
 	const play = (key: string) => setRun((r) => ({ ...r, [key]: (r[key] ?? 0) + 1 }));
 
-	const range = (label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void) => (
+	const range = (label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void, normal?: number) => (
 		<label className="flex items-center gap-2 text-xs text-foreground/70">
 			<span className="w-16 shrink-0">{label}</span>
-			<input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
+			<input type="range" min={min} max={max} step={step} value={value} data-default={normal} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
 			<span className="w-12 tabular-nums">{show}</span>
 		</label>
 	);
@@ -196,9 +196,9 @@ export function GraphicControls({ graphics, onChange, now, total, focus, fresh, 
 				</ToolGroup>
 
 				<ToolGroup tone={3} title="Pointer">
-					{range("Size", g.size, GRAPHIC.size.min, GRAPHIC.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }))}
+					{range("Size", g.size, GRAPHIC.size.min, GRAPHIC.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }), 0.35)}
 					{swatches("Color", TEXT_COLORS, g.color, (color) => update(g.id, { color }))}
-					{range("Outline", g.edge, GRAPHIC.edge.min, GRAPHIC.edge.max, 1, g.edge ? `${g.edge}px` : "Off", (edge) => update(g.id, { edge }))}
+					{range("Outline", g.edge, GRAPHIC.edge.min, GRAPHIC.edge.max, 1, g.edge ? `${g.edge}px` : "Off", (edge) => update(g.id, { edge }), 0)}
 					{(g.edge > 0 || g.style === "hand") && swatches("Line color", EDGE_COLORS, g.edgeColor, (edgeColor) => update(g.id, { edgeColor }))}
 				</ToolGroup>
 

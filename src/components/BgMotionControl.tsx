@@ -28,10 +28,10 @@ export function BgMotionControl({ motion, amount, speed, onMotion, onAmount, onS
 	const place = steps > 0 ? steps - 1 : steps;
 	const amountAt = (p: number) => ((p >= 0 ? p + 1 : p) * 5) / 100;
 	const pan = Math.max(a, 0.05);
-	const slider = (label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void, faded = false) => (
+	const slider = (label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void, faded = false, normal?: number) => (
 		<label className={`flex items-center gap-2 text-xs text-foreground/70 ${faded ? "opacity-50" : ""}`}>
 			<span className="w-16 shrink-0">{label}</span>
-			<input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
+			<input type="range" min={min} max={max} step={step} value={value} data-default={normal} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
 			<span className="w-12 tabular-nums">{show}</span>
 		</label>
 	);
@@ -54,9 +54,9 @@ export function BgMotionControl({ motion, amount, speed, onMotion, onAmount, onS
 					);
 				})}
 			</div>
-			{zooms && slider("Amount", place, BG_MOTION.amount.min * 20, Math.round(BG_MOTION.amount.max * 20) - 1, 1, `${Math.round(a * 100)}%`, (p) => onAmount(amountAt(p)))}
-			{motion && !zooms && slider("Amount", pan, 0.05, BG_MOTION.amount.max, 0.05, `${Math.round(pan * 100)}%`, onAmount)}
-			{motion && slider("Speed", s, BG_MOTION.speed.min, BG_MOTION.speed.max, 0.1, `${s.toFixed(1)}×`, onSpeed, entire)}
+			{zooms && slider("Amount", place, BG_MOTION.amount.min * 20, Math.round(BG_MOTION.amount.max * 20) - 1, 1, `${Math.round(a * 100)}%`, (p) => onAmount(amountAt(p)), false, Math.round(BG_MOTION.amount.start * 20) - 1)}
+			{motion && !zooms && slider("Amount", pan, 0.05, BG_MOTION.amount.max, 0.05, `${Math.round(pan * 100)}%`, onAmount, false, BG_MOTION.amount.start)}
+			{motion && slider("Speed", s, BG_MOTION.speed.min, BG_MOTION.speed.max, 0.1, `${s.toFixed(1)}×`, onSpeed, entire, BG_MOTION.speed.start)}
 			{motion && (
 				<label className="flex items-center gap-2 text-xs text-foreground/70" title="Ticked: moves evenly from the start of this part to its end. Not ticked: the Speed above.">
 					<input type="checkbox" checked={entire} onChange={(e) => onSpeed(e.target.checked ? 1 : BG_MOTION.speed.start)} className="accent-blue-600" />

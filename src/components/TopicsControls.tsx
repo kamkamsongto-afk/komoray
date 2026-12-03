@@ -127,10 +127,10 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 		onShow?.(Math.min(g.end - 0.05, last + TOPICS.enter + 0.1));
 	};
 
-	const range = (label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void) => (
+	const range = (label: string, value: number, min: number, max: number, step: number, show: string, set: (n: number) => void, normal?: number) => (
 		<label className="flex items-center gap-2 text-xs text-foreground/70">
 			<span className="w-16 shrink-0">{label}</span>
-			<input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
+			<input type="range" min={min} max={max} step={step} value={value} data-default={normal} onChange={(e) => set(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-600" />
 			<span className="w-12 tabular-nums">{show}</span>
 		</label>
 	);
@@ -265,9 +265,9 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 				</ToolGroup>
 
 				<ToolGroup tone={2} title="Look">
-					{range("Width", g.size, TOPICS.size.min, TOPICS.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }))}
-					{range("Text size", g.text, TOPICS.text.min, TOPICS.text.max, 1, `${g.text}px`, (text) => update(g.id, { text }))}
-					{(g.layout === "cards" || g.layout === "plain") && range("Corners", g.round, 0, 1, 0.01, `${Math.round(g.round * 100)}%`, (r) => update(g.id, { round: r }))}
+					{range("Width", g.size, TOPICS.size.min, TOPICS.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }), 0.86)}
+					{range("Text size", g.text, TOPICS.text.min, TOPICS.text.max, 1, `${g.text}px`, (text) => update(g.id, { text }), 60)}
+					{(g.layout === "cards" || g.layout === "plain") && range("Corners", g.round, 0, 1, 0.01, `${Math.round(g.round * 100)}%`, (r) => update(g.id, { round: r }), TOPIC_LAYOUTS[g.layout].round)}
 					<span className="text-xs text-foreground/70">
 						<Switch on={g.numbers} label="Numbers" onChange={(numbers) => update(g.id, { numbers })} />
 					</span>
@@ -354,8 +354,8 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 										</button>
 									))}
 								</div>
-								{f.shape === "rounded" && range("Corners", f.round ?? FRAME.round.start, FRAME.round.min, FRAME.round.max, 0.01, `${Math.round(((f.round ?? FRAME.round.start) / FRAME.round.max) * 100)}%`, (round) => changeFrame(g, { round }))}
-								{range("Border", f.border, 0, FRAME.border.max, 1, `${f.border}px`, (border) => changeFrame(g, { border }))}
+								{f.shape === "rounded" && range("Corners", f.round ?? FRAME.round.start, FRAME.round.min, FRAME.round.max, 0.01, `${Math.round(((f.round ?? FRAME.round.start) / FRAME.round.max) * 100)}%`, (round) => changeFrame(g, { round }), FRAME.round.start)}
+								{range("Border", f.border, 0, FRAME.border.max, 1, `${f.border}px`, (border) => changeFrame(g, { border }), FRAME.border.start)}
 								{f.border > 0 && swatches("Border colour", BORDER_COLORS, f.borderColor, (borderColor) => changeFrame(g, { borderColor }))}
 								{onOpenRoom && (
 									<button onClick={() => onOpenRoom("frame", f.id)} className={`${PLAIN_BUTTON} self-start`}>
@@ -371,7 +371,7 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 						return (
 							<>
 								{range("Size", c.speakerScale ?? ROOM.cut, INSERT.scale.min, INSERT.scale.max, 0.01, `${Math.round((c.speakerScale ?? ROOM.cut) * 100)}%`, (speakerScale) => changeCut(g, { speakerScale }))}
-								{range("Darken", c.dim ?? 0, 0, BACKDROP.dim.max, 0.05, `${Math.round((c.dim ?? 0) * 100)}%`, (dim) => changeCut(g, { dim }))}
+								{range("Darken", c.dim ?? 0, 0, BACKDROP.dim.max, 0.05, `${Math.round((c.dim ?? 0) * 100)}%`, (dim) => changeCut(g, { dim }), 0)}
 								<span className="text-[11px] text-foreground/55">Press Cut me out in the Cutout box once, so you can be cut out here.</span>
 								{onOpenRoom && (
 									<button onClick={() => onOpenRoom("cutout", c.id)} className={`${PLAIN_BUTTON} self-start`}>

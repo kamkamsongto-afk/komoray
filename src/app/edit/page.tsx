@@ -13,6 +13,7 @@ import { type Notice, NoticeBox } from "@/components/NoticeBox";
 import { RenderStatus } from "@/components/RenderStatus";
 import { ScriptView } from "@/components/ScriptView";
 import { RangeFill } from "@/components/RangeFill";
+import { SliderReset } from "@/components/SliderReset";
 import { ShapeButtons } from "@/components/ShapeButtons";
 import { TemplatesButton } from "@/components/TemplatesBox";
 import { VideoReady } from "@/components/VideoReady";
@@ -1205,6 +1206,7 @@ export default function EditPage() {
 		<WatermarkSeed.Provider value={watermarked ? watermarkSeed(key.split("/")[1] ?? "") : null}>
 		<main className="glass-ui font-sans mx-auto flex min-h-screen max-w-7xl flex-col gap-4 p-4 sm:px-6">
 			<RangeFill />
+			<SliderReset />
 			{/* The top (coach 2 Dec, from a drawing): My files, Brand kit, Templates, bad takes and Make video in one row;
 			    under them Original, Cut Vibe and the video's shape. */}
 			<header className="flex flex-wrap items-start justify-between gap-3 border-b border-foreground/10 pb-3">

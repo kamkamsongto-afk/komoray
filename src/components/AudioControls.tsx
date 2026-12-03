@@ -1,7 +1,7 @@
 "use client";
 
 import { AudioLines } from "lucide-react";
-import { LIMITS, type SubtitleStyle } from "@/lib/subtitle-style";
+import { DEFAULT_STYLE, LIMITS, type SubtitleStyle } from "@/lib/subtitle-style";
 
 // One switch and one bar, on purpose: left is the sound as recorded, right is the fully optimized sound
 // (the coach, 9 Nov: quick and simple, no panel full of audio settings). What it does: polish_sound in render.py.
@@ -31,6 +31,7 @@ export function AudioControls({ style, onChange }: { style: SubtitleStyle; onCha
 					max={LIMITS.audioAmount.max}
 					step={LIMITS.audioAmount.step}
 					value={audioAmount}
+					data-default={DEFAULT_STYLE.audioAmount}
 					disabled={!audio}
 					onChange={(e) => onChange({ ...style, audioAmount: Number(e.target.value) })}
 					aria-label="How much to optimize the sound: left is as recorded, right is the clearest"
