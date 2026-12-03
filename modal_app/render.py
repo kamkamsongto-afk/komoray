@@ -2001,7 +2001,7 @@ def _smooth(p: float) -> float:
     return q * q * (3 - 2 * q)
 
 
-SLIDE = {"time": 0.3, "barDelay": 0.12, "barWait": 1}  # SLIDE in behind.ts
+SLIDE = {"time": 0.3, "barDelay": 0.12, "barWait": 0.5}  # SLIDE in behind.ts
 
 
 def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:

@@ -153,7 +153,7 @@ const smooth = (p: number) => {
 	const q = Math.min(1, Math.max(0, p));
 	return q * q * (3 - 2 * q);
 };
-export const SLIDE = { time: 0.3, barDelay: 0.12, barWait: 1 }; // Slide in: seconds (times the speed) to arrive, and how much later the bar sets off. SLIDE in render.py
+export const SLIDE = { time: 0.3, barDelay: 0.12, barWait: 0.5 }; // Slide in: seconds (times the speed) to arrive, and how much later the bar sets off. SLIDE in render.py
 const easeOutCubic = (p: number) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 const easeOutBack = (p: number) => 1 + 2.9 * (p - 1) ** 3 + 1.9 * (p - 1) ** 2;
 
