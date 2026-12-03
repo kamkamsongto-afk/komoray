@@ -153,7 +153,7 @@ const smooth = (p: number) => {
 	const q = Math.min(1, Math.max(0, p));
 	return q * q * (3 - 2 * q);
 };
-export const SLIDE = { time: 0.3, barDelay: 0.12, barWait: 0.5 }; // Slide in: seconds (times the speed) to arrive, and how much later the bar sets off. SLIDE in render.py
+export const SLIDE = { time: 0.3, textLag: 0.2 }; // Slide in: seconds (times the speed) to arrive, and how much later the words set off than their bar (with a bar). SLIDE in render.py
 const easeOutCubic = (p: number) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 const easeOutBack = (p: number) => 1 + 2.9 * (p - 1) ** 3 + 1.9 * (p - 1) ** 2;
 
@@ -199,10 +199,12 @@ export function behindMotion(b: BehindText, t: number, width: number, height: nu
 			return [pose(1, y + 20 * squash, 1 + 0.12 * squash, 1 - 0.18 * squash)];
 		}
 		case "slide": {
-			// Slides in from the left fast, and stops; the bar (if any) sets off a moment later and stops later. Same in render.py.
+			// Slides in from the left fast, and stops; with a bar, the bar goes first and the words follow a moment later. Same in render.py.
 			const middle = (b.x ?? 0.5) * width;
 			const reach = (at: number) => middle - width * (1 - easeOutCubic(at / (SLIDE.time * k)));
-			return [{ ...pose(1, y, 1, 1, reach(s)), barX: reach(s - SLIDE.barDelay * k - SLIDE.barWait) }];
+			// With a bar: the bar comes first and the words follow a moment later. Without: just the words.
+			if (b.bar !== true) return [pose(1, y, 1, 1, reach(s))];
+			return [{ ...pose(1, y, 1, 1, reach(s - SLIDE.textLag * k)), barX: reach(s) }];
 		}
 		case "runLeft":
 			return [pose(arrive(Math.min(1, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED[b.speed] * s, "left")];

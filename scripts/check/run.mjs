@@ -132,7 +132,7 @@ const cases = {
 	behind: many(80, () => {
 		const start = ms(between(0, 5));
 		const end = ms(start + between(0.5, 6));
-		const text = { id: "t", text: pick(["WOW", "NEW DROP", "สวัสดี", "One\nTwo"]), start, end, fx: pick(Object.keys(behind.BEHIND_FX)), speed: pick(["slow", "normal", "fast"]), size: Math.round(between(100, 300)), y: ms(between(0.1, 0.9)), color: "#FFFFFF", stroke: 0, strokeColor: "#000000", font: "kanit", ...(random() < 0.2 && { fadeIn: false }) };
+		const text = { id: "t", text: pick(["WOW", "NEW DROP", "สวัสดี", "One\nTwo"]), start, end, fx: pick(Object.keys(behind.BEHIND_FX)), speed: pick(["slow", "normal", "fast"]), size: Math.round(between(100, 300)), y: ms(between(0.1, 0.9)), color: "#FFFFFF", stroke: 0, strokeColor: "#000000", font: "kanit", ...(random() < 0.2 && { fadeIn: false }), ...(random() < 0.4 && { bar: true }) };
 		const [width, height] = pick(SIZES);
 		return { text, width, height, times: many(10, (k) => ms(start + ((end - start) * k) / 10)) };
 	}),
