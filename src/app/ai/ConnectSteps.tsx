@@ -26,8 +26,17 @@ export function CopyButton({ value, label, big }: { value: string; label: string
 }
 
 const FIRST_MESSAGE = "Use Komoray: read my latest video, then suggest a banner for the hook and a Topics list, using Komoray's looks.";
-const APPS = ["Claude", "ChatGPT", "Claude Code", "Codex", "Other"] as const;
+const APPS = ["Claude", "Claude Code", "ChatGPT", "Codex", "Gemini", "Other"] as const;
 type App = (typeof APPS)[number];
+// A plain text sign beside each name (coach 3 Dec), not the companies' logos: those need their permission. Each sign is a
+// different letter shape from whatever font the device has, so each is scaled to look about the same size.
+const MARKS: Partial<Record<App, { sign: string; scale: number }>> = {
+	Claude: { sign: "✺", scale: 1 },
+	"Claude Code": { sign: "⏣", scale: 1.3 },
+	ChatGPT: { sign: "֎", scale: 0.75 },
+	Codex: { sign: ">_", scale: 0.8 },
+	Gemini: { sign: "✧", scale: 1.1 },
+};
 
 function Line({ value, label }: { value: string; label: string }) {
 	return (
@@ -65,8 +74,13 @@ export function ConnectSteps({ origin, made }: { origin: string; made: string | 
 						role="tab"
 						aria-selected={app === a}
 						onClick={() => setApp(a)}
-						className={`rounded-full px-3 py-1 text-sm ${app === a ? "bg-blue-600 text-white" : "border border-foreground/20 hover:bg-foreground/5"}`}
+						className={`inline-flex items-center rounded-full px-3 py-1 text-sm ${app === a ? "bg-blue-600 text-white" : "border border-foreground/20 hover:bg-foreground/5"}`}
 					>
+						{MARKS[a] && (
+							<span aria-hidden className="mr-1.5 inline-flex w-4 justify-center font-mono leading-none" style={{ fontSize: `${MARKS[a].scale}em` }}>
+								{MARKS[a].sign}
+							</span>
+						)}
 						{a}
 					</button>
 				))}
@@ -142,6 +156,20 @@ export function ConnectSteps({ origin, made }: { origin: string; made: string | 
 					</li>
 					<li>Start Codex and type {b("/mcp")}: Komoray should be there.</li>
 					{firstMessage}
+				</Steps>
+			)}
+
+			{app === "Gemini" && (
+				<Steps>
+					<li>
+						<div className="flex flex-col gap-1.5">
+							Gemini CLI: add this to your <code>~/.gemini/settings.json</code> (inside it if the file is already there):
+							<Line value={`{ "mcpServers": { "komoray": { "httpUrl": "${origin}/api/mcp", "headers": { "Authorization": "Bearer ${key}" } } } }`} label="Copy" />
+						</div>
+					</li>
+					<li>Start Gemini CLI again and type {b("/mcp")}: Komoray should be there.</li>
+					{firstMessage}
+					<li className="text-xs text-foreground/60">The Gemini app on the web and phone can&apos;t add your own tools like this yet, as far as we know.</li>
 				</Steps>
 			)}
 
