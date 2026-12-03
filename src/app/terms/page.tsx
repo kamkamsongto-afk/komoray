@@ -14,7 +14,7 @@ const OPERATOR = "Kampon Ulanwiriyo, Thailand";
 // page, the Privacy and Refund pages and the Pricing page's small print first.
 export default function TermsPage() {
 	return (
-		<LegalPage title="Terms of Service" updated="December 1, 2026">
+		<LegalPage title="Terms of Service" updated="December 4, 2026">
 			<p>
 				By using Komoray, you agree to these terms. They are short on purpose. Komoray is run by {OPERATOR}{" "}
 				(&ldquo;we&rdquo;).
@@ -40,7 +40,8 @@ export default function TermsPage() {
 				<li>Unused minutes don&apos;t carry over to the next month. We never charge you more automatically when you run out.</li>
 				<li>
 					Plans are for your own videos, by a person using Komoray themselves. If use looks automated, shared between many people
-					or resold, we may limit it, and we will tell you first.
+					or resold, we may limit it, and we will tell you first. Your own AI, connected as described under Connecting your own AI,
+					counts as you.
 				</li>
 			</ul>
 
@@ -95,6 +96,34 @@ export default function TermsPage() {
 
 			<h2>Fair use</h2>
 			<p>Please don&apos;t upload illegal content, content you don&apos;t have rights to, or anything meant to harm others, and don&apos;t try to break or overload the service. We may suspend accounts that do.</p>
+
+			{/* Wording approved by the coach, 4 Dec 2026. The Privacy page's "AI Connection & Privacy" says what the AI is given. */}
+			<h2>Connecting your own AI</h2>
+			<ul>
+				<li>
+					You can choose to connect an AI assistant you already use (such as Claude or ChatGPT) with a key from your Komoray
+					account, so it can help with your videos on your instructions.
+				</li>
+				<li>
+					Anything your AI does in Komoray counts as you using Komoray, so these Terms and your plan&apos;s limits apply as usual.
+					Please keep your keys private. You can turn one off any time on the AI page.
+				</li>
+				<li>
+					Your AI assistant is a separate service that you choose and connect yourself. It runs under its own terms and privacy
+					policy, and any fees for it are between you and its provider. Because Komoray doesn&apos;t provide or control it, we
+					can&apos;t take responsibility for that service, including what it suggests or decides, how it handles your data, or any
+					mistakes it makes.
+				</li>
+				<li>
+					On our side, we look after what we can: Komoray checks each change your AI asks for, lets it reach only your own videos,
+					and keeps a way to undo its changes. It&apos;s always a good idea to check the preview before you Make video.
+				</li>
+				<li>
+					The same goes for any AI or automated tool you connect, including ones that work on their own: you choose it, so it&apos;s
+					yours to look after. If a key harms Komoray or other people, or goes against these Terms, we may slow it down or turn it
+					off.
+				</li>
+			</ul>
 
 			<h2>No guarantees</h2>
 			<p>
