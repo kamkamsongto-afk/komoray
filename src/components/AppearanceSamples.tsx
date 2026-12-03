@@ -50,13 +50,21 @@ export function TextSample({ fx, speed, run }: { fx: BehindFx; speed: BehindSpee
 	const t: BehindText = { id: "s", text: "Aa", start: 0, end: SECONDS, font: "kanit", size: 520, color: "#000000", stroke: 0, strokeColor: "#000000", fx, speed, y: 0.5 };
 	return (
 		<svg viewBox="0 0 1080 1080" className="aspect-square w-full overflow-hidden">
+			<defs>
+				<clipPath id="text-unroll-sample">
+					<rect x={200} y={200} width={680 * (behindMotion(t, at, 1080, 1080)[0]?.reveal ?? 1)} height={680} />
+				</clipPath>
+			</defs>
 			{behindMotion(t, at, 1080, 1080).map((pose, k) => (
-				<g key={k} transform={`translate(${pose.x} ${pose.y}) scale(${pose.sx} ${pose.sy})`} opacity={pose.opacity}>
+				<g key={k} clipPath={pose.reveal !== undefined ? "url(#text-unroll-sample)" : undefined}>
+				<g transform={`translate(${pose.x} ${pose.y}) scale(${pose.sx} ${pose.sy})`} opacity={pose.opacity}>
 					<text textAnchor={pose.align === "center" ? "middle" : pose.align === "right" ? "end" : "start"} dominantBaseline="central" fontSize={t.size} fontWeight={700} fill="currentColor" style={{ whiteSpace: "pre" }}>
 						{running ? runText(t, 1080) : t.text}
 					</text>
 				</g>
+				</g>
 			))}
+			{fx === "unroll" && (behindMotion(t, at, 1080, 1080)[0]?.reveal ?? 1) < 1 && <rect x={200 + 680 * (behindMotion(t, at, 1080, 1080)[0]?.reveal ?? 0) - 15} y={300} width={30} height={480} rx={15} fill="currentColor" />}
 		</svg>
 	);
 }

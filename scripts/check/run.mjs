@@ -345,6 +345,7 @@ const web = {
 		behindBar: behind.BEHIND_BAR,
 		slide: behind.SLIDE,
 		barLead: behind.BAR_LEAD,
+		unrollText: behind.UNROLL_TEXT,
 		layoutSlide: layout.LAYOUT.slide,
 		layoutFlash: layout.LAYOUT.flash,
 		layoutJoin: layout.LAYOUT.join,
@@ -388,7 +389,7 @@ const web = {
 		const rows = c.text.fx.startsWith("run") ? [c.text.text] : c.text.text.split("\n");
 		const shifts = behind.rowShifts(c.text.align, rows.map((row) => [...row].length * c.text.size * 0.5));
 		return c.frames.map((f) => {
-			const poses = behind.behindMotion(c.text, f / FPS, c.width, c.height).filter((pose) => pose.opacity > 0.004);
+			const poses = behind.behindMotion(c.text, f / FPS, c.width, c.height).filter((pose) => pose.opacity > 0.004 && pose.reveal !== 0); // an Unroll not yet open shows nothing
 			// Left / right with more than one row: every row hung by that edge, from where the preview's widest row has it.
 			const side = rows.length > 1 ? { left: -1, right: 1 }[c.text.align] : undefined;
 			const place = (pose, r) => ({

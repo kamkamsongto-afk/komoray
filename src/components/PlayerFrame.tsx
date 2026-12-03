@@ -9,7 +9,7 @@ import { FrontOutline } from "./FrontOutline";
 import { GraphicLayer } from "./GraphicLayer";
 import { TopicsLayer } from "./TopicsLayer";
 import { type TopicsGraphic, topicsFont } from "@/lib/topics";
-import { backdropShown, BEHIND_BAR, behindMotion, type BehindText, type CutoutLayers, frontLook, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerLayer, speakerOnScreen, speakerTransform } from "@/lib/behind";
+import { backdropShown, BEHIND_BAR, behindMotion, UNROLL_TEXT, type BehindText, type CutoutLayers, frontLook, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerLayer, speakerOnScreen, speakerTransform } from "@/lib/behind";
 import { BgMove } from "./BgMove";
 import { clipGain, soundOf } from "@/lib/clip-sound";
 import { type FrameMe, FRAME, frameAt, frameBackMoved, frameBackPlace, frameBackWindow, frameShown, framePicture, frameRect, shapeMask, shapePolygon } from "@/lib/frame-me";
@@ -752,6 +752,12 @@ mode === "move"
 		// The Letters card's bar (bar_of in render.py): one box round every row, the words keeping their own places. A left or right
 		// edge of the words stays where it was, so the box reaches past it by its room.
 		const bar = !front && t.bar ? { padX: BEHIND_BAR.padX * t.size, padY: BEHIND_BAR.padY * t.size, radius: (t.barRound ?? BEHIND_BAR.round.start) * t.size } : null;
+		// Unroll: the words (and bar) open from the left edge of one region (the bar's box, or the words' box with room above and below),
+		// a margin more all round, behind a small roll at the cut. unroll_clip and roll_event in render.py. Not the outline drawing in front.
+		const unroll = t.fx === "unroll" && front?.kind !== "outline";
+		const cut = UNROLL_TEXT.margin + t.stroke;
+		const opened = (reveal: number | undefined, ex: number, ey: number): CSSProperties =>
+			unroll && reveal !== undefined && reveal < 1 ? { clipPath: `inset(${-ey}px calc(${100 * (1 - reveal)}% + ${ex * (1 - 2 * reveal)}px) ${-ey}px ${-ex}px)` } : {};
 		const barRgb = bar ? [1, 3, 5].map((i) => parseInt((t.barColor ?? BEHIND_BAR.color).slice(i, i + 2), 16)).join(",") : "";
 		return behindMotion(t, outTime, W, H).map((pose, k) => {
 			const key = `${t.id}-${front ? "front-" : ""}${k}`;
@@ -782,11 +788,11 @@ mode === "move"
 				<Fragment key={key}>
 					{apart && (
 						// The same box as the words' (so the same size), with the words clear: only the bar shows.
-						<div style={{ ...base, ...barLook, left: pose.barX, top: pose.barY, transform: `translate(-50%, -50%) scale(${pose.barSx}, ${pose.barSy})`, transformOrigin: "50% 50%", marginLeft: undefined, opacity: pose.barOpacity, color: "transparent", textShadow: "none" }} aria-hidden>
+						<div style={{ ...base, ...barLook, ...opened(pose.barReveal, cut, cut), left: pose.barX, top: pose.barY, transform: `translate(-50%, -50%) scale(${pose.barSx}, ${pose.barSy})`, transformOrigin: "50% 50%", marginLeft: undefined, opacity: pose.barOpacity, color: "transparent", textShadow: "none" }} aria-hidden>
 							{words}
 						</div>
 					)}
-					<div style={base}>
+					<div style={{ ...base, ...opened(pose.reveal, bar ? bar.padX + cut : cut, bar ? bar.padY + cut : cut + UNROLL_TEXT.rise * t.size) }}>
 						{!front && t.textOpacity !== undefined ? (
 							<div style={{ opacity: t.textOpacity }}>{words}</div>
 						) : byRow ? (
@@ -799,6 +805,24 @@ mode === "move"
 							words
 						)}
 					</div>
+									{unroll && !front && (bar ? pose.barReveal : pose.reveal) !== undefined && (bar ? pose.barReveal : pose.reveal)! > 0 && (bar ? pose.barReveal : pose.reveal)! < 1 && (
+						// The roll at the cut: a box the size of the one opening (so the same room), the roll standing in it.
+						<div style={{ ...base, ...(bar ? { ...barLook, left: pose.barX, top: pose.barY, marginLeft: undefined } : {}), color: "transparent", textShadow: "none" }} aria-hidden>
+							{words}
+							<span
+								style={{
+									position: "absolute",
+									top: "50%",
+									left: `calc(${(bar ? pose.barReveal : pose.reveal)! * 100}% + ${cut * (2 * (bar ? pose.barReveal : pose.reveal)! - 1)}px)`,
+									width: Math.max(UNROLL_TEXT.roll.min, (rows.length * rowStep + (bar ? 2 * bar.padY : 0)) * UNROLL_TEXT.roll.width),
+									height: `${UNROLL_TEXT.roll.tall * 100}%`,
+									transform: "translate(-50%, -50%)",
+									borderRadius: 999,
+									background: bar ? `rgba(${barRgb},${t.barOpacity ?? BEHIND_BAR.opacity.start})` : t.color,
+								}}
+							/>
+						</div>
+					)}
 				</Fragment>
 			);
 		});

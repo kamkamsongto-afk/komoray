@@ -13,13 +13,14 @@ import { type Fades, fadeLevel, fadesOn, readFades } from "./fades";
 import { MY_REF } from "./my-files";
 
 // How a text arrives. run*: slides across the screen all the time it shows (a news ticker).
-export type BehindFx = "fade" | "burst" | "drop" | "pulse" | "slide" | "runLeft" | "runRight";
+export type BehindFx = "fade" | "burst" | "drop" | "pulse" | "slide" | "unroll" | "runLeft" | "runRight";
 export const BEHIND_FX: Record<BehindFx, string> = {
 	fade: "Fade in",
 	burst: "Burst from behind",
 	drop: "Drop and slam",
 	pulse: "Heartbeat",
 	slide: "Slide in",
+	unroll: "Unroll",
 	runLeft: "Run right to left",
 	runRight: "Run left to right",
 };
@@ -154,14 +155,17 @@ const smooth = (p: number) => {
 	return q * q * (3 - 2 * q);
 };
 export const SLIDE = { time: 0.3 }; // Slide in: seconds (times the speed) to arrive. SLIDE in render.py
+// Unroll: seconds it takes (times the speed), the margin the cut starts and ends outside the box (px, more with an outline) and, without a bar,
+// the room above and below the letters (a share of their size). The roll at the cut: as wide as a share of the box's height (at least min px), a bit taller than it. Same as UNROLL_TEXT in render.py.
+export const UNROLL_TEXT = { seconds: 0.7, margin: 16, rise: 0.35, roll: { width: 0.14, tall: 1.1, min: 4 } };
 export const BAR_LEAD = 0.2; // With a bar: seconds (times the speed) the bar arrives before the words, whatever the effect. BAR_LEAD in render.py
 const easeOutCubic = (p: number) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 const easeOutBack = (p: number) => 1 + 2.9 * (p - 1) ** 3 + 1.9 * (p - 1) ** 2;
 
 // Where a text is at final-video second t, on a width x height video. align: which point x is
 // (its middle, or its left / right end for running text). ghosts: fading copies (Burst).
-// bar*: the bar's own place and look, on a text's first pose (BehindText bar): it arrives a moment before the words (BAR_LEAD).
-export type Pose = { opacity: number; x: number; y: number; sx: number; sy: number; align: "center" | "left" | "right"; barOpacity?: number; barX?: number; barY?: number; barSx?: number; barSy?: number };
+// reveal: how much of an Unroll text is open, 0..1, from its left edge (barReveal: its bar). bar*: the bar's own place and look, on a text's first pose (BehindText bar): it arrives a moment before the words (BAR_LEAD).
+export type Pose = { opacity: number; x: number; y: number; sx: number; sy: number; align: "center" | "left" | "right"; barOpacity?: number; barX?: number; barY?: number; barSx?: number; barSy?: number; reveal?: number; barReveal?: number };
 export function behindMotion(b: BehindText, t: number, width: number, height: number): Pose[] {
 	if (t < b.start || t >= b.end) return [];
 	const s = t - b.start;
@@ -172,7 +176,7 @@ export function behindMotion(b: BehindText, t: number, width: number, height: nu
 	const later = motionAt(b, Math.max(0, s - BAR_LEAD * ARRIVE_TIME[b.speed]), out, width, height);
 	const words = b.fx === "pulse" ? poses.map((p) => ({ ...p, opacity: later[0].opacity })) : later;
 	const bar = poses[0];
-	return words.map((p, i) => (i === 0 ? { ...p, barOpacity: bar.opacity, barX: bar.x, barY: bar.y, barSx: bar.sx, barSy: bar.sy } : p));
+	return words.map((p, i) => (i === 0 ? { ...p, barOpacity: bar.opacity, barX: bar.x, barY: bar.y, barSx: bar.sx, barSy: bar.sy, barReveal: bar.reveal } : p));
 }
 // One effect's poses s seconds after the text starts; out: how much of it is left before it fades out.
 function motionAt(b: BehindText, s: number, out: number, width: number, height: number): Pose[] {
@@ -213,6 +217,11 @@ function motionAt(b: BehindText, s: number, out: number, width: number, height: 
 			// Slides in from the left fast, and stops. Same in render.py.
 			const middle = (b.x ?? 0.5) * width;
 			return [pose(1, y, 1, 1, middle - width * (1 - easeOutCubic(s / (SLIDE.time * k))))];
+		}
+		case "unroll": {
+			// Opens from its left edge to its right evenly, behind a small roll at the cut (a banner's Unroll). Same in render.py.
+			const span = Math.max(0.05, Math.min(UNROLL_TEXT.seconds * k, b.end - b.start));
+			return [{ ...pose(1, y), reveal: Math.min(1, Math.max(0, s / span)) }];
 		}
 		case "runLeft":
 			return [pose(arrive(Math.min(1, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED[b.speed] * s, "left")];

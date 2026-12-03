@@ -52,6 +52,7 @@ def constants(_):
         "behindBar": r.BEHIND_BAR,
         "slide": r.SLIDE,
         "barLead": r.BAR_LEAD,
+        "unrollText": r.UNROLL_TEXT,
         "logo": [r.LOGO_MOTION[k] for k in ("show", "zoom_from", "flash", "glow")],
     }
 
@@ -224,7 +225,7 @@ def front(cases):
                     "anchor": int(re.search(r"\\an([0-9])", tags)[1]),
                     "hollow": hollow,
                 })
-            x = [{"x": float(re.search(r"\\pos\(([-0-9.]+),", row[9])[1]), "anchor": int(re.search(r"\\an([0-9])", row[9])[1])} for row in behind_rows if row[1] == at]
+            x = [{"x": float(re.search(r"\\pos\(([-0-9.]+),", row[9])[1]), "anchor": int(re.search(r"\\an([0-9])", row[9])[1])} for row in behind_rows if row[1] == at and "\\fn" in row[9]]
             frames.append({"x": x, "front": drawn})
         out.append(frames)
     r.text_width = real_width

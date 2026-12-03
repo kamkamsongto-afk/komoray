@@ -2003,6 +2003,7 @@ def _smooth(p: float) -> float:
 
 SLIDE = {"time": 0.3}  # SLIDE in behind.ts
 BAR_LEAD = 0.2  # BAR_LEAD in behind.ts
+UNROLL_TEXT = {"seconds": 0.7, "margin": 16, "rise": 0.35, "roll": {"width": 0.14, "tall": 1.1, "min": 4}}  # UNROLL_TEXT in behind.ts
 
 
 def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
@@ -2019,7 +2020,7 @@ def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
     later = _motion_at(b, max(0.0, s - BAR_LEAD * ARRIVE_TIME.get(b.get("speed"), 1)), out, width, height)
     words = [{**p, "opacity": later[0]["opacity"]} for p in poses] if b.get("fx") == "pulse" else later
     bar = poses[0]
-    return [{**p, "barOpacity": bar["opacity"], "barX": bar["x"], "barY": bar["y"], "barSx": bar["sx"], "barSy": bar["sy"]} if i == 0 else p for i, p in enumerate(words)]
+    return [{**p, "barOpacity": bar["opacity"], "barX": bar["x"], "barY": bar["y"], "barSx": bar["sx"], "barSy": bar["sy"], **({"barReveal": bar["reveal"]} if "reveal" in bar else {})} if i == 0 else p for i, p in enumerate(words)]
 
 
 def _motion_at(b: dict, s: float, out: float, width: int, height: int) -> list[dict]:
@@ -2062,6 +2063,9 @@ def _motion_at(b: dict, s: float, out: float, width: int, height: int) -> list[d
     if fx == "slide":
         p = min(1.0, max(0.0, s / (SLIDE["time"] * k)))
         return [pose(1, y, 1, 1, middle - width * (1 - p) ** 3)]  # ease out: fast, then stops
+    if fx == "unroll":
+        span = max(0.05, min(UNROLL_TEXT["seconds"] * k, float(b["end"]) - float(b["start"])))
+        return [{**pose(1, y), "reveal": min(1.0, max(0.0, s / span))}]  # opens from its left edge, evenly
     if fx == "runLeft":
         return [pose(arrive(min(1.0, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED.get(b.get("speed"), 300) * s, "left")]
     if fx == "runRight":
@@ -2146,10 +2150,31 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
         # text's own box with padding). Its middle is the rows' middle, so it moves and scales with them.
         bar = None if front else bar_of(b)
         solid_text = text_solid(b)
+        # Unroll: the words (and bar) come out from the left edge of one region, behind a small roll at the cut (a banner's Unroll,
+        # unroll_clip). The region is the bar's box, or without a bar the words' box with room above and below; a margin more all round.
+        # Not for the outline drawing in front (the preview does not cut it).
+        unroll = b.get("fx") == "unroll" and not (again and again["kind"] == "outline")
+        widest = max(text_width(row, shown, int(b["size"])) for row in rows) if (bar or unroll) else 0.0
         if bar:
-            bar_w = max(text_width(row, shown, int(b["size"])) for row in rows) + 2 * BEHIND_BAR["padX"] * float(b["size"])
+            bar_w = widest + 2 * BEHIND_BAR["padX"] * float(b["size"])
             bar_h = len(rows) * row_step + 2 * BEHIND_BAR["padY"] * float(b["size"])
             bar_box = rounded_box(bar_w, bar_h, bar["round"] * float(b["size"]))
+        if unroll:
+            cut = UNROLL_TEXT["margin"] + stroke
+            core_w, core_h = (bar_w, bar_h) if bar else (widest, len(rows) * row_step)
+            up = cut if bar else cut + UNROLL_TEXT["rise"] * float(b["size"])
+
+            def roll_event(f: int, cx: float, cy: float, reveal: float) -> str:
+                """The small roll standing at the cut, as tall as the box, a bit taller (banner_events' roll), in the bar's colour or the letters'."""
+                roll_w, roll_h = max(UNROLL_TEXT["roll"]["min"], core_h * UNROLL_TEXT["roll"]["width"]), core_h * UNROLL_TEXT["roll"]["tall"]
+                at = cx - core_w / 2 - cut + (core_w + 2 * cut) * reveal
+                colour, solid = (bar["colour"], bar["opacity"]) if bar else (ass_colour(b.get("color", "#FFFFFF")), 1.0)
+                return f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,{{\\an5\\pos({at:.1f},{cy:.1f})\\bord0\\shad0\\1c{colour}\\1a{alpha_of(solid)}\\p1}}{rounded_box(roll_w, roll_h, roll_w / 2)}{{\\p0}}"
+
+            def unroll_clip(cx: float, cy: float, reveal: float, room: float) -> str:
+                left = cx - core_w / 2 - cut
+                return f"\\clip({left:.1f},{cy - core_h / 2 - room:.1f},{left + (core_w + 2 * cut) * reveal:.1f},{cy + core_h / 2 + room:.1f})"
+
         look = f"\\fn{font}\\fs{int(b['size'])}\\1c{ass_colour(b.get('color', '#FFFFFF'))}\\3c{ass_colour(b.get('strokeColor', '#000000'))}\\bord{stroke}\\shad2\\4c&H000000&"
         if again:
             # In front: the letters alone, or only a line round them in their colour (libass leaves the inside of an
@@ -2158,12 +2183,18 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
             look = f"\\fn{font}\\fs{int(b['size'])}\\1c{colour}\\3c{colour}\\shad0" + ("\\bord0" if again["kind"] == "ghost" else "")
         for f in range(math.ceil(float(b["start"]) * FPS), math.ceil(float(b["end"]) * FPS)):
             for pose in behind_motion(b, f / FPS, width, height):
-                if bar and "barOpacity" in pose and pose["barOpacity"] > 0.004:
+                if bar and "barOpacity" in pose and pose["barOpacity"] > 0.004 and pose.get("barReveal", 1) > 0:
                     events.append(
                         f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,"
-                        f"{{\\an5\\pos({pose['barX']:.1f},{pose['barY']:.1f})\\fscx{pose['barSx'] * 100:.2f}\\fscy{pose['barSy'] * 100:.2f}\\bord0\\shad0\\1c{bar['colour']}\\1a{alpha_of(bar['opacity'] * pose['barOpacity'])}\\p1}}{bar_box}{{\\p0}}"
+                        f"{{\\an5\\pos({pose['barX']:.1f},{pose['barY']:.1f})\\fscx{pose['barSx'] * 100:.2f}\\fscy{pose['barSy'] * 100:.2f}\\bord0\\shad0\\1c{bar['colour']}\\1a{alpha_of(bar['opacity'] * pose['barOpacity'])}{unroll_clip(pose['barX'], pose['barY'], pose['barReveal'], cut) if unroll and pose['barReveal'] < 1 else ''}\\p1}}{bar_box}{{\\p0}}"
                     )
-                if pose["opacity"] <= 0.004:
+                shut = unroll and pose.get("reveal", 1) <= 0  # not opened at all yet: nothing of the words shows
+                cut_tag = unroll_clip(pose["x"], pose["y"], pose["reveal"], up) if unroll and pose.get("reveal", 1) < 1 else ""
+                if unroll and not again and bar is None and pose.get("reveal", 1) < 1 and pose["reveal"] > 0 and pose["opacity"] > 0.004:
+                    events.append(roll_event(f, pose["x"], pose["y"], pose["reveal"]))
+                elif unroll and not again and bar and pose.get("barReveal", 1) < 1 and pose.get("barReveal", 0) > 0 and pose["opacity"] > 0.004:
+                    events.append(roll_event(f, pose["barX"], pose["barY"], pose["barReveal"]))
+                if pose["opacity"] <= 0.004 or shut:
                     continue
                 an = {"center": 5, "left": 4, "right": 6}[pose["align"]]
                 x = pose["x"]
@@ -2183,7 +2214,7 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
                             tags += f"\\alpha{solid}"
                         else:  # the line grows and squashes with the letters, as the preview's does
                             tags += f"\\xbord{again['line'] * pose['sx']:.2f}\\ybord{again['line'] * pose['sy']:.2f}\\1a&HFF&\\3a{solid}"
-                    events.append(f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,{{{look}{tags}}}{row}")
+                    events.append(f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,{{{look}{tags}{cut_tag}}}{row}")
     return "\n".join(
         [
             "[Script Info]",
