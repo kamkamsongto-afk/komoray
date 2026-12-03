@@ -755,7 +755,7 @@ mode === "move"
 		const barRgb = bar ? [1, 3, 5].map((i) => parseInt((t.barColor ?? BEHIND_BAR.color).slice(i, i + 2), 16)).join(",") : "";
 		return behindMotion(t, outTime, W, H).map((pose, k) => {
 			const key = `${t.id}-${front ? "front-" : ""}${k}`;
-			// Slide in: the bar is its own box, a moment behind the words (pose.barX); else it is the words' own background.
+			// The bar is its own box, arriving a moment before the words (pose.bar*, BAR_LEAD); only the text's first pose has one.
 			const apart = bar !== null && pose.barX !== undefined;
 			const barLook = bar
 				? { background: `rgba(${barRgb},${t.barOpacity ?? BEHIND_BAR.opacity.start})`, padding: `${bar.padY}px ${bar.padX}px`, borderRadius: bar.radius, marginLeft: pose.align === "left" ? -bar.padX : pose.align === "right" ? bar.padX : undefined }
@@ -782,11 +782,11 @@ mode === "move"
 				<Fragment key={key}>
 					{apart && (
 						// The same box as the words' (so the same size), with the words clear: only the bar shows.
-						<div style={{ ...base, ...barLook, left: pose.barX, color: "transparent", textShadow: "none" }} aria-hidden>
+						<div style={{ ...base, ...barLook, left: pose.barX, top: pose.barY, transform: `translate(-50%, -50%) scale(${pose.barSx}, ${pose.barSy})`, transformOrigin: "50% 50%", marginLeft: undefined, opacity: pose.barOpacity, color: "transparent", textShadow: "none" }} aria-hidden>
 							{words}
 						</div>
 					)}
-					<div style={{ ...base, ...(apart ? {} : barLook) }}>
+					<div style={base}>
 						{!front && t.textOpacity !== undefined ? (
 							<div style={{ opacity: t.textOpacity }}>{words}</div>
 						) : byRow ? (

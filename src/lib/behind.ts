@@ -153,20 +153,31 @@ const smooth = (p: number) => {
 	const q = Math.min(1, Math.max(0, p));
 	return q * q * (3 - 2 * q);
 };
-export const SLIDE = { time: 0.3, textLag: 0.2 }; // Slide in: seconds (times the speed) to arrive, and how much later the words set off than their bar (with a bar). SLIDE in render.py
+export const SLIDE = { time: 0.3 }; // Slide in: seconds (times the speed) to arrive. SLIDE in render.py
+export const BAR_LEAD = 0.2; // With a bar: seconds (times the speed) the bar arrives before the words, whatever the effect. BAR_LEAD in render.py
 const easeOutCubic = (p: number) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 const easeOutBack = (p: number) => 1 + 2.9 * (p - 1) ** 3 + 1.9 * (p - 1) ** 2;
 
 // Where a text is at final-video second t, on a width x height video. align: which point x is
 // (its middle, or its left / right end for running text). ghosts: fading copies (Burst).
-// barX: where the bar is when it is not with the letters (Slide in: the bar follows a moment later). None = with them.
-export type Pose = { opacity: number; x: number; y: number; sx: number; sy: number; align: "center" | "left" | "right"; barX?: number };
+// bar*: the bar's own place and look, on a text's first pose (BehindText bar): it arrives a moment before the words (BAR_LEAD).
+export type Pose = { opacity: number; x: number; y: number; sx: number; sy: number; align: "center" | "left" | "right"; barOpacity?: number; barX?: number; barY?: number; barSx?: number; barSy?: number };
 export function behindMotion(b: BehindText, t: number, width: number, height: number): Pose[] {
 	if (t < b.start || t >= b.end) return [];
 	const s = t - b.start;
+	const out = fadesOn(b).out ? Math.min(1, (b.end - t) / BEHIND.fade) : 1;
+	const poses = motionAt(b, s, out, width, height);
+	if (b.bar !== true || b.fx === "runLeft" || b.fx === "runRight") return poses;
+	// The bar goes the way the effect says; the words do the same BAR_LEAD later (a beating bar: its beat, with the words fading in later).
+	const later = motionAt(b, Math.max(0, s - BAR_LEAD * ARRIVE_TIME[b.speed]), out, width, height);
+	const words = b.fx === "pulse" ? poses.map((p) => ({ ...p, opacity: later[0].opacity })) : later;
+	const bar = poses[0];
+	return words.map((p, i) => (i === 0 ? { ...p, barOpacity: bar.opacity, barX: bar.x, barY: bar.y, barSx: bar.sx, barSy: bar.sy } : p));
+}
+// One effect's poses s seconds after the text starts; out: how much of it is left before it fades out.
+function motionAt(b: BehindText, s: number, out: number, width: number, height: number): Pose[] {
 	const k = ARRIVE_TIME[b.speed];
 	const on = fadesOn(b);
-	const out = on.out ? Math.min(1, (b.end - t) / BEHIND.fade) : 1;
 	// Fade in switched off: solid from its first frame, whatever the effect (the arrival's own fade is that fade).
 	const arrive = (opacity: number) => (on.in ? opacity : 1);
 	const y = b.y * height;
@@ -199,12 +210,9 @@ export function behindMotion(b: BehindText, t: number, width: number, height: nu
 			return [pose(1, y + 20 * squash, 1 + 0.12 * squash, 1 - 0.18 * squash)];
 		}
 		case "slide": {
-			// Slides in from the left fast, and stops; with a bar, the bar goes first and the words follow a moment later. Same in render.py.
+			// Slides in from the left fast, and stops. Same in render.py.
 			const middle = (b.x ?? 0.5) * width;
-			const reach = (at: number) => middle - width * (1 - easeOutCubic(at / (SLIDE.time * k)));
-			// With a bar: the bar comes first and the words follow a moment later. Without: just the words.
-			if (b.bar !== true) return [pose(1, y, 1, 1, reach(s))];
-			return [{ ...pose(1, y, 1, 1, reach(s - SLIDE.textLag * k)), barX: reach(s) }];
+			return [pose(1, y, 1, 1, middle - width * (1 - easeOutCubic(s / (SLIDE.time * k))))];
 		}
 		case "runLeft":
 			return [pose(arrive(Math.min(1, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED[b.speed] * s, "left")];

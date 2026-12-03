@@ -2001,18 +2001,31 @@ def _smooth(p: float) -> float:
     return q * q * (3 - 2 * q)
 
 
-SLIDE = {"time": 0.3, "textLag": 0.2}  # SLIDE in behind.ts
+SLIDE = {"time": 0.3}  # SLIDE in behind.ts
+BAR_LEAD = 0.2  # BAR_LEAD in behind.ts
 
 
 def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
-    """Where a text is at final-video second t (behindMotion in behind.ts): opacity, x, y, sx, sy, align."""
+    """Where a text is at final-video second t (behindMotion in behind.ts): opacity, x, y, sx, sy, align; the first also its bar's
+    (barOpacity, barX, barY, barSx, barSy), which arrives BAR_LEAD before the words."""
     start, end = float(b["start"]), float(b["end"])
     if t < start or t >= end:
         return []
     s = t - start
+    out = min(1.0, (end - t) / BEHIND["fade"]) if fades_of(b)[1] else 1.0
+    poses = _motion_at(b, s, out, width, height)
+    if b.get("bar") is not True or b.get("fx") in ("runLeft", "runRight"):
+        return poses
+    later = _motion_at(b, max(0.0, s - BAR_LEAD * ARRIVE_TIME.get(b.get("speed"), 1)), out, width, height)
+    words = [{**p, "opacity": later[0]["opacity"]} for p in poses] if b.get("fx") == "pulse" else later
+    bar = poses[0]
+    return [{**p, "barOpacity": bar["opacity"], "barX": bar["x"], "barY": bar["y"], "barSx": bar["sx"], "barSy": bar["sy"]} if i == 0 else p for i, p in enumerate(words)]
+
+
+def _motion_at(b: dict, s: float, out: float, width: int, height: int) -> list[dict]:
+    """One effect's poses s seconds after the text starts; out: how much of it is left before it fades out."""
     k = ARRIVE_TIME.get(b.get("speed"), 1)
-    on_in, on_out = fades_of(b)
-    out = min(1.0, (end - t) / BEHIND["fade"]) if on_out else 1.0
+    on_in, _ = fades_of(b)
     y = float(b["y"]) * height
     size = float(b["size"])
 
@@ -2047,15 +2060,8 @@ def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
         squash = math.exp(-q / 0.07) * math.cos(q * 45)
         return [pose(1, y + 20 * squash, 1 + 0.12 * squash, 1 - 0.18 * squash)]
     if fx == "slide":
-        middle = float(b["x"]) * width if b.get("x") is not None else width / 2
-
-        def reach(at):
-            p = min(1.0, max(0.0, at / (SLIDE["time"] * k)))
-            return middle - width * (1 - p) ** 3  # ease out: fast, then stops
-
-        if b.get("bar") is not True:
-            return [pose(1, y, 1, 1, reach(s))]
-        return [{**pose(1, y, 1, 1, reach(s - SLIDE["textLag"] * k)), "barX": reach(s)}]
+        p = min(1.0, max(0.0, s / (SLIDE["time"] * k)))
+        return [pose(1, y, 1, 1, middle - width * (1 - p) ** 3)]  # ease out: fast, then stops
     if fx == "runLeft":
         return [pose(arrive(min(1.0, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED.get(b.get("speed"), 300) * s, "left")]
     if fx == "runRight":
@@ -2152,17 +2158,17 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
             look = f"\\fn{font}\\fs{int(b['size'])}\\1c{colour}\\3c{colour}\\shad0" + ("\\bord0" if again["kind"] == "ghost" else "")
         for f in range(math.ceil(float(b["start"]) * FPS), math.ceil(float(b["end"]) * FPS)):
             for pose in behind_motion(b, f / FPS, width, height):
+                if bar and "barOpacity" in pose and pose["barOpacity"] > 0.004:
+                    events.append(
+                        f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,"
+                        f"{{\\an5\\pos({pose['barX']:.1f},{pose['barY']:.1f})\\fscx{pose['barSx'] * 100:.2f}\\fscy{pose['barSy'] * 100:.2f}\\bord0\\shad0\\1c{bar['colour']}\\1a{alpha_of(bar['opacity'] * pose['barOpacity'])}\\p1}}{bar_box}{{\\p0}}"
+                    )
                 if pose["opacity"] <= 0.004:
                     continue
                 an = {"center": 5, "left": 4, "right": 6}[pose["align"]]
                 x = pose["x"]
                 if edge:
                     x, an = x + edge[0] * pose["sx"], edge[1]
-                if bar:
-                    events.append(
-                        f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,"
-                        f"{{\\an5\\pos({pose.get('barX', pose['x']):.1f},{pose['y']:.1f})\\fscx{pose['sx'] * 100:.2f}\\fscy{pose['sy'] * 100:.2f}\\bord0\\shad0\\1c{bar['colour']}\\1a{alpha_of(bar['opacity'] * pose['opacity'])}\\p1}}{bar_box}{{\\p0}}"
-                    )
                 for r, row in enumerate(rows):
                     y = pose["y"] + ((r - (len(rows) - 1) / 2) * row_step + shift) * pose["sy"]
                     # The soft shadow under the letters, as in the preview (roundOutline in PlayerFrame): 40% black.
