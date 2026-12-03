@@ -6,7 +6,7 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./supabase/config";
 // bring theirs, and it works inside their plan's limits like the AI studio does.
 // A key: "kmr_" and 43 random letters (32 bytes). Only its SHA-256 fingerprint is kept (supabase/migrations/004_ai_keys.sql);
 // the database itself checks a key it is given (ai_key_owner), so no stronger database key lives in the Worker.
-export const AI_KEY = { prefix: "kmr_", most: 5, shown: 12, name: 40 };
+export const AI_KEY = { prefix: "kmr_", most: 3, shown: 12, name: 40 };
 export const AI_KEY_SHAPE = /^kmr_[A-Za-z0-9_-]{43}$/;
 // Who may connect an AI: paid plans (and the admin, to try it).
 export const AI_PLANS: AccessStatus["plan"][] = ["starter", "pro", "admin"];
