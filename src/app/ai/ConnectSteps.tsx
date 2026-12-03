@@ -31,7 +31,7 @@ type App = (typeof APPS)[number];
 // A plain text sign beside each name (coach 3 Dec), not the companies' logos: those need their permission. Each sign is a
 // different letter shape from whatever font the device has, so each is scaled to look about the same size.
 const MARKS: Partial<Record<App, { sign: string; scale: number }>> = {
-	Claude: { sign: "✺", scale: 1 },
+	Claude: { sign: "❋", scale: 1 },
 	"Claude Code": { sign: "⏣", scale: 1.3 },
 	ChatGPT: { sign: "֎", scale: 0.75 },
 	Codex: { sign: ">_", scale: 0.8 },
