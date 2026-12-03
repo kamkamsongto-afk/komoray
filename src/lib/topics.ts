@@ -13,7 +13,7 @@ import { FPS, type Segment, toOutSeconds } from "./timeline";
 // Second round (coach 2 Dec, later): Bar chart became Plain (the first cards without the numbers, corners as round as
 // asked) and Circle became Tag (square cards, a shaded bar down the left edge, the right end cut at 45°). Saved lists
 // with the old names are read as the new looks (readTopics).
-export type TopicLayout = "cards" | "plain" | "pyramid" | "funnel" | "tag" | "path" | "ranked";
+export type TopicLayout = "cards" | "plain" | "pyramid" | "funnel" | "tag" | "path" | "ranked" | "peak";
 export type TopicMotion = "pop" | "slide" | "rise" | "board" | "turn" | "unroll" | "flash" | "jelly" | "type";
 // all: every point almost at once, all staying. word: when the words typed in `cue` are said, then a number.
 export type TopicTiming = "all" | "said" | "even" | "word";
@@ -29,6 +29,7 @@ export const TOPIC_LAYOUTS: Record<TopicLayout, { name: string; note: string; co
 	tag: { name: "Tag", note: "Square cards, a bar down the left a shade lighter each time, the right end cut slanting", color: "#FFFFFF", ink: "#111111", accent: "#F2477E", motion: "board", round: 0, numbers: false },
 	path: { name: "Path", note: "A road of points, the line growing to each one", color: "#FFFFFF", ink: "#111111", accent: "#A78BFA", motion: "slide", round: 0, numbers: true },
 	ranked: { name: "Ranked", note: "Dark glossy bars numbered 01, 02 … with a red edge; a shine sweeps the one being talked about", color: "#333333", ink: "#FFFFFF", accent: "#E1121B", motion: "rise", round: 0.15, numbers: true },
+	peak: { name: "Peak", note: "A glowing pyramid, point 1 at its base; each point's label in a box off to the side on a line", color: "#E1121B", ink: "#FFFFFF", accent: "#E1121B", motion: "rise", round: 0, numbers: true },
 };
 // Ranked (coach 3 Dec, "as near the reference as you can": Kallaway's "The 6 Metrics" list). row / gap: a bar's height and
 // the space under it, shares of the letters' size and of a bar. The bar's gloss: a lighter top
@@ -36,6 +37,14 @@ export const TOPIC_LAYOUTS: Record<TopicLayout, { name: string; note: string; co
 // num: the 01 as a share of the letters; shine: the light that sweeps the point being talked about, starting `from` seconds
 // after it comes, taking `time`, as wide as `wide` rows, slanting `slant` rows, this strong; lit: how much lighter its bar.
 export const RANKED = { row: 1.6, gap: 0.3, sheen: 0.07, glint: 0.4, edge: 0.09, num: 0.72, shine: { from: 0.15, time: 0.7, wide: 2.2, slant: 0.6, solid: 0.4, blur: 0.3 }, lit: 0.16 };
+// Peak (coach 3 Dec, the reference's "View Ceiling" pyramid): a glowing red pyramid in bands, point 1 at its base, each
+// point's label in a dark box with a thin white line, standing off its band on alternate sides (1 right, 2 left …) on a
+// line from a dot on the band to its number. base: the pyramid's width, share of the list's; tall: its height, share of
+// its width; gap: between bands, share of its height; split: where its lit and shaded faces meet, share of a band's half
+// width right of the middle; light / dark: how much lighter and darker the two faces; lift: how much lighter the band
+// being talked about; aura: the red glow round it (how strong, how soft as a share of its height); number: its size,
+// share of the letters'; box: its padding (shares of the letters), its fill and line, how solid the fill.
+export const PEAK = { base: 0.62, tall: 0.65, gap: 0.025, split: 0.4, light: 0.1, dark: 0.22, lift: 0.14, aura: { solid: 0.55, blur: 0.1 }, number: 1.5, box: { padX: 0.45, padY: 0.3, fill: "#141414", solid: 0.85, lit: 0.9, line: "#FFFFFF", thick: 0.05 } };
 export const TOPIC_MOTIONS: Record<TopicMotion, { name: string; note: string }> = {
 	pop: { name: "Pop", note: "Springs up to its size" },
 	slide: { name: "Slide in", note: "Shoots in from the left" },
@@ -368,7 +377,10 @@ export type TopicShape = { id: string; points: Point[]; color: string; opacity: 
 // sx / sy: how much wider and taller than its size it is drawn (about x, y). clip: only from x0 to x1 shows (Unroll).
 // type: being typed in (Type in): [seconds since the typing started, seconds between letters, 1 if the cursor shows now];
 // letter k is typedLetter solid; the cursor stands after the letters shown (typedCount).
-export type TopicText = { id: string; text: string; x: number; y: number; size: number; sx: number; sy: number; color: string; opacity: number; anchor: "center" | "left"; clip?: [number, number]; type?: [number, number, number] };
+export type TopicText = { id: string; text: string; x: number; y: number; size: number; sx: number; sy: number; color: string; opacity: number; anchor: "center" | "left"; clip?: [number, number]; type?: [number, number, number]; box?: TopicBox };
+// A box round a text (Peak's labels), as wide as the letters are drawn on each side (the preview's letters, harfbuzz in
+// render.py) and as tall as the row: padX / padY round it, px before the text's stretch; fill how solid; line px.
+export type TopicBox = { fill: string; solid: number; line: string; thick: number; padX: number; padY: number };
 export type TopicsFrame = { shapes: TopicShape[]; texts: TopicText[] };
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const cubic = (p: number) => 1 - (1 - p) ** 3;
@@ -497,9 +509,9 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 		return { ...a, opacity: a.opacity * dimmed * whole };
 	};
 	const move = (points: Point[], mx: number, my: number, a: Pose): Point[] => points.map(([x, y]): Point => [mx + a.sx * (x - mx) + a.dx, my + a.sy * (y - my) + a.dy]);
-	const text = (id: string, words: string, x: number, y: number, size: number, color: string, opacity: number, anchor: "center" | "left", mx: number, my: number, a: Pose) => {
+	const text = (id: string, words: string, x: number, y: number, size: number, color: string, opacity: number, anchor: "center" | "left", mx: number, my: number, a: Pose, box?: TopicBox) => {
 		if (!words.trim() || opacity <= 0) return;
-		texts.push({ id, text: words, x: mx + a.sx * (x - mx) + a.dx, y: my + a.sy * (y - my) + a.dy, size, sx: a.sx, sy: a.sy, color, opacity, anchor });
+		texts.push({ id, text: words, x: mx + a.sx * (x - mx) + a.dx, y: my + a.sy * (y - my) + a.dy, size, sx: a.sx, sy: a.sy, color, opacity, anchor, ...(box && { box }) });
 	};
 	const shape = (id: string, points: Point[], color: string, opacity: number) => {
 		if (opacity > 0) shapes.push({ id, points, color, opacity });
@@ -630,6 +642,53 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 				const nx = left + edge + row * 0.3;
 				if (g.numbers) text(`num${i}`, String(i + 1).padStart(2, "0"), nx, y, ts * RANKED.num, g.ink, a.opacity, "left", cx, y, a);
 				text(`txt${i}`, g.topics[i], g.numbers ? nx + ts * 1.25 : nx, y, ts, g.ink, a.opacity, "left", cx, y, a);
+			});
+		}
+		return done();
+	}
+
+	if (g.layout === "peak") {
+		const base = wide * PEAK.base;
+		const tall = base * PEAK.tall;
+		const between = tall * PEAK.gap;
+		const band = (tall - (n - 1) * between) / n;
+		const top = cy - tall / 2;
+		const widthAt = (y: number) => base * clamp((y - top) / tall, 0, 1);
+		const faceLeft = mixHex(g.color, "#FFFFFF", PEAK.light);
+		const faceRight = mixHex(g.color, "#000000", PEAK.dark);
+		// The glow round the whole pyramid, then its bands (all there from the start, as in the reference), each in two faces.
+		shapes.push({ id: "aura", points: [[cx, top], [cx + base / 2, top + tall], [cx - base / 2, top + tall]], color: g.accent, opacity: whole * PEAK.aura.solid, blur: tall * PEAK.aura.blur });
+		const bandTop = (i: number) => top + (n - 1 - i) * (band + between); // point 1 at the base
+		for (let i = 0; i < n; i++) {
+			const [y0, y1] = [bandTop(i), bandTop(i) + band];
+			const [h0, h1] = [widthAt(y0) / 2, widthAt(y1) / 2];
+			const [s0, s1] = [cx + h0 * PEAK.split, cx + h1 * PEAK.split];
+			const lift = i === lit ? PEAK.lift : 0;
+			shape(`left${i}`, [[cx - h0, y0], [s0, y0], [s1, y1], [cx - h1, y1]], mixHex(faceLeft, "#FFFFFF", lift), whole);
+			shape(`right${i}`, [[s0, y0], [cx + h0, y0], [cx + h1, y1], [s1, y1]], mixHex(faceRight, "#FFFFFF", lift), whole);
+		}
+		// Each point's callout: a dot on its band, a line to its number, an elbow up to its label in a box.
+		const thick = Math.max(2, ts * 0.06);
+		for (let i = 0; i < n; i++) {
+			const a = pose(i);
+			if (!a) continue;
+			const side = i % 2 === 0 ? 1 : -1;
+			const y = bandTop(i) + band / 2;
+			const nx = cx + side * (widthAt(y) / 2 + ts * 0.5);
+			const vx = nx + side * ts * 1.0;
+			const by = y - Math.max(band * 0.95, ts * 1.7);
+			const boxHalf = ts / 2 + ts * PEAK.box.padY;
+			const on = i === lit;
+			point(i, a, () => {
+				shape(`dot${i}`, move(circle(cx, y, Math.max(3, ts * 0.14)), nx, y, a), "#FFFFFF", a.opacity);
+				const near = g.numbers ? nx - side * ts * 0.55 : vx;
+				shape(`lead${i}`, move([[Math.min(cx, near), y - thick / 2], [Math.max(cx, near), y - thick / 2], [Math.max(cx, near), y + thick / 2], [Math.min(cx, near), y + thick / 2]], nx, y, a), "#FFFFFF", a.opacity);
+				const from = nx + side * ts * 0.5;
+				if (g.numbers) shape(`elbow${i}`, move([[Math.min(from, vx), y - thick / 2], [Math.max(from, vx) + thick / 2, y - thick / 2], [Math.max(from, vx) + thick / 2, y + thick / 2], [Math.min(from, vx), y + thick / 2]], nx, y, a), "#FFFFFF", a.opacity);
+				shape(`stem${i}`, move([[vx - thick / 2, by + boxHalf], [vx + thick / 2, by + boxHalf], [vx + thick / 2, y + thick / 2], [vx - thick / 2, y + thick / 2]], nx, y, a), "#FFFFFF", a.opacity);
+				if (g.numbers) text(`num${i}`, String(i + 1), nx, y, ts * PEAK.number, g.ink, a.opacity, "center", nx, y, a);
+				const b = PEAK.box;
+				text(`txt${i}`, g.topics[i], vx, by, ts, g.ink, a.opacity, "center", nx, y, a, { fill: on ? g.accent : b.fill, solid: on ? b.lit : b.solid, line: b.line, thick: Math.max(1.5, ts * b.thick), padX: ts * b.padX, padY: ts * b.padY });
 			});
 		}
 		return done();

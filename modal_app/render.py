@@ -867,8 +867,10 @@ TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, c
     "tag": ("#FFFFFF", "#111111", "#F2477E", "board", 0, False),
     "path": ("#FFFFFF", "#111111", "#A78BFA", "slide", 0, True),
     "ranked": ("#333333", "#FFFFFF", "#E1121B", "rise", 0.15, True),
+    "peak": ("#E1121B", "#FFFFFF", "#E1121B", "rise", 0, True),
 }
 RANKED = {"row": 1.6, "gap": 0.3, "sheen": 0.07, "glint": 0.4, "edge": 0.09, "num": 0.72, "shine": {"from": 0.15, "time": 0.7, "wide": 2.2, "slant": 0.6, "solid": 0.4, "blur": 0.3}, "lit": 0.16}  # RANKED in topics.ts
+PEAK = {"base": 0.62, "tall": 0.65, "gap": 0.025, "split": 0.4, "light": 0.1, "dark": 0.22, "lift": 0.14, "aura": {"solid": 0.55, "blur": 0.1}, "number": 1.5, "box": {"padX": 0.45, "padY": 0.3, "fill": "#141414", "solid": 0.85, "lit": 0.9, "line": "#FFFFFF", "thick": 0.05}}  # PEAK in topics.ts
 TOPIC_OLD_LAYOUTS = {"bars": "plain", "ring": "tag"}  # OLD_LAYOUTS in topics.ts: the looks' names before 2 Dec's second round
 TOPIC_MOTIONS = ("pop", "slide", "rise", "board", "turn", "unroll", "flash", "jelly", "type")
 TOPIC_ROUND, TOPIC_CIRCLE = 6, 32  # corners: ROUND and CIRCLE in topics.ts
@@ -1767,10 +1769,10 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
     def move(points, mx, my, a):
         return [(mx + a["sx"] * (x - mx) + a["dx"], my + a["sy"] * (y - my) + a["dy"]) for x, y in points]
 
-    def text(id_, words, x, y, size, colour, opacity, anchor, mx, my, a):
+    def text(id_, words, x, y, size, colour, opacity, anchor, mx, my, a, box=None):
         if not words.strip() or opacity <= 0:
             return
-        texts.append({"id": id_, "text": words, "x": mx + a["sx"] * (x - mx) + a["dx"], "y": my + a["sy"] * (y - my) + a["dy"], "size": size, "sx": a["sx"], "sy": a["sy"], "color": colour, "opacity": opacity, "anchor": anchor})
+        texts.append({"id": id_, "text": words, "x": mx + a["sx"] * (x - mx) + a["dx"], "y": my + a["sy"] * (y - my) + a["dy"], "size": size, "sx": a["sx"], "sy": a["sy"], "color": colour, "opacity": opacity, "anchor": anchor, **({"box": box} if box else {})})
 
     def shape(id_, points, colour, opacity):
         if opacity > 0:
@@ -1923,6 +1925,63 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
             point(i, a, draw)
         return done()
 
+    if layout == "peak":  # Peak in topics.ts: a glowing pyramid, point 1 at its base, labels in boxes off alternate sides
+        base = wide * PEAK["base"]
+        tall = base * PEAK["tall"]
+        between = tall * PEAK["gap"]
+        band = (tall - (n - 1) * between) / n
+        top = cy - tall / 2
+
+        def width_at(y):
+            return base * min(1.0, max(0.0, (y - top) / tall))
+
+        face_left = mix_hex(g["color"], "#FFFFFF", PEAK["light"])
+        face_right = mix_hex(g["color"], "#000000", PEAK["dark"])
+        shapes.append({"id": "aura", "points": [(cx, top), (cx + base / 2, top + tall), (cx - base / 2, top + tall)], "color": g["accent"], "opacity": whole * PEAK["aura"]["solid"], "blur": tall * PEAK["aura"]["blur"]})
+
+        def band_top(i):
+            return top + (n - 1 - i) * (band + between)  # point 1 at the base
+
+        for i in range(n):
+            y0, y1 = band_top(i), band_top(i) + band
+            h0, h1 = width_at(y0) / 2, width_at(y1) / 2
+            s0, s1 = cx + h0 * PEAK["split"], cx + h1 * PEAK["split"]
+            lift = PEAK["lift"] if i == lit else 0
+            shape(f"left{i}", [(cx - h0, y0), (s0, y0), (s1, y1), (cx - h1, y1)], mix_hex(face_left, "#FFFFFF", lift), whole)
+            shape(f"right{i}", [(s0, y0), (cx + h0, y0), (cx + h1, y1), (s1, y1)], mix_hex(face_right, "#FFFFFF", lift), whole)
+        thick = max(2, ts * 0.06)
+        for i in range(n):
+            a = pose(i)
+            if not a:
+                continue
+            side = 1 if i % 2 == 0 else -1
+            y = band_top(i) + band / 2
+            nx = cx + side * (width_at(y) / 2 + ts * 0.5)
+            vx = nx + side * ts * 1.0
+            by = y - max(band * 0.95, ts * 1.7)
+            box_half = ts / 2 + ts * PEAK["box"]["padY"]
+            on = i == lit
+
+            def bar(x0, x1, y0, y1):
+                return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+            def draw(i=i, a=a, side=side, y=y, nx=nx, vx=vx, by=by, box_half=box_half, on=on):
+                shape(f"dot{i}", move(_circle(cx, y, max(3, ts * 0.14)), nx, y, a), "#FFFFFF", a["opacity"])
+                near = nx - side * ts * 0.55 if g["numbers"] else vx
+                shape(f"lead{i}", move(bar(min(cx, near), max(cx, near), y - thick / 2, y + thick / 2), nx, y, a), "#FFFFFF", a["opacity"])
+                frm = nx + side * ts * 0.5
+                if g["numbers"]:
+                    shape(f"elbow{i}", move(bar(min(frm, vx), max(frm, vx) + thick / 2, y - thick / 2, y + thick / 2), nx, y, a), "#FFFFFF", a["opacity"])
+                shape(f"stem{i}", move(bar(vx - thick / 2, vx + thick / 2, by + box_half, y + thick / 2), nx, y, a), "#FFFFFF", a["opacity"])
+                if g["numbers"]:
+                    text(f"num{i}", str(i + 1), nx, y, ts * PEAK["number"], g["ink"], a["opacity"], "center", nx, y, a)
+                b = PEAK["box"]
+                text(f"txt{i}", g["topics"][i], vx, by, ts, g["ink"], a["opacity"], "center", nx, y, a,
+                     {"fill": g["accent"] if on else b["fill"], "solid": b["lit"] if on else b["solid"], "line": b["line"], "thick": max(1.5, ts * b["thick"]), "padX": ts * b["padX"], "padY": ts * b["padY"]})
+
+            point(i, a, draw)
+        return done()
+
     path = layout == "path"
     node = left + rh * 0.4
     if path:
@@ -2032,7 +2091,20 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
 
         def close(key, first, look, f):
             kind, body = look
-            if kind == "shape":
+            if kind == "box":
+                # TopicsLayer's padded box: as wide as the letters (harfbuzz, as the preview's own letters measure) and as
+                # tall as the row, padded, stretched with the letters, its middle on their place; the line inside its edge.
+                (words, x, y, size, sx, sy, clip), colour, byte, box, part = body
+                w = (text_width(words, shown, size) + 2 * box["padX"]) * sx
+                h = (size + 2 * box["padY"]) * sy
+                left, top = x - w / 2, y - h / 2
+                k = box["thick"]
+                rects = [(0, 0, w, h)] if part == "fill" else [(0, 0, w, k), (0, h - k, w, h), (0, k, k, h - k), (w - k, k, w, h - k)]
+                path = " ".join(f"m {round(a * 8)} {round(b * 8)} l {round(c * 8)} {round(b * 8)} {round(c * 8)} {round(d * 8)} {round(a * 8)} {round(d * 8)}" for a, b, c, d in rects)
+                alpha = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
+                cut = "" if clip is None else f"\\clip({clip[0]:.2f},0,{clip[1]:.2f},{height})"
+                events.append((TOPICS_LAYER + 1, number, key, first, f"Dialogue: {TOPICS_LAYER + 1},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0\\bord0\\1c{ass_colour(colour)}\\pos({left:.2f},{top:.2f}){alpha}{cut}\\p4}}{path}{{\\p0}}"))
+            elif kind == "shape":
                 points, colour, byte, blur = body
                 left = min(x for x, _ in points)
                 top = min(y for _, y in points)
@@ -2064,6 +2136,11 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
                     byte = round((1 - t["opacity"]) * 255)
                     if byte < 255:
                         clip = t.get("clip")
+                        box = t.get("box")
+                        if box:  # a box round the letters (Peak), its fill and then its line, just under them
+                            place = (t["text"], round(t["x"], 2), round(t["y"], 2), round(t["size"], 2), round(t["sx"], 4), round(t["sy"], 4), None if clip is None else (round(clip[0], 2), round(clip[1], 2)))
+                            now["b:" + t["id"]] = ("box", (place, box["fill"], round((1 - t["opacity"] * box["solid"]) * 255), box, "fill"))
+                            now["l:" + t["id"]] = ("box", (place, box["line"], byte, box, "line"))
                         now["t:" + t["id"]] = ("text", (t["text"], round(t["x"], 2), round(t["y"], 2), round(t["size"], 2), round(t["sx"], 4), round(t["sy"], 4), t["color"], byte, t["anchor"], None if clip is None else (round(clip[0], 2), round(clip[1], 2)), t.get("type")))
             seen(list(now))
             for key in list(runs):

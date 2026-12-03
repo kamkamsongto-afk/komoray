@@ -435,6 +435,7 @@ def lines(cases):
 
 def topics(cases):
     """topics_frame on each asked frame, and topics_events written without fail."""
+    r.text_width = lambda *a, **k: 100.0  # only Peak's label boxes need it (and uharfbuzz)
     out = []
     for c in cases:
         g = r.read_graphic(c["graphic"])

@@ -50,6 +50,8 @@ export function TopicsLayer({ graphics, time, width, height, face }: { graphics:
 								lineHeight: `${t.size}px`,
 								color: t.color,
 								opacity: t.opacity,
+								// A box round the letters (Peak's labels): drawn as render.py draws it, the fill and then a line inside its edge.
+								...(t.box && { padding: `${t.box.padY}px ${t.box.padX}px`, background: hexAlpha(t.box.fill, t.box.solid), boxShadow: `inset 0 0 0 ${t.box.thick}px ${t.box.line}` }),
 							}}
 						>
 							{/* Type in: every letter there from the start (so the row sits where it will), each showing as it is typed. */}
@@ -87,3 +89,6 @@ function Typed({ text, type, size, color }: { text: string; type: [number, numbe
 		</>
 	);
 }
+
+// #RRGGBB at this solidness, as a CSS colour.
+const hexAlpha = (hex: string, solid: number) => `rgba(${[0, 1, 2].map((k) => parseInt(hex.slice(1 + 2 * k, 3 + 2 * k), 16)).join(", ")}, ${solid})`;
