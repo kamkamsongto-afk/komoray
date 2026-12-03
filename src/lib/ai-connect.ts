@@ -1,6 +1,6 @@
 import { accessFor } from "./access";
 import { aiGuide, GUIDE_VERSION } from "./ai-guide";
-import { addBanner, addTopics, removeItem, undoAiChange } from "./ai-edit";
+import { addBanner, addTopics, changeBanner, changeTopics, removeItem, undoAiChange } from "./ai-edit";
 import { AI_PLANS, aiKeyOwner, aiProject, aiProjects, aiWish, fingerprint } from "./ai-keys";
 import { BANNER, BANNER_ANIMS } from "./banners";
 import { allCuts, fixedWords, type Fix } from "./edit";
@@ -76,6 +76,7 @@ const TOOLS = [
 				sub: { type: "string", description: "price only: the small second line, e.g. Today only" },
 				anim: { type: "string", enum: Object.keys(BANNER_ANIMS), description: "How it comes in (see the guide); none = a soft fade" },
 				place: { type: "string", enum: ["top", "middle", "bottom"], description: "Where on the screen (default top)" },
+				slant: { type: "string", description: "Optional: a word of the banner, typed as it is written there, drawn slanted in a magazine-style font" },
 			},
 			required: ["video_id", "text", "start", "end"],
 			additionalProperties: false,
@@ -100,6 +101,49 @@ const TOOLS = [
 			additionalProperties: false,
 		},
 		annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+	},
+	{
+		name: "change_banner",
+		title: "Change a banner",
+		description: "Change a banner already on the video, by the id read_video gives: only what you give changes (its words, times, kind, how it comes in, place, slanted word). Better than removing it and adding a new one: the person's own settings of it stay.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				video_id: { type: "string" },
+				id: { type: "string" },
+				text: { type: "string", description: `Up to ${BANNER.maxText} letters a line; a new line with \\n. No emoji.` },
+				start: { type: "number" },
+				end: { type: "number" },
+				kind: { type: "string", enum: ["cta", "price", "follow"] },
+				sub: { type: "string" },
+				anim: { type: "string", enum: Object.keys(BANNER_ANIMS) },
+				place: { type: "string", enum: ["top", "middle", "bottom"] },
+				slant: { type: "string", description: "A word of the banner drawn slanted; empty to take it away" },
+			},
+			required: ["video_id", "id"],
+			additionalProperties: false,
+		},
+		annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+	},
+	{
+		name: "change_topics",
+		title: "Change a Topics list",
+		description: "Change a Topics list already on the video, by the id read_video gives: its look (layout, e.g. from funnel to peak; it takes that look's own colours and movement), its points, its times or how points come in. Only what you give changes.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				video_id: { type: "string" },
+				id: { type: "string" },
+				layout: { type: "string", enum: Object.keys(TOPIC_LAYOUTS) },
+				topics: { type: "array", items: { type: "string" }, minItems: 2, maxItems: TOPICS.max },
+				start: { type: "number" },
+				end: { type: "number" },
+				motion: { type: "string", enum: Object.keys(TOPIC_MOTIONS) },
+			},
+			required: ["video_id", "id"],
+			additionalProperties: false,
+		},
+		annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
 	},
 	{
 		name: "remove_item",
@@ -193,6 +237,8 @@ async function callTool(name: string, args: Record<string, unknown>, key: string
 	const writers: Record<string, (videoKey: string, args: Record<string, unknown>) => Promise<{ done?: string; error?: string }>> = {
 		add_banner: addBanner,
 		add_topics: addTopics,
+		change_banner: changeBanner,
+		change_topics: changeTopics,
 		remove_item: removeItem,
 		undo_ai_change: (videoKey) => undoAiChange(videoKey),
 	};
@@ -203,7 +249,7 @@ async function callTool(name: string, args: Record<string, unknown>, key: string
 		const video = await aiProject(key, id);
 		if (!video) return text("No video with that id among this person's videos. Call list_videos.", true);
 		const out = await write(video.video_key, args);
-		return out.error ? text(out.error, true) : text(`${out.done} The person sees it in the AI studio on komoray.com (a page they already had open asks them to load the video again).`);
+		return out.error ? text(out.error, true) : text(`${out.done} The person sees it in the AI studio on komoray.com (a page they have open shows it within a few seconds).`);
 	}
 	return null;
 }
