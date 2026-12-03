@@ -828,7 +828,9 @@ TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, c
     "funnel": ("#FFFFFF", "#111111", "#4ADE80", "pop", 0, True),
     "tag": ("#FFFFFF", "#111111", "#F2477E", "board", 0, False),
     "path": ("#FFFFFF", "#111111", "#A78BFA", "slide", 0, True),
+    "ranked": ("#333333", "#FFFFFF", "#E1121B", "rise", 0.15, True),
 }
+RANKED = {"row": 1.6, "gap": 0.3, "sheen": 0.07, "glint": 0.4, "edge": 0.09, "num": 0.72, "shine": {"from": 0.15, "time": 0.7, "wide": 2.2, "slant": 0.6, "solid": 0.4, "blur": 0.3}, "lit": 0.16}  # RANKED in topics.ts
 TOPIC_OLD_LAYOUTS = {"bars": "plain", "ring": "tag"}  # OLD_LAYOUTS in topics.ts: the looks' names before 2 Dec's second round
 TOPIC_MOTIONS = ("pop", "slide", "rise", "board", "turn", "unroll", "flash", "jelly", "type")
 TOPIC_ROUND, TOPIC_CIRCLE = 6, 32  # corners: ROUND and CIRCLE in topics.ts
@@ -1834,6 +1836,48 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
             def draw(i=i, a=a, corners=corners, y=y):
                 shape(f"band{i}", move(corners, cx, y, a), g["accent"] if i == lit else g["color"], a["opacity"])
                 text(f"txt{i}", numbered(i), cx, y, ts, g["ink"], a["opacity"], "center", cx, y, a)
+
+            point(i, a, draw)
+        return {"shapes": shapes, "texts": texts}
+
+    if layout == "ranked":  # Ranked in topics.ts: glossy bars, a red edge, 01 02 ..., a shine across the lit one
+        row = ts * RANKED["row"]  # its own height and gap
+        rr = row * 0.5 * g["round"]
+
+        def right_of(points, cut):
+            return [(-x, y) for x, y in _left_of([(-x, y) for x, y in points], -cut)]
+
+        def blurred(id_, points, colour, opacity, blur):
+            if opacity > 0:
+                shapes.append({"id": id_, "points": points, "color": colour, "opacity": opacity, "blur": blur})
+
+        for i in range(n):
+            a = pose(i)
+            if not a:
+                continue
+            y = row_y(i, row * (1 + RANKED["gap"]), row)
+            on = i == lit
+
+            def draw(i=i, a=a, y=y, on=on):
+                y0 = y - row / 2
+                bar = _round_rect(cx, y, wide, row, rr)
+                shape(f"card{i}", move(bar, cx, y, a), mix_hex(g["color"], "#FFFFFF", RANKED["lit"]) if on else g["color"], a["opacity"])
+                shape(f"sheen{i}", move(_round_rect(cx, y0 + row * 0.24, wide, row * 0.46, rr), cx, y, a), "#FFFFFF", a["opacity"] * RANKED["sheen"])
+                blurred(f"glint{i}", move(_round_rect(left + wide * 0.84, y0 + row * 0.12, wide * 0.24, row * 0.1, row * 0.05), cx, y, a), "#FFFFFF", a["opacity"] * RANKED["glint"], row * 0.06)
+                edge = max(4, row * RANKED["edge"])
+                shape(f"edge{i}", move(_left_of(bar, left + edge), cx, y, a), g["accent"], a["opacity"])
+                sh = RANKED["shine"]
+                p = (at - reveals[i] - sh["from"]) / sh["time"]
+                if on and 0 < p < 1:
+                    bw, sl = row * sh["wide"], row * sh["slant"]
+                    x = left - bw - sl + (wide + 2 * (bw + sl)) * (1 - (1 - p) ** 3)
+                    cut = right_of(_left_of([(x + sl, y0), (x + sl + bw, y0), (x + bw, y0 + row), (x, y0 + row)], left + wide), left)
+                    if len(cut) >= 3:
+                        blurred(f"shine{i}", move(cut, cx, y, a), "#FFFFFF", a["opacity"] * sh["solid"], row * sh["blur"])
+                nx = left + edge + row * 0.3
+                if g["numbers"]:
+                    text(f"num{i}", str(i + 1).zfill(2), nx, y, ts * RANKED["num"], g["ink"], a["opacity"], "left", cx, y, a)
+                text(f"txt{i}", g["topics"][i], nx + ts * 1.25 if g["numbers"] else nx, y, ts, g["ink"], a["opacity"], "left", cx, y, a)
 
             point(i, a, draw)
         return {"shapes": shapes, "texts": texts}

@@ -13,7 +13,7 @@ import { FPS, type Segment, toOutSeconds } from "./timeline";
 // Second round (coach 2 Dec, later): Bar chart became Plain (the first cards without the numbers, corners as round as
 // asked) and Circle became Tag (square cards, a shaded bar down the left edge, the right end cut at 45°). Saved lists
 // with the old names are read as the new looks (readTopics).
-export type TopicLayout = "cards" | "plain" | "pyramid" | "funnel" | "tag" | "path";
+export type TopicLayout = "cards" | "plain" | "pyramid" | "funnel" | "tag" | "path" | "ranked";
 export type TopicMotion = "pop" | "slide" | "rise" | "board" | "turn" | "unroll" | "flash" | "jelly" | "type";
 // all: every point almost at once, all staying. word: when the words typed in `cue` are said, then a number.
 export type TopicTiming = "all" | "said" | "even" | "word";
@@ -28,7 +28,14 @@ export const TOPIC_LAYOUTS: Record<TopicLayout, { name: string; note: string; co
 	funnel: { name: "Funnel", note: "Wide at the top, narrowing down to its spout", color: "#FFFFFF", ink: "#111111", accent: "#4ADE80", motion: "pop", round: 0, numbers: true },
 	tag: { name: "Tag", note: "Square cards, a bar down the left a shade lighter each time, the right end cut slanting", color: "#FFFFFF", ink: "#111111", accent: "#F2477E", motion: "board", round: 0, numbers: false },
 	path: { name: "Path", note: "A road of points, the line growing to each one", color: "#FFFFFF", ink: "#111111", accent: "#A78BFA", motion: "slide", round: 0, numbers: true },
+	ranked: { name: "Ranked", note: "Dark glossy bars numbered 01, 02 … with a red edge; a shine sweeps the one being talked about", color: "#333333", ink: "#FFFFFF", accent: "#E1121B", motion: "rise", round: 0.15, numbers: true },
 };
+// Ranked (coach 3 Dec, "as near the reference as you can": Kallaway's "The 6 Metrics" list). row / gap: a bar's height and
+// the space under it, shares of the letters' size and of a bar. The bar's gloss: a lighter top
+// half (sheen, how strong), a soft light at its top right (glint); edge: the red strip on its left, share of a row;
+// num: the 01 as a share of the letters; shine: the light that sweeps the point being talked about, starting `from` seconds
+// after it comes, taking `time`, as wide as `wide` rows, slanting `slant` rows, this strong; lit: how much lighter its bar.
+export const RANKED = { row: 1.6, gap: 0.3, sheen: 0.07, glint: 0.4, edge: 0.09, num: 0.72, shine: { from: 0.15, time: 0.7, wide: 2.2, slant: 0.6, solid: 0.4, blur: 0.3 }, lit: 0.16 };
 export const TOPIC_MOTIONS: Record<TopicMotion, { name: string; note: string }> = {
 	pop: { name: "Pop", note: "Springs up to its size" },
 	slide: { name: "Slide in", note: "Shoots in from the left" },
@@ -411,6 +418,8 @@ function leftOf(points: Point[], cut: number): Point[] {
 	}
 	return out;
 }
+// The part right of x = cut: leftOf seen in a mirror.
+const rightOf = (points: Point[], cut: number): Point[] => leftOf(points.map(([x, y]): Point => [-x, y]), -cut).map(([x, y]): Point => [-x, y]);
 
 // The letters of a text as typed in: one per character, a Thai vowel or tone mark (or an accent, a joiner) kept with the
 // letter before it, so no mark is ever shown alone. Same as topic_letters in render.py.
@@ -587,6 +596,40 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 			point(i, a, () => {
 				shape(`band${i}`, move(corners, cx, y, a), i === lit ? g.accent : g.color, a.opacity);
 				text(`txt${i}`, numbered(i), cx, y, ts, g.ink, a.opacity, "center", cx, y, a);
+			});
+		}
+		return { shapes, texts };
+	}
+
+	if (g.layout === "ranked") {
+		const row = ts * RANKED.row; // its own height and gap (the reference's bars stand tall round small letters)
+		const r = row * 0.5 * g.round;
+		for (let i = 0; i < n; i++) {
+			const a = pose(i);
+			if (!a) continue;
+			const y = rowY(i, row * (1 + RANKED.gap), row);
+			const on = i === lit;
+			point(i, a, () => {
+				const y0 = y - row / 2;
+				const bar = roundRect(cx, y, wide, row, r);
+				shape(`card${i}`, move(bar, cx, y, a), on ? mixHex(g.color, "#FFFFFF", RANKED.lit) : g.color, a.opacity);
+				shape(`sheen${i}`, move(roundRect(cx, y0 + row * 0.24, wide, row * 0.46, r), cx, y, a), "#FFFFFF", a.opacity * RANKED.sheen);
+				const glint = move(roundRect(left + wide * 0.84, y0 + row * 0.12, wide * 0.24, row * 0.1, row * 0.05), cx, y, a);
+				if (a.opacity > 0) shapes.push({ id: `glint${i}`, points: glint, color: "#FFFFFF", opacity: a.opacity * RANKED.glint, blur: row * 0.06 });
+				const edge = Math.max(4, row * RANKED.edge);
+				shape(`edge${i}`, move(leftOf(bar, left + edge), cx, y, a), g.accent, a.opacity);
+				// The shine: a slanted band of light crossing the bar once, cut to the bar.
+				const p = (at - reveals[i] - RANKED.shine.from) / RANKED.shine.time;
+				if (on && p > 0 && p < 1) {
+					const [bw, sl] = [row * RANKED.shine.wide, row * RANKED.shine.slant];
+					const x = left - bw - sl + (wide + 2 * (bw + sl)) * cubic(p);
+					const band: Point[] = [[x + sl, y0], [x + sl + bw, y0], [x + bw, y0 + row], [x, y0 + row]];
+					const cut = rightOf(leftOf(band, left + wide), left);
+					if (cut.length >= 3 && a.opacity > 0) shapes.push({ id: `shine${i}`, points: move(cut, cx, y, a), color: "#FFFFFF", opacity: a.opacity * RANKED.shine.solid, blur: row * RANKED.shine.blur });
+				}
+				const nx = left + edge + row * 0.3;
+				if (g.numbers) text(`num${i}`, String(i + 1).padStart(2, "0"), nx, y, ts * RANKED.num, g.ink, a.opacity, "left", cx, y, a);
+				text(`txt${i}`, g.topics[i], g.numbers ? nx + ts * 1.25 : nx, y, ts, g.ink, a.opacity, "left", cx, y, a);
 			});
 		}
 		return { shapes, texts };

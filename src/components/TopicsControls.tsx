@@ -268,7 +268,7 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 				<ToolGroup tone={2} title="Look">
 					{range("Width", g.size, TOPICS.size.min, TOPICS.size.max, 0.01, `${Math.round(g.size * 100)}%`, (size) => update(g.id, { size }), 0.86)}
 					{range("Text size", g.text, TOPICS.text.min, TOPICS.text.max, 1, `${g.text}px`, (text) => update(g.id, { text }), 60)}
-					{(g.layout === "cards" || g.layout === "plain") && range("Corners", g.round, 0, 1, 0.01, `${Math.round(g.round * 100)}%`, (r) => update(g.id, { round: r }), TOPIC_LAYOUTS[g.layout].round)}
+					{(g.layout === "cards" || g.layout === "plain" || g.layout === "ranked") && range("Corners", g.round, 0, 1, 0.01, `${Math.round(g.round * 100)}%`, (r) => update(g.id, { round: r }), TOPIC_LAYOUTS[g.layout].round)}
 					<span className="text-xs text-foreground/70">
 						<Switch on={g.numbers} label="Numbers" onChange={(numbers) => update(g.id, { numbers })} />
 					</span>
