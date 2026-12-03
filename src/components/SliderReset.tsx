@@ -6,7 +6,6 @@ import { useEffect } from "react";
 // like RangeFill: a slider says what its normal value is with data-default, and the click is seen here, so no tool box
 // has to wire it up. A slider with no data-default is left alone. The value is put in the way a drag would, so the
 // box's own onChange runs (and its own limits and saving with it).
-const PUT = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
 
 // The one slider that a click on `from` is the name of: the nearest ancestor holding any slider, if it holds exactly one.
 function sliderOf(from: Element): HTMLInputElement | null {
@@ -23,6 +22,8 @@ function sliderOf(from: Element): HTMLInputElement | null {
 
 export function SliderReset() {
 	useEffect(() => {
+		// Read here, not at the top of the file: the server that prepares the page has no HTMLInputElement.
+		const PUT = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
 		const onClick = (e: MouseEvent) => {
 			const target = e.target;
 			if (!(target instanceof Element)) return;
