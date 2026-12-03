@@ -153,7 +153,7 @@ const smooth = (p: number) => {
 	const q = Math.min(1, Math.max(0, p));
 	return q * q * (3 - 2 * q);
 };
-export const SLIDE = { time: 0.3, barDelay: 0.12 }; // Slide in: seconds (times the speed) to arrive, and how much later the bar sets off. SLIDE in render.py
+export const SLIDE = { time: 0.3, barDelay: 0.12, barWait: 1 }; // Slide in: seconds (times the speed) to arrive, and how much later the bar sets off. SLIDE in render.py
 const easeOutCubic = (p: number) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 const easeOutBack = (p: number) => 1 + 2.9 * (p - 1) ** 3 + 1.9 * (p - 1) ** 2;
 
@@ -202,7 +202,7 @@ export function behindMotion(b: BehindText, t: number, width: number, height: nu
 			// Slides in from the left fast, and stops; the bar (if any) sets off a moment later and stops later. Same in render.py.
 			const middle = (b.x ?? 0.5) * width;
 			const reach = (at: number) => middle - width * (1 - easeOutCubic(at / (SLIDE.time * k)));
-			return [{ ...pose(1, y, 1, 1, reach(s)), barX: reach(s - SLIDE.barDelay * k) }];
+			return [{ ...pose(1, y, 1, 1, reach(s)), barX: reach(s - SLIDE.barDelay * k - SLIDE.barWait) }];
 		}
 		case "runLeft":
 			return [pose(arrive(Math.min(1, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED[b.speed] * s, "left")];

@@ -2001,7 +2001,7 @@ def _smooth(p: float) -> float:
     return q * q * (3 - 2 * q)
 
 
-SLIDE = {"time": 0.3, "barDelay": 0.12}  # SLIDE in behind.ts
+SLIDE = {"time": 0.3, "barDelay": 0.12, "barWait": 1}  # SLIDE in behind.ts
 
 
 def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
@@ -2053,7 +2053,7 @@ def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
             p = min(1.0, max(0.0, at / (SLIDE["time"] * k)))
             return middle - width * (1 - p) ** 3  # ease out: fast, then stops
 
-        return [{**pose(1, y, 1, 1, reach(s)), "barX": reach(s - SLIDE["barDelay"] * k)}]
+        return [{**pose(1, y, 1, 1, reach(s)), "barX": reach(s - SLIDE["barDelay"] * k - SLIDE["barWait"])}]
     if fx == "runLeft":
         return [pose(arrive(min(1.0, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED.get(b.get("speed"), 300) * s, "left")]
     if fx == "runRight":
