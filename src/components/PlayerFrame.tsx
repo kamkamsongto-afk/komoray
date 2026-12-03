@@ -820,7 +820,12 @@ mode === "move"
 									borderRadius: 999,
 									background: bar ? `rgba(${barRgb},${t.barOpacity ?? BEHIND_BAR.opacity.start})` : t.color,
 								}}
-							/>
+							>
+								{/* A roll of paper: a light stripe on it and a shaded edge (roll_event in render.py). */}
+								{([[UNROLL_TEXT.roll.light, "255,255,255", UNROLL_TEXT.roll.lightSolid], [UNROLL_TEXT.roll.shade, "0,0,0", UNROLL_TEXT.roll.shadeSolid]] as const).map(([[from, to], rgb, solid]) => (
+									<span key={rgb} style={{ position: "absolute", top: "5%", height: "90%", left: `${from * 100}%`, width: `${(to - from) * 100}%`, borderRadius: 999, background: `rgba(${rgb},${solid})` }} />
+								))}
+							</span>
 						</div>
 					)}
 				</Fragment>

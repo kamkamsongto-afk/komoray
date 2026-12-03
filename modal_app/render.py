@@ -2003,7 +2003,7 @@ def _smooth(p: float) -> float:
 
 SLIDE = {"time": 0.3}  # SLIDE in behind.ts
 BAR_LEAD = 0.2  # BAR_LEAD in behind.ts
-UNROLL_TEXT = {"seconds": 0.7, "margin": 16, "rise": 0.35, "roll": {"width": 0.14, "tall": 1.1, "min": 4}}  # UNROLL_TEXT in behind.ts
+UNROLL_TEXT = {"seconds": 1, "margin": 16, "rise": 0.35, "roll": {"width": 0.2, "tall": 1.1, "min": 8, "light": [0.24, 0.46], "lightSolid": 0.35, "shade": [0.72, 1], "shadeSolid": 0.4}}  # UNROLL_TEXT in behind.ts
 
 
 def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
@@ -2065,7 +2065,7 @@ def _motion_at(b: dict, s: float, out: float, width: int, height: int) -> list[d
         return [pose(1, y, 1, 1, middle - width * (1 - p) ** 3)]  # ease out: fast, then stops
     if fx == "unroll":
         span = max(0.05, min(UNROLL_TEXT["seconds"] * k, float(b["end"]) - float(b["start"])))
-        return [{**pose(1, y), "reveal": min(1.0, max(0.0, s / span))}]  # opens from its left edge, evenly
+        return [{**pose(1, y), "reveal": _smooth(s / span)}]  # opens from its left edge, gently
     if fx == "runLeft":
         return [pose(arrive(min(1.0, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED.get(b.get("speed"), 300) * s, "left")]
     if fx == "runRight":
@@ -2169,7 +2169,15 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
                 roll_w, roll_h = max(UNROLL_TEXT["roll"]["min"], core_h * UNROLL_TEXT["roll"]["width"]), core_h * UNROLL_TEXT["roll"]["tall"]
                 at = cx - core_w / 2 - cut + (core_w + 2 * cut) * reveal
                 colour, solid = (bar["colour"], bar["opacity"]) if bar else (ass_colour(b.get("color", "#FFFFFF")), 1.0)
-                return f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,{{\\an5\\pos({at:.1f},{cy:.1f})\\bord0\\shad0\\1c{colour}\\1a{alpha_of(solid)}\\p1}}{rounded_box(roll_w, roll_h, roll_w / 2)}{{\\p0}}"
+                when = f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,"
+                roll = UNROLL_TEXT["roll"]
+
+                def part(x0: float, x1: float, shape_h: float, ink: str, solid: float) -> str:
+                    wide = (x1 - x0) * roll_w
+                    return f"{when}{{\\an5\\pos({at - roll_w / 2 + (x0 + x1) / 2 * roll_w:.1f},{cy:.1f})\\bord0\\shad0\\1c{ink}\\1a{alpha_of(solid)}\\p1}}{rounded_box(wide, shape_h, wide / 2)}{{\\p0}}"
+
+                # A roll of paper: the body in the colour, a light stripe on it and a shaded edge, as the preview's three parts.
+                return "\n".join([part(0, 1, roll_h, colour, solid), part(*roll["light"], roll_h * 0.9, "&HFFFFFF&", roll["lightSolid"] * solid), part(*roll["shade"], roll_h * 0.9, "&H000000&", roll["shadeSolid"] * solid)])
 
             def unroll_clip(cx: float, cy: float, reveal: float, room: float) -> str:
                 left = cx - core_w / 2 - cut

@@ -157,7 +157,7 @@ const smooth = (p: number) => {
 export const SLIDE = { time: 0.3 }; // Slide in: seconds (times the speed) to arrive. SLIDE in render.py
 // Unroll: seconds it takes (times the speed), the margin the cut starts and ends outside the box (px, more with an outline) and, without a bar,
 // the room above and below the letters (a share of their size). The roll at the cut: as wide as a share of the box's height (at least min px), a bit taller than it. Same as UNROLL_TEXT in render.py.
-export const UNROLL_TEXT = { seconds: 0.7, margin: 16, rise: 0.35, roll: { width: 0.14, tall: 1.1, min: 4 } };
+export const UNROLL_TEXT = { seconds: 1, margin: 16, rise: 0.35, roll: { width: 0.2, tall: 1.1, min: 8, light: [0.24, 0.46], lightSolid: 0.35, shade: [0.72, 1], shadeSolid: 0.4 } };
 export const BAR_LEAD = 0.2; // With a bar: seconds (times the speed) the bar arrives before the words, whatever the effect. BAR_LEAD in render.py
 const easeOutCubic = (p: number) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 const easeOutBack = (p: number) => 1 + 2.9 * (p - 1) ** 3 + 1.9 * (p - 1) ** 2;
@@ -219,9 +219,9 @@ function motionAt(b: BehindText, s: number, out: number, width: number, height: 
 			return [pose(1, y, 1, 1, middle - width * (1 - easeOutCubic(s / (SLIDE.time * k))))];
 		}
 		case "unroll": {
-			// Opens from its left edge to its right evenly, behind a small roll at the cut (a banner's Unroll). Same in render.py.
+			// Opens from its left edge to its right, gently (eased both ends), behind a roll of paper at the cut. Same in render.py.
 			const span = Math.max(0.05, Math.min(UNROLL_TEXT.seconds * k, b.end - b.start));
-			return [{ ...pose(1, y), reveal: Math.min(1, Math.max(0, s / span)) }];
+			return [{ ...pose(1, y), reveal: smooth(s / span) }];
 		}
 		case "runLeft":
 			return [pose(arrive(Math.min(1, s / 0.3)), y, 1, 1, 0.1 * width - RUN_SPEED[b.speed] * s, "left")];
