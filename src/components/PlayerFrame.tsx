@@ -833,7 +833,7 @@ mode === "move"
 					const fill: CSSProperties = moved && ratio ? { position: "absolute", maxWidth: "none", objectFit: "fill", ...picturePlace(i, ratio, W / H) } : { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" };
 					return (
 						<div key={i.id} className="absolute inset-0 overflow-hidden" style={{ opacity: show, zIndex: 1, background: moved && !i.seeThrough ? "#000" : undefined }}>
-							<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => pictureWindow(i, t)} start={i.start} end={i.end} outTime={outTime} playing={playing} rate={speed}>
+							<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => pictureWindow(i, t)} start={i.start} end={i.end} outTime={outTime} playing={playing} rate={speed} canvas={!(moved && ratio)}>
 								{i.kind === "video" ? (
 									<InsertClip src={src} at={Math.max(0, outTime - i.start)} from={i.clipFrom} playing={playing && outTime >= i.start} style={fill} onRatio={seen} volume={soundOf(i)} length={i.end - i.start} />
 								) : (
@@ -939,7 +939,7 @@ mode === "move"
 			<div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ background: f.back === "color" || moved ? f.backColor : "#000" }}>
 				{f.back === "blur" && <BlurBack source={pictureRef} blur={f.blur * scale} dim={f.dim} ratio={W / H} />}
 				{src && (
-<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => frameBackWindow(f, t)} start={f.start} end={f.end} outTime={outTime} playing={playing} rate={speed} follow={f.media === "video" ? (f.clipFrom ?? 0) : undefined}>
+<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => frameBackWindow(f, t)} start={f.start} end={f.end} outTime={outTime} playing={playing} rate={speed} canvas={!moved} follow={f.media === "video" ? (f.clipFrom ?? 0) : undefined}>
 {f.media === "video" ? (
 <InsertClip src={src} at={outTime - f.start} from={f.clipFrom} playing={playing} style={fill} onRatio={seen} volume={soundOf(f)} length={f.end - f.start} />
 ) : (
@@ -1012,7 +1012,7 @@ mode === "move"
 		return (
 			<div className="pointer-events-none overflow-hidden" style={{ ...at(box), background: l.color }}>
 				{/* Zoom, pan or tilt (layoutFileWindow, lib/bg-motion.ts), as layout_file_zoom in render.py. */}
-<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => layoutFileWindow(l, t)} start={l.start} end={l.end} outTime={outTime} playing={playing} rate={speed} follow={l.media === "video" ? (l.clipFrom ?? 0) : undefined}>
+<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => layoutFileWindow(l, t)} start={l.start} end={l.end} outTime={outTime} playing={playing} rate={speed} canvas={!place && blur <= 0} follow={l.media === "video" ? (l.clipFrom ?? 0) : undefined}>
 					<div className="absolute inset-0" style={blur > 0 ? { filter: `blur(${blur}px)`, transform: `scale(${grow})` } : undefined}>
 					{src &&
 						(l.media === "video" ? (
