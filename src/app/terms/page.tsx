@@ -41,7 +41,7 @@ export default function TermsPage() {
 				<li>
 					Plans are for your own videos, by a person using Komoray themselves. If use looks automated, shared between many people
 					or resold, we may limit it, and we will tell you first. Your own AI, connected as described under Connecting your own AI,
-					counts as you.
+					acts on your behalf.
 				</li>
 			</ul>
 
@@ -105,8 +105,8 @@ export default function TermsPage() {
 					account, so it can help with your videos on your instructions.
 				</li>
 				<li>
-					Anything your AI does in Komoray counts as you using Komoray, so these Terms and your plan&apos;s limits apply as usual.
-					Please keep your keys private. You can turn one off any time on the AI page.
+					Any actions taken by your connected AI through Komoray are treated as actions taken under your account and on your behalf,
+					subject to these Terms and your plan&apos;s limits. Please keep your keys private. You can turn one off any time on the AI page.
 				</li>
 				<li>
 					Your AI assistant is a separate service that you choose and connect yourself. It runs under its own terms and privacy
