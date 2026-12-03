@@ -2064,7 +2064,7 @@ def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
     return [pose(p, y + 40 * (1 - p))]
 
 
-BEHIND_BAR = {"padX": 0.4, "padY": 0.12, "round": {"min": 0, "max": 0.6, "start": 0.22}, "color": "#000000", "opacity": {"min": 0.05, "max": 1, "start": 0.75}, "text": {"min": 0.05, "max": 1}}  # BEHIND_BAR in behind.ts
+BEHIND_BAR = {"padX": 0.4, "padY": 0.06, "round": {"min": 0, "max": 0.6, "start": 0.22}, "color": "#000000", "opacity": {"min": 0.05, "max": 1, "start": 0.75}, "text": {"min": 0.05, "max": 1}}  # BEHIND_BAR in behind.ts
 
 
 def bar_of(b: dict) -> dict | None:
