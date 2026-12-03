@@ -619,6 +619,7 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 								)}
 							{t.bar && t.fx !== "runLeft" && t.fx !== "runRight" && row("Bar color", swatches(EDGE_COLORS, t.barColor ?? BEHIND_BAR.color, (barColor) => updateText(t.id, { barColor }), "Bar color"))}
 							{t.bar && t.fx !== "runLeft" && t.fx !== "runRight" && row("Bar opacity", range(t.barOpacity ?? BEHIND_BAR.opacity.start, BEHIND_BAR.opacity.min, BEHIND_BAR.opacity.max, 0.05, `${Math.round((t.barOpacity ?? BEHIND_BAR.opacity.start) * 100)}%`, (barOpacity) => updateText(t.id, { barOpacity }), BEHIND_BAR.opacity.start))}
+							{t.bar && t.fx !== "runLeft" && t.fx !== "runRight" && row("Bar corners", range(t.barRound ?? BEHIND_BAR.round.start, BEHIND_BAR.round.min, BEHIND_BAR.round.max, 0.02, (t.barRound ?? BEHIND_BAR.round.start) <= 0 ? "Square" : `${Math.round((t.barRound ?? BEHIND_BAR.round.start) * 100)}%`, (barRound) => updateText(t.id, { barRound }), BEHIND_BAR.round.start))}
 							{row("Text opacity", range(t.textOpacity ?? 1, BEHIND_BAR.text.min, BEHIND_BAR.text.max, 0.05, `${Math.round((t.textOpacity ?? 1) * 100)}%`, (textOpacity) => updateText(t.id, { textOpacity: textOpacity >= 1 ? undefined : textOpacity }), 1))}
 						</ToolGroup>
 						<ToolGroup tone={2} title="Stroke">

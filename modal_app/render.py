@@ -2053,7 +2053,7 @@ def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
     return [pose(p, y + 40 * (1 - p))]
 
 
-BEHIND_BAR = {"padX": 0.4, "padY": 0.12, "radius": 0.22, "color": "#000000", "opacity": {"min": 0.05, "max": 1, "start": 0.75}, "text": {"min": 0.05, "max": 1}}  # BEHIND_BAR in behind.ts
+BEHIND_BAR = {"padX": 0.4, "padY": 0.12, "round": {"min": 0, "max": 0.6, "start": 0.22}, "color": "#000000", "opacity": {"min": 0.05, "max": 1, "start": 0.75}, "text": {"min": 0.05, "max": 1}}  # BEHIND_BAR in behind.ts
 
 
 def bar_of(b: dict) -> dict | None:
@@ -2062,7 +2062,7 @@ def bar_of(b: dict) -> dict | None:
         return None
     lo, hi = BEHIND_BAR["opacity"]["min"], BEHIND_BAR["opacity"]["max"]
     solid = b.get("barOpacity")
-    return {"colour": ass_colour(str(b.get("barColor") or BEHIND_BAR["color"])), "opacity": min(hi, max(lo, float(BEHIND_BAR["opacity"]["start"] if solid is None else solid)))}
+    return {"colour": ass_colour(str(b.get("barColor") or BEHIND_BAR["color"])), "opacity": min(hi, max(lo, float(BEHIND_BAR["opacity"]["start"] if solid is None else solid))), "round": min(BEHIND_BAR["round"]["max"], max(BEHIND_BAR["round"]["min"], float(BEHIND_BAR["round"]["start"] if b.get("barRound") is None else b["barRound"])))}
 
 
 def text_solid(b: dict) -> float:
@@ -2130,7 +2130,7 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
         if bar:
             bar_w = max(text_width(row, shown, int(b["size"])) for row in rows) + 2 * BEHIND_BAR["padX"] * float(b["size"])
             bar_h = len(rows) * row_step + 2 * BEHIND_BAR["padY"] * float(b["size"])
-            bar_box = rounded_box(bar_w, bar_h, BEHIND_BAR["radius"] * float(b["size"]))
+            bar_box = rounded_box(bar_w, bar_h, bar["round"] * float(b["size"]))
         look = f"\\fn{font}\\fs{int(b['size'])}\\1c{ass_colour(b.get('color', '#FFFFFF'))}\\3c{ass_colour(b.get('strokeColor', '#000000'))}\\bord{stroke}\\shad2\\4c&H000000&"
         if again:
             # In front: the letters alone, or only a line round them in their colour (libass leaves the inside of an

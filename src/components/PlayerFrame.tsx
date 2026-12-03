@@ -751,7 +751,7 @@ mode === "move"
 		const byRow = Boolean(front) && rows.length > 1;
 		// The Letters card's bar (bar_of in render.py): one box round every row, the words keeping their own places. A left or right
 		// edge of the words stays where it was, so the box reaches past it by its room.
-		const bar = !front && t.bar ? { padX: BEHIND_BAR.padX * t.size, padY: BEHIND_BAR.padY * t.size, radius: BEHIND_BAR.radius * t.size } : null;
+		const bar = !front && t.bar ? { padX: BEHIND_BAR.padX * t.size, padY: BEHIND_BAR.padY * t.size, radius: (t.barRound ?? BEHIND_BAR.round.start) * t.size } : null;
 		const barRgb = bar ? [1, 3, 5].map((i) => parseInt((t.barColor ?? BEHIND_BAR.color).slice(i, i + 2), 16)).join(",") : "";
 		return behindMotion(t, outTime, W, H).map((pose, k) => {
 			const key = `${t.id}-${front ? "front-" : ""}${k}`;
