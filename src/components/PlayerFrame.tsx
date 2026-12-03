@@ -10,7 +10,7 @@ import { GraphicLayer } from "./GraphicLayer";
 import { TopicsLayer } from "./TopicsLayer";
 import { type TopicsGraphic, topicsFont } from "@/lib/topics";
 import { backdropShown, behindMotion, type BehindText, type CutoutLayers, frontLook, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerLayer, speakerOnScreen, speakerTransform } from "@/lib/behind";
-import { bgStyle } from "@/lib/bg-motion";
+import { BgMove } from "./BgMove";
 import { clipGain, soundOf } from "@/lib/clip-sound";
 import { type FrameMe, FRAME, frameAt, frameBackMoved, frameBackPlace, frameBackWindow, frameShown, framePicture, frameRect, shapeMask, shapePolygon } from "@/lib/frame-me";
 import { LAYOUT, LAYOUT_DRAG, type LayoutDrop, layoutAlpha, layoutAt, layoutFileWindow, layoutFilePlace, layoutFlash, layoutPose, layoutProgress, type VideoLayout } from "@/lib/layout";
@@ -833,14 +833,14 @@ mode === "move"
 					const fill: CSSProperties = moved && ratio ? { position: "absolute", maxWidth: "none", objectFit: "fill", ...picturePlace(i, ratio, W / H) } : { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" };
 					return (
 						<div key={i.id} className="absolute inset-0 overflow-hidden" style={{ opacity: show, zIndex: 1, background: moved && !i.seeThrough ? "#000" : undefined }}>
-							<div className="absolute inset-0 overflow-hidden" style={bgStyle(pictureWindow(i, outTime))}>
+							<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => pictureWindow(i, t)} start={i.start} end={i.end} outTime={outTime} playing={playing} rate={speed}>
 								{i.kind === "video" ? (
 									<InsertClip src={src} at={Math.max(0, outTime - i.start)} from={i.clipFrom} playing={playing && outTime >= i.start} style={fill} onRatio={seen} volume={soundOf(i)} length={i.end - i.start} />
 								) : (
 									// eslint-disable-next-line @next/next/no-img-element
 									<img src={src} alt="" style={fill} onLoad={(e) => e.currentTarget.naturalHeight && seen(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
 								)}
-							</div>
+							</BgMove>
 						</div>
 					);
 				})}
@@ -939,14 +939,14 @@ mode === "move"
 			<div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ background: f.back === "color" || moved ? f.backColor : "#000" }}>
 				{f.back === "blur" && <BlurBack source={pictureRef} blur={f.blur * scale} dim={f.dim} ratio={W / H} />}
 				{src && (
-<div className="absolute inset-0 overflow-hidden" style={bgStyle(frameBackWindow(f, outTime))}>
+<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => frameBackWindow(f, t)} start={f.start} end={f.end} outTime={outTime} playing={playing} rate={speed}>
 {f.media === "video" ? (
 <InsertClip src={src} at={outTime - f.start} from={f.clipFrom} playing={playing} style={fill} onRatio={seen} volume={soundOf(f)} length={f.end - f.start} />
 ) : (
 // eslint-disable-next-line @next/next/no-img-element -- a private link to the customer's own upload
 <img src={src} alt="" style={fill} onLoad={(e) => e.currentTarget.naturalHeight && seen(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
 )}
-</div>
+</BgMove>
 )}
 			</div>
 		);
@@ -1012,7 +1012,7 @@ mode === "move"
 		return (
 			<div className="pointer-events-none overflow-hidden" style={{ ...at(box), background: l.color }}>
 				{/* Zoom, pan or tilt (layoutFileWindow, lib/bg-motion.ts), as layout_file_zoom in render.py. */}
-<div className="absolute inset-0 overflow-hidden" style={bgStyle(layoutFileWindow(l, outTime))}>
+<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => layoutFileWindow(l, t)} start={l.start} end={l.end} outTime={outTime} playing={playing} rate={speed}>
 					<div className="absolute inset-0" style={blur > 0 ? { filter: `blur(${blur}px)`, transform: `scale(${grow})` } : undefined}>
 					{src &&
 						(l.media === "video" ? (
@@ -1023,7 +1023,7 @@ mode === "move"
 						))}
 					</div>
 					{src && l.fileDark ? <div className="absolute inset-0" style={{ background: `rgba(0,0,0,${l.fileDark})` }} /> : null}
-				</div>
+				</BgMove>
 			</div>
 		);
 	}
