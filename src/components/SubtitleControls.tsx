@@ -246,14 +246,14 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 			{slider("Text size", "size")}
 			{colours("Text color", "textColor", TEXT_COLORS)}
 			{style.look === "box" ? colours("Box color", "boxColor", EDGE_COLORS) : colours("Outline color", "outlineColor", EDGE_COLORS)}
+			{style.look === "box" && slider("Corners", "boxRadius")}
 			{section === "text" && style.look === "highlight" && colours("Highlight", "color", COLORS)}
 			</>)}
 			<p className="text-xs text-foreground/60">Drag the subtitles on the video to move them up or down.</p>
-			{fine("Outline, letter and line spacing, box edges", <>
+			{fine("Outline, letter and line spacing, box see-through", <>
 			{style.look !== "box" && slider("Outline", "outline")}
 			{slider("Letter spacing", "letterSpacing")}
 			{style.look === "two" && slider("Line spacing", "lineSpacing")}
-			{style.look === "box" && slider("Corners", "boxRadius")}
 			{style.look === "box" && slider("Box opacity", "boxOpacity", (n) => `${Math.round(n * 100)}%`)}
 			</>)}
 			</Zone>}

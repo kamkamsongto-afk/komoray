@@ -81,20 +81,16 @@ export function TabGroup<T extends string>({ tone, tabs, value, onChange, childr
 }
 
 // Fine-tune (coach 3 Dec: the boxes had grown so full that people gave up): every tool box shows what most people change
-// (what it is, its look, how it comes in, when) and folds the rest under this, shut at first. Open in one box, it opens in
-// the next one too while the page is open: someone who likes fine-tuning isn't made to open it each time.
-let fineOpen = false;
+// (what it is, its look, how it comes in, when) and folds the rest under this, shut each time a box opens (coach 3 Dec:
+// remembering an open one across boxes made some open on their own).
 export function FineTune({ note, children }: { note: string; children: ReactNode }) {
-	const [open, setOpen] = useState(fineOpen);
+	const [open, setOpen] = useState(false);
 	return (
 		<section className="g-card flex flex-col gap-2 rounded-lg border border-dashed border-foreground/30 p-2">
 			<button
 				type="button"
 				aria-expanded={open}
-				onClick={() => {
-					fineOpen = !open;
-					setOpen(!open);
-				}}
+				onClick={() => setOpen(!open)}
 				className="flex items-center gap-1.5 text-left text-sm font-semibold text-foreground/80"
 			>
 				{open ? <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />}

@@ -262,6 +262,7 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 							</div>
 							<span className="text-[11px] text-foreground/60">Pause, then drag the frame or its corner</span>
 							{row("Size", range(f.size, FRAME.size.min, FRAME.size.max, 0.01, percent(f.size), (size) => update(f.id, { size }), FRAME.size.start))}
+							{f.shape === "rounded" && row("Corners", range(f.round ?? FRAME.round.start, FRAME.round.min, FRAME.round.max, 0.01, percent((f.round ?? FRAME.round.start) / FRAME.round.max), (round) => update(f.id, { round }), FRAME.round.start))}
 						</ToolGroup>
 
 						<TabGroup
@@ -381,7 +382,7 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 						<ToolGroup tone={1} title="When">
 							{row(ON_TIMELINE, <TimeRange id={f.id} start={f.start} end={f.end} total={total} clock={ruler} onChange={(patch) => update(f.id, patch)} />)}
 						</ToolGroup>
-						<FineTune note="Where the frame is, border, corners, where you are in it, background details">
+						<FineTune note="Where the frame is, border, where you are in it, background details">
 						{/* Position, then the fades, after the frame's own looks: the order every box keeps (coach 30 Nov). */}
 						<FinePart title="Where the frame is">
 							{row("Left / right", range(f.x, FRAME.move.min, FRAME.move.max, 0.005, percent(f.x), (x) => update(f.id, { x })), () => update(f.id, { x: 0.5 }))}
@@ -391,12 +392,6 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 							{row("Width", range(f.border, 0, FRAME.border.max, 1, `${f.border}px`, (border) => update(f.id, { border }), FRAME.border.start))}
 							{f.border > 0 && row("Color", swatches(BORDER_COLORS, f.borderColor, (borderColor) => update(f.id, { borderColor }), "Border color"))}
 						</FinePart>
-							{f.shape === "rounded" && (
-								<FinePart title="Corners">
-								{/* Rounded: a little round to a pill (coach 2 Dec). */}
-								{row("Corners", range(f.round ?? FRAME.round.start, FRAME.round.min, FRAME.round.max, 0.01, percent((f.round ?? FRAME.round.start) / FRAME.round.max), (round) => update(f.id, { round }), FRAME.round.start))}
-								</FinePart>
-							)}
 							<FinePart title="You in the frame">
 									{/* meX / meY: the point of you in the frame's middle. Sliding right moves you right, so it goes down. */}
 									{row("Left / right", range(1 - f.meX, 1 - FRAME.meRange.max, 1 - FRAME.meRange.min, 0.005, percent(1 - f.meX), (v) => update(f.id, { meX: Math.round((1 - v) * 1000) / 1000 })), () => update(f.id, { meX: FRAME.me.x }))}

@@ -615,6 +615,7 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 									</span>,
 								)}
 							{t.bar && t.fx !== "runLeft" && t.fx !== "runRight" && row("Bar color", swatches(EDGE_COLORS, t.barColor ?? BEHIND_BAR.color, (barColor) => updateText(t.id, { barColor }), "Bar color"))}
+							{t.bar && t.fx !== "runLeft" && t.fx !== "runRight" && row("Bar corners", range(t.barRound ?? BEHIND_BAR.round.start, BEHIND_BAR.round.min, BEHIND_BAR.round.max, 0.02, (t.barRound ?? BEHIND_BAR.round.start) <= 0 ? "Square" : `${Math.round((t.barRound ?? BEHIND_BAR.round.start) * 100)}%`, (barRound) => updateText(t.id, { barRound }), BEHIND_BAR.round.start))}
 						</ToolGroup>
 						<AppearanceCard
 							choices={(Object.keys(BEHIND_FX) as BehindFx[]).map((fx) => ({ id: fx, name: FX_BUTTONS[fx].name, note: FX_BUTTONS[fx].note, sample: (run: number) => <TextSample fx={fx} speed={t.speed} run={run} /> }))}
@@ -639,7 +640,7 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 						<ToolGroup tone={1} title="When">
 							{times(t, (patch) => updateText(t.id, patch))}
 						</ToolGroup>
-						<FineTune note="Position, line gap, align, see-through, bar edges, outline">
+						<FineTune note="Position, line gap, align, see-through, outline">
 						<FinePart title="Position">
 							{/* Running text goes right across the screen: only its height can be set. */}
 							{t.fx !== "runLeft" && t.fx !== "runRight" && row("Left / right", range(t.x ?? 0.5, 0, 1, 0.005, `${Math.round((t.x ?? 0.5) * 100)}%`, (x) => updateText(t.id, { x: x === 0.5 ? undefined : x })), () => updateText(t.id, { x: undefined }))}
@@ -663,7 +664,6 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 								)}
 							{row("Text opacity", range(t.textOpacity ?? 1, BEHIND_BAR.text.min, BEHIND_BAR.text.max, 0.05, `${Math.round((t.textOpacity ?? 1) * 100)}%`, (textOpacity) => updateText(t.id, { textOpacity: textOpacity >= 1 ? undefined : textOpacity }), 1))}
 							{t.bar && t.fx !== "runLeft" && t.fx !== "runRight" && row("Bar opacity", range(t.barOpacity ?? BEHIND_BAR.opacity.start, BEHIND_BAR.opacity.min, BEHIND_BAR.opacity.max, 0.05, `${Math.round((t.barOpacity ?? BEHIND_BAR.opacity.start) * 100)}%`, (barOpacity) => updateText(t.id, { barOpacity }), BEHIND_BAR.opacity.start))}
-							{t.bar && t.fx !== "runLeft" && t.fx !== "runRight" && row("Bar corners", range(t.barRound ?? BEHIND_BAR.round.start, BEHIND_BAR.round.min, BEHIND_BAR.round.max, 0.02, (t.barRound ?? BEHIND_BAR.round.start) <= 0 ? "Square" : `${Math.round((t.barRound ?? BEHIND_BAR.round.start) * 100)}%`, (barRound) => updateText(t.id, { barRound }), BEHIND_BAR.round.start))}
 							</FinePart>
 						<FinePart title="Stroke">
 							{row("Outline", range(t.stroke, 0, BEHIND.stroke.max, 1, `${t.stroke}px`, (stroke) => updateText(t.id, { stroke }), 8))}
