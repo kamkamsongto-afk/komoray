@@ -156,6 +156,7 @@ export default function EditPage() {
 	// graphics are older, so it asks to load again (api/edit refuses to save them over the AI's: 409).
 	const aiSeen = useRef<string | null>(null);
 	const [aiChanged, setAiChanged] = useState(false);
+	const aiRefused = useRef(false); // a save was refused because an AI changed the video: Make video says to Load again
 	const [translating, setTranslating] = useState<string | null>(null); // what the Translate menu shows while it works
 	// Whether the plan has translating (lib/plans.ts). Hidden for everyone for now (coach, 18 Nov): a separate .srt to
 	// upload by hand isn't worth its AI cost; the menu shows only once a plan turns it on. null: not known yet.
@@ -438,6 +439,7 @@ export default function EditPage() {
 							// Not tried again: it would be refused again until the video is loaded again.
 							if (res.status === 409 && data.aiChanged) {
 								setAiChanged(true);
+								aiRefused.current = true;
 								return false;
 							}
 							if (!res.ok) throw new Error(data.error ?? `server error ${res.status}`);
@@ -930,7 +932,9 @@ export default function EditPage() {
 		renderAccepted.current = false;
 		setRender({ status: "processing", ...(part && { part }), ...(sound && { sound }) });
 		try {
-			if (!(await savingRef.current)) throw new Error("Your edits could not be saved. Please try again.");
+			// Trying again can't help when an AI changed the video meanwhile (api/edit answers 409 until it is loaded again).
+			if (!(await savingRef.current))
+				throw new Error(aiRefused.current ? "Your AI changed this video since you opened it. Press Load again, then make your video" : "Your edits could not be saved. Please try again.");
 			// The preview's subtitle lines, made again from what was just saved: the video draws these, none of its own.
 			const lines = !sound && analysis && subtitle.subtitles ? linePlan(await previewLines(analysis)) : undefined;
 			const res = await fetch("/api/render", {
