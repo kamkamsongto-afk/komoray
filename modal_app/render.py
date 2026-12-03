@@ -847,7 +847,7 @@ TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, c
     "path": ("#FFFFFF", "#111111", "#A78BFA", "slide", 0, True),
     "ranked": ("#333333", "#FFFFFF", "#E1121B", "rise", 0.15, True),
 }
-HEADING = {"fit": 0.92, "size": 2, "gap": 0.4, "line": 0.06, "padX": 0.14, "padY": 0.04, "word": 0.09, "fade": 0.15, "tag": 0.35, "open": 0.3}  # HEADING in topics.ts
+HEADING = {"fit": 0.92, "most": 0.11, "least": 1.2, "size": 2, "gap": 0.4, "line": 0.06, "padX": 0.14, "padY": 0.04, "word": 0.09, "fade": 0.15, "tag": 0.35, "open": 0.3}  # HEADING in topics.ts
 HEADING_SLANT = ("Trirong", 1.734, "Trirong-Italic.ttf")  # HEADING_SLANT in topics.ts: its name, height in ems, file
 RANKED = {"row": 1.6, "gap": 0.3, "sheen": 0.07, "glint": 0.4, "edge": 0.09, "num": 0.72, "shine": {"from": 0.15, "time": 0.7, "wide": 2.2, "slant": 0.6, "solid": 0.4, "blur": 0.3}, "lit": 0.16}  # RANKED in topics.ts
 TOPIC_OLD_LAYOUTS = {"bars": "plain", "ring": "tag"}  # OLD_LAYOUTS in topics.ts: the looks' names before 2 Dec's second round
@@ -1733,14 +1733,14 @@ def heading_parts(line: str, slant: str) -> list:
     return out
 
 
-def heading_at(g: dict, at: float, whole: float, cx: float, top: float, fit: float) -> list:
+def heading_at(g: dict, at: float, whole: float, cx: float, top: float, fit: float, wide: float) -> list:
     """headingAt in topics.ts: the title's words coming in one by one, then the tag's box opening and its words."""
     title, tag = (g.get("title") or "").strip(), (g.get("tag") or "").strip()
     if not title and not tag:
         return []
     clamp = lambda v: min(1.0, max(0.0, v))
     since = at - g["start"]
-    size = g["text"] * HEADING["size"]
+    size = min(g["text"] * HEADING["size"], max(g["text"] * HEADING["least"], wide * HEADING["most"]))  # as headingAt
     tall = size * (1 + 2 * HEADING["padY"])
     out = []
     in_title = bool(title) and any(p["slant"] for p in heading_parts(title, g.get("slant")))
@@ -1869,7 +1869,7 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
         list_top = row_y(0, ts * RANKED["row"] * (1 + RANKED["gap"]), ts * RANKED["row"]) - ts * RANKED["row"] / 2
     else:
         list_top = row_y(0, rh + gap, rh) - rh / 2
-    heading = heading_at(g, at, whole, cx, list_top, width * HEADING["fit"])
+    heading = heading_at(g, at, whole, cx, list_top, width * HEADING["fit"], wide)
 
     def done():
         return {"shapes": shapes, "texts": texts, **({"heading": heading} if heading else {})}

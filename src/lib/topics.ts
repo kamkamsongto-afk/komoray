@@ -388,7 +388,7 @@ export type TopicsFrame = { shapes: TopicShape[]; texts: TopicText[]; heading?: 
 // lines, pad: round the tag's letters (shares of its size). word: seconds between the title's words coming in, fade: each
 // taking this long; tag: the tag's box starts opening this long after the title (with no title: at once), taking open, its
 // words fading in over fade after it is half open.
-export const HEADING = { fit: 0.92, size: 2, gap: 0.4, line: 0.06, padX: 0.14, padY: 0.04, word: 0.09, fade: 0.15, tag: 0.35, open: 0.3 };
+export const HEADING = { fit: 0.92, most: 0.11, least: 1.2, size: 2, gap: 0.4, line: 0.06, padX: 0.14, padY: 0.04, word: 0.09, fade: 0.15, tag: 0.35, open: 0.3 };
 // The slanted words' font (Trirong Italic, Thai and English, as libass finds it on the renderer), its height in ems.
 export const HEADING_SLANT = { name: "Trirong", em: 1.734 };
 
@@ -518,11 +518,13 @@ function listTop(g: TopicsGraphic, n: number, cy: number, ts: number, rh: number
 }
 
 // The heading at final-video second `at`: the title's words coming in one by one, then the tag's box opening and its words.
-function headingAt(g: TopicsGraphic, at: number, whole: number, cx: number, top: number, fit: number): HeadingLine[] {
+function headingAt(g: TopicsGraphic, at: number, whole: number, cx: number, top: number, fit: number, wide: number): HeadingLine[] {
 	const [title, tag] = [g.title?.trim() ?? "", g.tag?.trim() ?? ""];
 	if (!title && !tag) return [];
 	const since = at - g.start;
-	const size = g.text * HEADING.size;
+	// `most` of the list's width, but from `least` to `size` times the points' letters: always bigger than them, and never
+	// twice them when they are big already (coach 3 Dec: points at 124 px made a 248 px heading).
+	const size = Math.min(g.text * HEADING.size, Math.max(g.text * HEADING.least, wide * HEADING.most));
 	const tall = size * (1 + 2 * HEADING.padY);
 	const out: HeadingLine[] = [];
 	const inTitle = title && headingParts(title, g.slant).some((p) => p.slant);
@@ -629,7 +631,7 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 	const barColor = (i: number, on: boolean) => (on ? g.accent : mixHex(g.accent, g.color, (TOPICS.shade * i) / Math.max(1, n - 1)));
 	const litCard = mixHex(g.accent, g.color, TOPICS.tint);
 	const rowY = (i: number, step: number, tall: number) => cy - (n * tall + (n - 1) * (step - tall)) / 2 + i * step + tall / 2;
-	const heading = headingAt(g, at, whole, cx, listTop(g, n, cy, ts, rh, gap, rowY), width * HEADING.fit);
+	const heading = headingAt(g, at, whole, cx, listTop(g, n, cy, ts, rh, gap, rowY), width * HEADING.fit, wide);
 	const done = (): TopicsFrame => ({ shapes, texts, ...(heading.length && { heading }) });
 
 	if (g.layout === "pyramid" || g.layout === "funnel") {
