@@ -65,6 +65,13 @@ export type BehindText = {
 	// Added 30 Nov (coach: as a banner's): its rows start, or end, where the widest row does. The block as a whole stays
 	// in the middle of the screen. None = each row centred, as before. Running text is one row. See rowShifts.
 	align?: "left" | "right";
+	// Added 3 Dec (coach: Letters card): a bar behind the words, one for all the rows (like a banner's box), with its own colour and
+	// how solid it is (barOpacity), and how solid the letters are on their own (textOpacity), so the bar can be faint and the words
+	// clear or the other way round. None = the words alone, as before. Running text has no bar (it crosses the whole screen).
+	bar?: true;
+	barColor?: string;
+	barOpacity?: number;
+	textOpacity?: number;
 } & Fades & SubtitlePlace; // Fade in / Fade out switches (lib/fades.ts). Added 20 Nov
 
 // ghost: the letters, see-through. outline: only a line round each letter. Neither has the text's shadow or stroke.
@@ -120,6 +127,8 @@ export type Insert = {
 export type CutoutLayers = { texts: BehindText[]; inserts: Insert[] };
 export const NO_LAYERS: CutoutLayers = { texts: [], inserts: [] };
 
+// The bar's room round the words, as shares of the letters' size, and its corners. Same as BEHIND_BAR in render.py.
+export const BEHIND_BAR = { padX: 0.4, padY: 0.12, radius: 0.22, color: "#000000", opacity: { min: 0.05, max: 1, start: 0.75 }, text: { min: 0.05, max: 1 } };
 export const BEHIND = { size: { min: 80, max: 1600, start: 420 }, stroke: { max: 24 }, maxText: 200, maxLines: 5, lineGap: { min: -200, max: 160 }, maxName: 40, maxItems: 10, seconds: 3, fade: 0.25, y: 0.13 };
 // edgeFade: how much a smaller speaker's edges melt away when the customer hasn't chosen (Soft edges, Insert.soft).
 // 0 since 10 Nov: Yoshi saw the fade eat the shoulders (VID20261028143211 at 0:23) and wants a sharp cut, with a
@@ -378,6 +387,12 @@ export function readCutout(value: unknown): CutoutLayers | null {
 			...readSpeaker(t),
 			...readFront(t),
 			...((t.align === "left" || t.align === "right") && { align: t.align as "left" | "right" }),
+			...(t.bar === true && t.fx !== "runLeft" && t.fx !== "runRight" && {
+				bar: true as const,
+				barColor: typeof t.barColor === "string" && HEX.test(t.barColor) ? t.barColor.toUpperCase() : BEHIND_BAR.color,
+				barOpacity: round(num(t.barOpacity, BEHIND_BAR.opacity.min, BEHIND_BAR.opacity.max, BEHIND_BAR.opacity.start)),
+			}),
+			...(num(t.textOpacity, BEHIND_BAR.text.min, BEHIND_BAR.text.max, 1) < 1 && { textOpacity: round(num(t.textOpacity, BEHIND_BAR.text.min, BEHIND_BAR.text.max, 1)) }),
 			...readFades(t),
 			...readSubAt(t),
 		});

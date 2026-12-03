@@ -2,7 +2,7 @@
 
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Copy, Droplets, ImagePlus, Moon, Trash2, Type, User } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BACKDROP, BEHIND, BEHIND_FX, type BehindFront, type BehindFx, type BehindSpeed, type BehindText, canBeInsert, cleanBehindText, cleanInsertName, covered, type CutoutLayers, FRONT, INSERT, type Insert, insertName, keptWindows } from "@/lib/behind";
+import { BACKDROP, BEHIND, BEHIND_BAR, BEHIND_FX, type BehindFront, type BehindFx, type BehindSpeed, type BehindText, canBeInsert, cleanBehindText, cleanInsertName, covered, type CutoutLayers, FRONT, INSERT, type Insert, insertName, keptWindows } from "@/lib/behind";
 import { clock, CUTOUT_ON, type CutoutTier, newSeconds, slowSeconds, type Window } from "@/lib/cutout";
 import { EDGE_COLORS, FONTS, type FontId, TEXT_COLORS } from "@/lib/subtitle-style";
 import type { Segment } from "@/lib/timeline";
@@ -605,6 +605,21 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 									</span>,
 								)}
 							{row("Color", swatches(TEXT_COLORS, t.color, (color) => updateText(t.id, { color }), "Text color"))}
+							{/* Words alone or on a bar (BehindText bar, coach 3 Dec): one bar behind every row, its own colour and solidity; the letters' solidity is their own. */}
+							{t.fx !== "runLeft" && t.fx !== "runRight" &&
+								choiceRow(
+									"Background",
+									<span className="flex gap-1">
+										{([["Text only", false], ["With bar", true]] as const).map(([name, on]) => (
+											<button key={name} onClick={() => (Boolean(t.bar) !== on) && updateText(t.id, on ? { bar: true, barColor: t.barColor ?? BEHIND_BAR.color, barOpacity: t.barOpacity ?? BEHIND_BAR.opacity.start } : { bar: undefined, barColor: undefined, barOpacity: undefined })} aria-pressed={Boolean(t.bar) === on} className={`rounded border px-1.5 py-0.5 ${Boolean(t.bar) === on ? "border-blue-600 bg-blue-600/10" : "border-foreground/20"}`}>
+												{name}
+											</button>
+										))}
+									</span>,
+								)}
+							{t.bar && t.fx !== "runLeft" && t.fx !== "runRight" && row("Bar color", swatches(EDGE_COLORS, t.barColor ?? BEHIND_BAR.color, (barColor) => updateText(t.id, { barColor }), "Bar color"))}
+							{t.bar && t.fx !== "runLeft" && t.fx !== "runRight" && row("Bar opacity", range(t.barOpacity ?? BEHIND_BAR.opacity.start, BEHIND_BAR.opacity.min, BEHIND_BAR.opacity.max, 0.05, `${Math.round((t.barOpacity ?? BEHIND_BAR.opacity.start) * 100)}%`, (barOpacity) => updateText(t.id, { barOpacity }), BEHIND_BAR.opacity.start))}
+							{row("Text opacity", range(t.textOpacity ?? 1, BEHIND_BAR.text.min, BEHIND_BAR.text.max, 0.05, `${Math.round((t.textOpacity ?? 1) * 100)}%`, (textOpacity) => updateText(t.id, { textOpacity: textOpacity >= 1 ? undefined : textOpacity }), 1))}
 						</ToolGroup>
 						<ToolGroup tone={2} title="Stroke">
 							{row("Outline", range(t.stroke, 0, BEHIND.stroke.max, 1, `${t.stroke}px`, (stroke) => updateText(t.id, { stroke }), 8))}

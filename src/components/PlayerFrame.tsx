@@ -9,7 +9,7 @@ import { FrontOutline } from "./FrontOutline";
 import { GraphicLayer } from "./GraphicLayer";
 import { TopicsLayer } from "./TopicsLayer";
 import { type TopicsGraphic, topicsFont } from "@/lib/topics";
-import { backdropShown, behindMotion, type BehindText, type CutoutLayers, frontLook, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerLayer, speakerOnScreen, speakerTransform } from "@/lib/behind";
+import { backdropShown, BEHIND_BAR, behindMotion, type BehindText, type CutoutLayers, frontLook, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerLayer, speakerOnScreen, speakerTransform } from "@/lib/behind";
 import { BgMove } from "./BgMove";
 import { clipGain, soundOf } from "@/lib/clip-sound";
 import { type FrameMe, FRAME, frameAt, frameBackMoved, frameBackPlace, frameBackWindow, frameShown, framePicture, frameRect, shapeMask, shapePolygon } from "@/lib/frame-me";
@@ -749,6 +749,10 @@ mode === "move"
 		// A see-through second drawing is faded row by row, as the final video's separate rows are: where rows overlap
 		// (a negative Line gap) they add up there, so here too.
 		const byRow = Boolean(front) && rows.length > 1;
+		// The Letters card's bar (bar_of in render.py): one box round every row, the words keeping their own places. A left or right
+		// edge of the words stays where it was, so the box reaches past it by its room.
+		const bar = !front && t.bar ? { padX: BEHIND_BAR.padX * t.size, padY: BEHIND_BAR.padY * t.size, radius: BEHIND_BAR.radius * t.size } : null;
+		const barRgb = bar ? [1, 3, 5].map((i) => parseInt((t.barColor ?? BEHIND_BAR.color).slice(i, i + 2), 16)).join(",") : "";
 		return behindMotion(t, outTime, W, H).map((pose, k) => {
 			const key = `${t.id}-${front ? "front-" : ""}${k}`;
 			if (front?.kind === "outline")
@@ -771,9 +775,17 @@ mode === "move"
 						color: t.color,
 						textShadow: front ? "none" : roundOutline(t.stroke, t.strokeColor),
 						opacity: front ? (byRow ? 1 : pose.opacity * front.strength) : pose.opacity,
+						...(bar && {
+							background: `rgba(${barRgb},${t.barOpacity ?? BEHIND_BAR.opacity.start})`,
+							padding: `${bar.padY}px ${bar.padX}px`,
+							borderRadius: bar.radius,
+							marginLeft: pose.align === "left" ? -bar.padX : pose.align === "right" ? bar.padX : undefined,
+						}),
 					}}
 				>
-					{byRow
+					{!front && t.textOpacity !== undefined ? (
+						<div style={{ opacity: t.textOpacity }}>{words}</div>
+					) : byRow
 						? rows.map((row, r) => (
 								<div key={r} style={{ height: rowStep, opacity: pose.opacity * (front?.strength ?? 1) }}>
 									{row}

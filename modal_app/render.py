@@ -2053,6 +2053,24 @@ def behind_motion(b: dict, t: float, width: int, height: int) -> list[dict]:
     return [pose(p, y + 40 * (1 - p))]
 
 
+BEHIND_BAR = {"padX": 0.4, "padY": 0.12, "radius": 0.22, "color": "#000000", "opacity": {"min": 0.05, "max": 1, "start": 0.75}, "text": {"min": 0.05, "max": 1}}  # BEHIND_BAR in behind.ts
+
+
+def bar_of(b: dict) -> dict | None:
+    """A text's bar (the Letters card's With bar, readCutout in behind.ts), or None: its colour and how solid it is."""
+    if b.get("bar") is not True or b.get("fx") in ("runLeft", "runRight"):
+        return None
+    lo, hi = BEHIND_BAR["opacity"]["min"], BEHIND_BAR["opacity"]["max"]
+    solid = b.get("barOpacity")
+    return {"colour": ass_colour(str(b.get("barColor") or BEHIND_BAR["color"])), "opacity": min(hi, max(lo, float(BEHIND_BAR["opacity"]["start"] if solid is None else solid)))}
+
+
+def text_solid(b: dict) -> float:
+    """How solid a text's letters are on their own (textOpacity in behind.ts), 1 when not set."""
+    v = b.get("textOpacity")
+    return 1.0 if v is None else min(BEHIND_BAR["text"]["max"], max(BEHIND_BAR["text"]["min"], float(v)))
+
+
 FRONT_STRENGTH = {"min": 0.1, "max": 0.9, "ghost": 0.35, "outline": 0.75}  # FRONT in behind.ts
 FRONT_LINE = {"min": 1, "max": 16, "start": 4}
 
@@ -2105,6 +2123,14 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
         if len(rows) > 1 and b.get("align") in ("left", "right"):
             half = max(text_width(row, shown, int(b["size"])) for row in rows) / 2
             edge = (-half, 4) if b["align"] == "left" else (half, 6)
+        # The bar: one box behind every row, as wide as the widest row plus room each side, as tall as the rows (the preview: the
+        # text's own box with padding). Its middle is the rows' middle, so it moves and scales with them.
+        bar = None if front else bar_of(b)
+        solid_text = text_solid(b)
+        if bar:
+            bar_w = max(text_width(row, shown, int(b["size"])) for row in rows) + 2 * BEHIND_BAR["padX"] * float(b["size"])
+            bar_h = len(rows) * row_step + 2 * BEHIND_BAR["padY"] * float(b["size"])
+            bar_box = rounded_box(bar_w, bar_h, BEHIND_BAR["radius"] * float(b["size"]))
         look = f"\\fn{font}\\fs{int(b['size'])}\\1c{ass_colour(b.get('color', '#FFFFFF'))}\\3c{ass_colour(b.get('strokeColor', '#000000'))}\\bord{stroke}\\shad2\\4c&H000000&"
         if again:
             # In front: the letters alone, or only a line round them in their colour (libass leaves the inside of an
@@ -2119,12 +2145,17 @@ def build_behind(texts: list[dict], shape: str = "9:16", style: dict | None = No
                 x = pose["x"]
                 if edge:
                     x, an = x + edge[0] * pose["sx"], edge[1]
+                if bar:
+                    events.append(
+                        f"Dialogue: 0,{ass_time(f / FPS)},{ass_time((f + 1) / FPS)},Behind,,0,0,0,,"
+                        f"{{\\an5\\pos({pose['x']:.1f},{pose['y']:.1f})\\fscx{pose['sx'] * 100:.2f}\\fscy{pose['sy'] * 100:.2f}\\bord0\\shad0\\1c{bar['colour']}\\1a{alpha_of(bar['opacity'] * pose['opacity'])}\\p1}}{bar_box}{{\\p0}}"
+                    )
                 for r, row in enumerate(rows):
                     y = pose["y"] + ((r - (len(rows) - 1) / 2) * row_step + shift) * pose["sy"]
                     # The soft shadow under the letters, as in the preview (roundOutline in PlayerFrame): 40% black.
                     tags = (
                         f"\\an{an}\\pos({x:.1f},{y:.1f})\\fscx{pose['sx'] * 100:.2f}\\fscy{pose['sy'] * 100:.2f}"
-                        f"\\alpha{alpha_of(pose['opacity'])}\\4a{alpha_of(0.4 * pose['opacity'])}"
+                        f"\\alpha{alpha_of(pose['opacity'] * solid_text)}\\4a{alpha_of(0.4 * pose['opacity'] * solid_text)}"
                     )
                     if again:
                         solid = alpha_of(pose["opacity"] * again["strength"])

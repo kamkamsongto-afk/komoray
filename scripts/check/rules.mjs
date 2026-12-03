@@ -86,7 +86,7 @@ survives("Cutout picture or clip", "src/lib/behind.ts", "Insert", {
 }, (x) => behind.readCutout({ texts: [], inserts: [x] })?.inserts[0]);
 
 survives("Cutout text", "src/lib/behind.ts", "BehindText", {
-	id: "a", text: "WOW", start: 1, end: 4, font: "kanit", size: 200, color: "#FFE600", stroke: 6, strokeColor: "#FF3B30", fx: "pulse", speed: "fast", y: 0.4, lineGap: 10, dim: 0.3, blur: 8, speakerScale: 0.5, speakerX: 0.3, speakerLift: 0.1, soft: 0.1, front: "outline", frontStrength: 0.5, frontLine: 6, align: "left", x: 0.25, ...FADES,
+	id: "a", text: "WOW", start: 1, end: 4, font: "kanit", size: 200, color: "#FFE600", stroke: 6, strokeColor: "#FF3B30", fx: "pulse", speed: "fast", y: 0.4, lineGap: 10, dim: 0.3, blur: 8, speakerScale: 0.5, speakerX: 0.3, speakerLift: 0.1, soft: 0.1, front: "outline", frontStrength: 0.5, frontLine: 6, align: "left", x: 0.25, bar: true, barColor: "#112233", barOpacity: 0.4, textOpacity: 0.6, ...FADES,
 }, (x) => behind.readCutout({ texts: [x], inserts: [] })?.texts[0], ["ownFont"]);
 
 // A text with a font of one's own (from 25 Nov, once the type has the field).
