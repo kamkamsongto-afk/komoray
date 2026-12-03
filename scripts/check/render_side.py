@@ -436,6 +436,7 @@ def lines(cases):
 def topics(cases):
     """topics_frame on each asked frame, and topics_events written without fail."""
     out = []
+    r.font_width = lambda face, text, size: len(text) * size * 0.5  # only a heading's tag box needs it (and uharfbuzz)
     for c in cases:
         g = r.read_graphic(c["graphic"])
         events = r.graphic_events([c["graphic"]], c["width"], c["height"])

@@ -189,6 +189,24 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 
 				<TransitionCard item={g} onChange={(patch) => update(g.id, patch)} />
 
+				{/* Heading over the list (coach 3 Dec, like Kallaway's "The 6 Metrics That / Matter For Views"). Empty: none. */}
+				<ToolGroup tone={2} title="Heading">
+					<div className="flex flex-col gap-1">
+						<label className="flex items-center gap-2 text-xs text-foreground/70">
+							<span className="w-14 shrink-0">Title</span>
+							<input value={g.title ?? ""} maxLength={TOPICS.maxText} placeholder="The 6 things that" title="A white line over the list. Empty: none" onChange={(e) => update(g.id, { title: cleanTopic(e.target.value) || undefined })} className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
+						</label>
+						<label className="flex items-center gap-2 text-xs text-foreground/70">
+							<span className="w-14 shrink-0">Red tag</span>
+							<input value={g.tag ?? ""} maxLength={TOPICS.maxText} placeholder="Matter for views" title="A line on a box in the Now color, under the title. Empty: none" onChange={(e) => update(g.id, { tag: cleanTopic(e.target.value) || undefined })} className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
+						</label>
+						<label className="flex items-center gap-2 text-xs text-foreground/70">
+							<span className="w-14 shrink-0">Slanted</span>
+							<input value={g.slant ?? ""} maxLength={TOPICS.maxCue} placeholder="views" title="Words of the title or tag drawn slanted, like handwriting in a magazine" onChange={(e) => update(g.id, { slant: cleanCue(e.target.value) || undefined })} className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-0.5 text-sm" />
+						</label>
+					</div>
+				</ToolGroup>
+
 				<ToolGroup tone={3} title={`Points (${g.topics.length} of ${TOPICS.max})`}>
 					{g.topics.map((t, i) => (
 						<div key={i} className="flex items-center gap-1.5">

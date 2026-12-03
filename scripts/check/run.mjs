@@ -282,7 +282,7 @@ cases.topics = many(160, (k) => {
 	const n = 1 + Math.floor(random() * 10);
 	const topics = many(n, (i) => pick(["Hook", "ข้อแรก สำคัญที่สุด", "Price {x}", "  ", "A much longer point to read", `Point ${i + 1}`]));
 	const reveals = random() < 0.3 ? undefined : many(n, (i) => ms(start + ((end - start) * (i + random() * 0.5)) / (n + 1)));
-	const g = { id: "t", kind: "topics", start, end, layout: layouts[k % layouts.length], motion: pick(Object.keys(topicsLib.TOPIC_MOTIONS)), topics, round: pick([0, 0.35, 1, undefined]), numbers: pick([true, false, undefined]), order: pick(["top", "bottom"]), when: pick(["said", "all", "even", "word"]), x: ms(between(0.1, 0.9)), y: ms(between(0.1, 0.9)), size: pick([0.4, 0.7, 1]), text: pick([24, 46, 90, 140]), color: "#FFFFFF", ink: "#111111", accent: pick(["#FFE600", "#FF4D8D"]), dim: random() < 0.7, ...(random() < 0.3 && { fadeIn: false }), ...(random() < 0.3 && { fadeOut: false }), ...(reveals && { reveals }), ...(k % 3 === 0 && { glow: true }) };
+	const g = { id: "t", kind: "topics", start, end, layout: layouts[k % layouts.length], motion: pick(Object.keys(topicsLib.TOPIC_MOTIONS)), topics, round: pick([0, 0.35, 1, undefined]), numbers: pick([true, false, undefined]), order: pick(["top", "bottom"]), when: pick(["said", "all", "even", "word"]), x: ms(between(0.1, 0.9)), y: ms(between(0.1, 0.9)), size: pick([0.4, 0.7, 1]), text: pick([24, 46, 90, 140]), color: "#FFFFFF", ink: "#111111", accent: pick(["#FFE600", "#FF4D8D"]), dim: random() < 0.7, ...(random() < 0.3 && { fadeIn: false }), ...(random() < 0.3 && { fadeOut: false }), ...(reveals && { reveals }), ...(k % 3 === 0 && { glow: true }), ...(k % 4 === 1 && { title: pick(["The 6 Metrics That", "หัวข้อ  สำคัญ ที่สุด", "", "Views Views"]), tag: pick(["Matter For Views", "ต้อง รู้", "", "  "]), slant: pick(["Views", "views", "สำคัญ", "", "nothing", " For "]) }) };
 	const frames = [...many(8, (i) => Math.floor((start + ((end - start) * i) / 7) * FPS)), ...(reveals ?? []).flatMap((r) => [Math.ceil(r * FPS), Math.ceil(r * FPS) + 1, Math.ceil(r * FPS) + 3, Math.ceil(r * FPS) + 5, Math.ceil(r * FPS) + 9, Math.ceil(r * FPS) + 17])];
 	return { graphic: g, width, height, frames };
 });
@@ -500,7 +500,9 @@ const web = {
 		const drawn = g && { ...g, ...(c.graphic.reveals && { reveals: c.graphic.reveals }) };
 		const frames = c.frames.map((f) => (drawn ? topicsLib.topicsFrame(drawn, f / FPS, c.width, c.height) : null));
 		// Each frame's shapes in drawing order, as the subtitle file must have them (render_side.py).
-		const order = frames.map((f) => (f ? f.shapes.filter((s) => Math.round((1 - s.opacity) * 255) < 255).map((s) => s.color.slice(1).toUpperCase()) : []));
+		// A heading's tag box is drawn there as a shape too, after the list's own (topics_events).
+		const box = (f) => (f.heading ?? []).filter((h) => h.box && h.box.open > 0 && Math.round((1 - h.box.opacity) * 255) < 255).map((h) => h.box.color.slice(1).toUpperCase());
+		const order = frames.map((f) => (f ? [...f.shapes.filter((s) => Math.round((1 - s.opacity) * 255) < 255).map((s) => s.color.slice(1).toUpperCase()), ...box(f)] : []));
 		return { frames, order };
 	},
 	draws: (c) => ({

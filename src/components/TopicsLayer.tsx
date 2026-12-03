@@ -2,7 +2,7 @@
 
 import { svgPath } from "@/lib/graphic-shapes";
 import type { Graphic } from "@/lib/graphics";
-import { GLOW_SIGMA, TOPICS, topicLetters, type TopicsGraphic, topicsFrame, typedCount, typedLetter } from "@/lib/topics";
+import { GLOW_SIGMA, HEADING_SLANT, type HeadingLine, TOPICS, topicLetters, type TopicsGraphic, topicsFrame, typedCount, typedLetter } from "@/lib/topics";
 
 type Face = { family: string; weight: number; em: number };
 
@@ -10,7 +10,8 @@ type Face = { family: string; weight: number; em: number };
 // lines, over the banners; every list's shapes first, then every list's letters (two layers there). Letters as Cutout's
 // text is drawn (a row as tall as its size, its middle on the place), so they sit where libass puts them (middle_shift);
 // each list in its own font (face), stretched (sx, sy) and cut (clip, Unroll) as \fscx, \fscy and \clip do there.
-export function TopicsLayer({ graphics, time, width, height, face }: { graphics: Graphic[]; time: number; width: number; height: number; face: (g: TopicsGraphic) => Face }) {
+// slant: the family a heading's slanted words are drawn in (HEADING_SLANT, Trirong Italic loaded by PlayerFrame).
+export function TopicsLayer({ graphics, time, width, height, face, slant }: { graphics: Graphic[]; time: number; width: number; height: number; face: (g: TopicsGraphic) => Face; slant: string }) {
 	const frames = graphics.filter((g): g is TopicsGraphic => g.kind === "topics").map((g) => ({ id: g.id, face: face(g), ...topicsFrame(g, time, width, height) }));
 	if (!frames.some((f) => f.shapes.length || f.texts.length)) return null;
 	return (
@@ -32,6 +33,7 @@ export function TopicsLayer({ graphics, time, width, height, face }: { graphics:
 					),
 				)}
 			</svg>
+			{frames.flatMap((f) => (f.heading ?? []).map((h) => <Heading key={`${f.id}-h-${h.id}`} line={h} face={f.face} slant={slant} />))}
 			{frames.flatMap((f) =>
 				f.texts.map((t) => {
 					const letters = (
@@ -65,6 +67,37 @@ export function TopicsLayer({ graphics, time, width, height, face }: { graphics:
 					);
 				}),
 			)}
+		</div>
+	);
+}
+
+// A heading line (headingAt): centred on its place, its words in the list's font and the slanted ones in Trirong Italic,
+// each as big as libass draws them (s: the font's full height); the tag's box round the letters (padX / padY of its size),
+// opened from the left. render.py measures the letters to draw the same box (topics_events).
+function Heading({ line, face, slant }: { line: HeadingLine; face: Face; slant: string }) {
+	const { size, box } = line;
+	return (
+		<div
+			style={{
+				position: "absolute",
+				left: line.x,
+				top: line.y,
+				transform: "translate(-50%, -50%)",
+				whiteSpace: "pre",
+				fontFamily: face.family,
+				fontWeight: face.weight,
+				fontSize: size / face.em,
+				lineHeight: `${size}px`,
+				color: line.color,
+				padding: box ? `${box.padY * size}px ${box.padX * size}px` : 0,
+			}}
+		>
+			{box && <div style={{ position: "absolute", inset: 0, background: box.color, opacity: box.opacity, clipPath: `inset(0 ${(1 - box.open) * 100}% 0 0)` }} />}
+			{line.parts.map((p, k) => (
+				<span key={k} style={{ position: "relative", opacity: p.opacity, ...(p.slant && { fontFamily: slant, fontStyle: "italic", fontWeight: 400, fontSize: size / HEADING_SLANT.em }) }}>
+					{p.text}
+				</span>
+			))}
 		</div>
 	);
 }
