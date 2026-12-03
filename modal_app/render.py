@@ -820,7 +820,7 @@ MAX_GRAPHICS = 20
 # Topics lists (src/lib/topics.ts): over the banners, under the arrows and lines. Every list's shapes on one layer and
 # every list's letters on the next, as TopicsLayer draws them in the preview.
 TOPICS_LAYER = 44
-TOPICS = {"max": 10, "maxText": 40, "maxCue": 24, "size": (0.4, 1), "text": (24, 200), "enter": 0.4, "fade": 0.25, "all": 0.08, "jelly": 0.75, "flash": 0.3, "shade": 0.7, "tint": 0.6}
+TOPICS = {"max": 10, "maxText": 40, "maxCue": 24, "size": (0.4, 1), "text": (24, 200), "enter": 0.4, "fade": 0.25, "all": 0.08, "jelly": 0.75, "flash": 0.3, "shade": 0.7, "tint": 0.6, "type": {"letter": 0.035, "most": 0.9, "fade": 0.08, "lag": 0.1}, "glow": {"blur": 0.6, "solid": 1}}
 TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, corners, numbers) each look starts with
     "cards": ("#FFFFFF", "#111111", "#FFE600", "pop", 0.6, True),
     "plain": ("#FFFFFF", "#111111", "#2F80ED", "slide", 0.3, False),
@@ -830,7 +830,7 @@ TOPIC_LAYOUTS = {  # TOPIC_LAYOUTS in topics.ts: (colour, ink, accent, motion, c
     "path": ("#FFFFFF", "#111111", "#A78BFA", "slide", 0, True),
 }
 TOPIC_OLD_LAYOUTS = {"bars": "plain", "ring": "tag"}  # OLD_LAYOUTS in topics.ts: the looks' names before 2 Dec's second round
-TOPIC_MOTIONS = ("pop", "slide", "rise", "board", "turn", "unroll", "flash", "jelly")
+TOPIC_MOTIONS = ("pop", "slide", "rise", "board", "turn", "unroll", "flash", "jelly", "type")
 TOPIC_ROUND, TOPIC_CIRCLE = 6, 32  # corners: ROUND and CIRCLE in topics.ts
 LINE = {"thick": (2, 120), "opacity": (0.2, 1)}  # LINE in graphics.ts
 LINE_STYLES = ("marker", "marker-chisel", "marker-highlight", "marker-double", "pencil-2b", "pencil-ee", "pencil-sketch", "pencil-crayon", "solid", "nib", "dash-square", "dash-round")
@@ -1175,6 +1175,7 @@ def read_graphic(g) -> dict | None:
             # topicsFont: a built-in font by its id, else its own one (Kanit where its file isn't here, topics_events).
             "font": g.get("font") if g.get("font") in FONTS else "own" if g.get("font") == "own" and own else "kanit", "ownFont": own,
             "fadeIn": g.get("fadeIn"), "fadeOut": g.get("fadeOut"),
+            "glow": g.get("glow") is True,
         }
         reveals = g.get("reveals")
         ok = isinstance(reveals, list) and len(reveals) == len(topics) and all(not isinstance(t, bool) and isinstance(t, (int, float)) and math.isfinite(t) for t in reveals)
@@ -1643,6 +1644,25 @@ def _left_of(points: list, cut: float) -> list:
     return out
 
 
+TOPIC_MARK = re.compile("[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E\u0300-\u036F\u200D\uFE0F]")  # MARK in topics.ts
+
+
+def topic_letters(text: str) -> list[str]:
+    """topicLetters in topics.ts: the letters of a text as typed in, a Thai mark (or accent, joiner) kept with the one before."""
+    out: list[str] = []
+    for c in text:
+        if out and (TOPIC_MARK.match(c) or out[-1].endswith("\u200D")):
+            out[-1] += c
+        else:
+            out.append(c)
+    return out
+
+
+def typed_letter(type_: tuple, k: int) -> float:
+    """typedLetter in topics.ts: how solid letter k of a text being typed in is."""
+    return min(1.0, max(0.0, (type_[0] - k * type_[1]) / TOPICS["type"]["fade"]))
+
+
 def _topic_arrival(motion: str, since: float, width: int, height: int) -> dict:
     """arrival in topics.ts."""
     clamp = lambda v: min(1.0, max(0.0, v))
@@ -1661,6 +1681,8 @@ def _topic_arrival(motion: str, since: float, width: int, height: int) -> dict:
         return {**pose, "sx": math.sin((math.pi / 2) * q)}
     if motion == "unroll":
         return {**pose, "roll": q}
+    if motion == "type":  # the letters and the card are worked out in topics_frame; here only how long since
+        return {**pose, "typing": since}
     if motion == "flash":  # once, bright white, fading to its own colours
         return {**pose, "flash": 1 - clamp(since / TOPICS["flash"])}
     if motion == "jelly":
@@ -1723,6 +1745,11 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
                 shapes[k] = {**shapes[k], "color": mix_hex(shapes[k]["color"], "#FFFFFF", a["flash"])}
             for k in range(t0, len(texts)):
                 texts[k] = {**texts[k], "color": mix_hex(texts[k]["color"], "#FFFFFF", a["flash"])}
+        if a.get("typing") is not None:
+            type_in(a["typing"], s0, t0)
+        if g.get("glow") and i == lit and len(shapes) > s0:  # a soft copy of the point's first shape under it (Glow)
+            main = shapes[s0]
+            shapes.insert(s0, {"id": f"glow{i}", "points": main["points"], "color": g["accent"], "opacity": main["opacity"] * TOPICS["glow"]["solid"], "blur": rh * TOPICS["glow"]["blur"]})
         mine = shapes[s0:]
         if a["roll"] >= 1 or not mine:
             return
@@ -1735,6 +1762,24 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
             texts[k] = {**texts[k], "clip": (x0, cut)}
         tall = y1 - y0
         shape(f"roll{i}", _round_rect(cut, (y0 + y1) / 2, max(4, tall * 0.14), tall * 1.1, max(2, tall * 0.07)), mine[0]["color"], a["opacity"])
+
+    def type_in(since, s0, t0):
+        """typeIn in topics.ts: each text typed letter by letter, the point's shapes opening behind them a moment later."""
+        longest = 0.05
+        for k in range(t0, len(texts)):
+            count = len(topic_letters(texts[k]["text"]))
+            whole = min(TOPICS["type"]["most"], TOPICS["type"]["letter"] * count)
+            longest = max(longest, whole)
+            if since < whole + TOPICS["type"]["fade"]:
+                texts[k] = {**texts[k], "type": (since, whole / max(1, count))}
+        p = min(1.0, max(0.0, (since - TOPICS["type"]["lag"]) / longest))
+        opened = 1 - (1 - p) ** 3
+        mine = shapes[s0:]
+        if opened >= 1 or not mine:
+            return
+        xs = [x for s in mine for x, _ in s["points"]]
+        cut = min(xs) + (max(xs) - min(xs)) * opened
+        shapes[s0:] = [c for c in ({**s, "points": _left_of(s["points"], cut)} for s in mine) if len(c["points"]) >= 3]
 
     def numbered(i):
         return f"{i + 1}. {g['topics'][i]}" if g["numbers"] else g["topics"][i]
@@ -1839,6 +1884,19 @@ def topics_frame(g: dict, t: float, width: int, height: int) -> dict:
     return {"shapes": shapes, "texts": texts}
 
 
+def typed_text(words: str, byte: int, typed: tuple) -> str:
+    """A text being typed in (Type in): every letter written (so the row sits where it will), each as solid as typed_letter
+    says, times the whole text's own (byte), as the preview's letters are."""
+    out, last = [], None
+    for k, c in enumerate(topic_letters(words)):
+        a = round(255 - (255 - byte) * typed_letter(typed, k))
+        if a != last:
+            out.append(f"{{\\alpha&H{a:02X}&}}")
+            last = a
+        out.append(ass_text(c))
+    return "".join(out)
+
+
 def topics_events(lists: list, width: int, height: int, style: dict | None = None) -> list[str]:
     """Every Topics list, frame by frame as topics_frame has it: one event for each stretch of frames on which a part
     looks the same, so a list that stands still is a few events. Shapes on TOPICS_LAYER, letters on the next one, each
@@ -1872,14 +1930,14 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
         def close(key, first, look, f):
             kind, body = look
             if kind == "shape":
-                points, colour, byte = body
+                points, colour, byte, blur = body
                 left = min(x for x, _ in points)
                 top = min(y for _, y in points)
                 path = "m " + " l ".join(f"{round((x - left) * 8)} {round((y - top) * 8)}" for x, y in points)
                 alpha = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
-                events.append((TOPICS_LAYER, number, key, first, f"Dialogue: {TOPICS_LAYER},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0\\bord0\\1c{ass_colour(colour)}\\pos({left:.2f},{top:.2f}){alpha}\\p4}}{path}{{\\p0}}"))
+                events.append((TOPICS_LAYER, number, key, first, f"Dialogue: {TOPICS_LAYER},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,{{\\an7\\shad0\\bord0\\1c{ass_colour(colour)}\\pos({left:.2f},{top:.2f}){alpha}{f'\\blur{blur:.2f}' if blur else ''}\\p4}}{path}{{\\p0}}"))
             else:
-                words, x, y, size, sx, sy, colour, byte, anchor, clip = body
+                words, x, y, size, sx, sy, colour, byte, anchor, clip, typed = body
                 shift = middle_shift(face, size, size) * sy
                 alpha = "" if byte == 0 else f"\\alpha&H{byte:02X}&"
                 an = 5 if anchor == "center" else 4
@@ -1887,7 +1945,7 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
                 events.append((TOPICS_LAYER + 1, number, key, first,
                     f"Dialogue: {TOPICS_LAYER + 1},{frame_edge(first)},{frame_edge(f)},Banner,,0,0,0,,"
                     f"{{\\an{an}{NO_WRAP}\\pos({x:.2f},{y + shift:.2f})\\fn{name}\\fs{size:.2f}\\fscx{sx * 100:.2f}\\fscy{sy * 100:.2f}"
-                    f"\\1c{ass_colour(colour)}\\bord0\\shad0{alpha}{cut}}}{ass_text(words)}"
+                    f"\\1c{ass_colour(colour)}\\bord0\\shad0{alpha}{cut}}}{typed_text(words, byte, typed) if typed else ass_text(words)}"
                 ))
 
         first, last = math.ceil(g["start"] * FPS - 1e-6), math.ceil(g["end"] * FPS - 1e-6)
@@ -1898,12 +1956,12 @@ def topics_events(lists: list, width: int, height: int, style: dict | None = Non
                 for s in frame["shapes"]:
                     byte = round((1 - s["opacity"]) * 255)
                     if byte < 255:
-                        now["s:" + s["id"]] = ("shape", (tuple((round(x, 2), round(y, 2)) for x, y in s["points"]), s["color"], byte))
+                        now["s:" + s["id"]] = ("shape", (tuple((round(x, 2), round(y, 2)) for x, y in s["points"]), s["color"], byte, round(s.get("blur") or 0, 2)))
                 for t in frame["texts"]:
                     byte = round((1 - t["opacity"]) * 255)
                     if byte < 255:
                         clip = t.get("clip")
-                        now["t:" + t["id"]] = ("text", (t["text"], round(t["x"], 2), round(t["y"], 2), round(t["size"], 2), round(t["sx"], 4), round(t["sy"], 4), t["color"], byte, t["anchor"], None if clip is None else (round(clip[0], 2), round(clip[1], 2))))
+                        now["t:" + t["id"]] = ("text", (t["text"], round(t["x"], 2), round(t["y"], 2), round(t["size"], 2), round(t["sx"], 4), round(t["sy"], 4), t["color"], byte, t["anchor"], None if clip is None else (round(clip[0], 2), round(clip[1], 2)), t.get("type")))
             seen(list(now))
             for key in list(runs):
                 if now.get(key) != runs[key][1]:

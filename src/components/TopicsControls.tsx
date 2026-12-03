@@ -183,6 +183,7 @@ export function TopicsControls({ graphics, onChange, now, total, focus, fresh, o
 				>
 					<span className="text-xs text-foreground/70">
 						<Switch on={g.dim} label="The ones before fade back" onChange={(dim) => update(g.id, { dim })} />
+						<Switch on={Boolean(g.glow)} label="Glow on the one being talked about" onChange={(glow) => update(g.id, { glow: glow ? true : undefined })} />
 					</span>
 				</AppearanceCard>
 

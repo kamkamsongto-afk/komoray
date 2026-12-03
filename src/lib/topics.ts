@@ -14,7 +14,7 @@ import { FPS, type Segment, toOutSeconds } from "./timeline";
 // asked) and Circle became Tag (square cards, a shaded bar down the left edge, the right end cut at 45°). Saved lists
 // with the old names are read as the new looks (readTopics).
 export type TopicLayout = "cards" | "plain" | "pyramid" | "funnel" | "tag" | "path";
-export type TopicMotion = "pop" | "slide" | "rise" | "board" | "turn" | "unroll" | "flash" | "jelly";
+export type TopicMotion = "pop" | "slide" | "rise" | "board" | "turn" | "unroll" | "flash" | "jelly" | "type";
 // all: every point almost at once, all staying. word: when the words typed in `cue` are said, then a number.
 export type TopicTiming = "all" | "said" | "even" | "word";
 export type TopicOrder = "top" | "bottom";
@@ -38,13 +38,16 @@ export const TOPIC_MOTIONS: Record<TopicMotion, { name: string; note: string }> 
 	unroll: { name: "Unroll", note: "Unrolls from the left like a paper scroll" },
 	flash: { name: "Flash", note: "Comes in with one bright white flash" },
 	jelly: { name: "Jelly", note: "Wobbles in like jelly" },
+	type: { name: "Type in", note: "Typed in letter by letter, its card racing in behind" },
 };
 
 // Same as TOPICS in render.py. enter: seconds a point takes to come in. lead: it starts this long before the number is
 // said, so it has landed as it is heard. text: px of the topic's letters (coach: up to 200 since 3 Dec). jelly: seconds it wobbles.
-// flash: seconds the white flash takes to fade. shade: how far toward the card's colour the last point's bar is. tint:
+// type (Type in, coach 3 Dec "like Kallaway"): seconds a letter starts after the one before, the most a whole point
+// takes, how long each letter fades in, and how far behind the letters its card starts. glow: the lit point's glow, its
+// blur (a share of a row) and how strong. flash: seconds the white flash takes to fade. shade: how far toward the card's colour the last point's bar is. tint:
 // how far toward it a lit Plain or Tag card is.
-export const TOPICS = { max: 10, maxText: 40, maxCue: 24, size: { min: 0.4, max: 1 }, text: { min: 24, max: 200 }, enter: 0.4, fade: 0.25, lead: 0.1, all: 0.08, jelly: 0.75, flash: 0.3, shade: 0.7, tint: 0.6 };
+export const TOPICS = { max: 10, maxText: 40, maxCue: 24, size: { min: 0.4, max: 1 }, text: { min: 24, max: 200 }, enter: 0.4, fade: 0.25, lead: 0.1, all: 0.08, jelly: 0.75, flash: 0.3, shade: 0.7, tint: 0.6, type: { letter: 0.035, most: 0.9, fade: 0.08, lag: 0.1 }, glow: { blur: 0.6, solid: 1 } };
 
 // start / end: its strip. x / y: its middle, shares of the video. size: its width, share of the video's width.
 // color: the shapes; ink: letters on them; accent: the point being talked about. dim: the ones before it fade back.
@@ -77,6 +80,7 @@ export type TopicsGraphic = {
 	font?: FontId | "own";
 	ownFont?: OwnFont;
 	reveals?: number[];
+	glow?: true; // the point being talked about glows in the Now colour (coach 3 Dec); none = no glow, as lists made before
 } & Fades;
 
 export const newTopics = (start: number, end: number, layout: TopicLayout = "cards"): TopicsGraphic => {
@@ -135,6 +139,7 @@ export function readTopics(raw: Record<string, unknown>, shared: { id: string; s
 		...(Array.isArray(raw.cues) && { cues: topics.map((_, i) => cleanCue((raw.cues as unknown[])[i])) }),
 		...(typeof raw.name === "string" && raw.name.trim() && { name: raw.name.replace(/[\n\r\t]/g, " ").trim().slice(0, 40) }),
 		...(font && { font: font.font, ...(font.ownFont && { ownFont: font.ownFont }) }),
+		...(raw.glow === true && { glow: true as const }),
 		...readFades(raw),
 	};
 }
@@ -340,9 +345,11 @@ export function roomFrames<F extends { id: string; start: number; end: number }>
 
 // ---- what is on a frame ----
 
-export type TopicShape = { id: string; points: Point[]; color: string; opacity: number };
+// blur: drawn soft, px (Glow: libass \blur there, here a Gaussian of GLOW_SIGMA times it).
+export type TopicShape = { id: string; points: Point[]; color: string; opacity: number; blur?: number };
 // sx / sy: how much wider and taller than its size it is drawn (about x, y). clip: only from x0 to x1 shows (Unroll).
-export type TopicText = { id: string; text: string; x: number; y: number; size: number; sx: number; sy: number; color: string; opacity: number; anchor: "center" | "left"; clip?: [number, number] };
+// type: being typed in (Type in): [seconds since it started, seconds between letters]; letter k is typedLetter solid.
+export type TopicText = { id: string; text: string; x: number; y: number; size: number; sx: number; sy: number; color: string; opacity: number; anchor: "center" | "left"; clip?: [number, number]; type?: [number, number] };
 export type TopicsFrame = { shapes: TopicShape[]; texts: TopicText[] };
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
@@ -393,7 +400,23 @@ function leftOf(points: Point[], cut: number): Point[] {
 	return out;
 }
 
-type Pose = { sx: number; sy: number; dx: number; dy: number; opacity: number; grow: number; roll: number; flash: number };
+// The letters of a text as typed in: one per character, a Thai vowel or tone mark (or an accent, a joiner) kept with the
+// letter before it, so no mark is ever shown alone. Same as topic_letters in render.py.
+const MARK = /[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E\u0300-\u036F\u200D\uFE0F]/;
+export function topicLetters(text: string): string[] {
+	const out: string[] = [];
+	for (const c of Array.from(text)) {
+		if (out.length && (MARK.test(c) || out[out.length - 1].endsWith("\u200D"))) out[out.length - 1] += c;
+		else out.push(c);
+	}
+	return out;
+}
+// How solid letter k of a typed text is (TopicText type), 0..1. Same as typed_letter in render.py.
+export const typedLetter = (type: [number, number], k: number) => clamp((type[0] - k * type[1]) / TOPICS.type.fade, 0, 1);
+// The preview's Gaussian sigma for a libass \blur of 1. Not yet measured against libass on the staging renderer.
+export const GLOW_SIGMA = 0.42;
+
+type Pose = { sx: number; sy: number; dx: number; dy: number; opacity: number; grow: number; roll: number; flash: number; typing?: number };
 // How a point stands `since` seconds after it came in: grown (sx, sy about its middle), moved, how solid, and how much
 // of it has unrolled (roll, 1 = all).
 function arrival(motion: TopicMotion, since: number, width: number, height: number): Pose {
@@ -409,6 +432,8 @@ function arrival(motion: TopicMotion, since: number, width: number, height: numb
 	if (motion === "board") return { sx: 1, sy: Math.abs(Math.cos(1.5 * Math.PI * (1 - q))), dx: 0, dy: 0, opacity: quick, grow: q, roll: 1, flash: 0 };
 	if (motion === "turn") return { sx: Math.sin((Math.PI / 2) * q), sy: 1, dx: 0, dy: 0, opacity: quick, grow: q, roll: 1, flash: 0 };
 	if (motion === "unroll") return { sx: 1, sy: 1, dx: 0, dy: 0, opacity: quick, grow: q, roll: q, flash: 0 };
+	// Type in: the letters and the card are worked out in topicsFrame (they need the words); here only how long since.
+	if (motion === "type") return { sx: 1, sy: 1, dx: 0, dy: 0, opacity: quick, grow: q, roll: 1, flash: 0, typing: since };
 	// Flash (coach 2 Dec: once, bright white; blinking looked like something broken): it comes in white and fades to its
 	// own colours.
 	if (motion === "flash") return { sx: 1, sy: 1, dx: 0, dy: 0, opacity: quick, grow: q, roll: 1, flash: 1 - clamp(since / TOPICS.flash, 0, 1) };
@@ -466,6 +491,12 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 			for (let k = s0; k < shapes.length; k++) shapes[k] = { ...shapes[k], color: mixHex(shapes[k].color, "#FFFFFF", a.flash) };
 			for (let k = t0; k < texts.length; k++) texts[k] = { ...texts[k], color: mixHex(texts[k].color, "#FFFFFF", a.flash) };
 		}
+		if (a.typing !== undefined) typeIn(a.typing, s0, t0);
+		// Glow: a soft copy of the point's first shape (its card, band or dot) under it, in the Now colour.
+		if (g.glow && i === lit && shapes.length > s0) {
+			const main = shapes[s0];
+			shapes.splice(s0, 0, { id: `glow${i}`, points: main.points, color: g.accent, opacity: main.opacity * TOPICS.glow.solid, blur: rh * TOPICS.glow.blur });
+		}
 		const mine = shapes.slice(s0);
 		if (a.roll >= 1 || !mine.length) return;
 		const xs = mine.flatMap((s) => s.points.map((p) => p[0]));
@@ -476,6 +507,23 @@ export function topicsFrame(g: TopicsGraphic, t: number, width: number, height: 
 		for (let k = t0; k < texts.length; k++) texts[k] = { ...texts[k], clip: [x0, cut] };
 		const tall = y1 - y0;
 		shape(`roll${i}`, roundRect(cut, (y0 + y1) / 2, Math.max(4, tall * 0.14), tall * 1.1, Math.max(2, tall * 0.07)), mine[0].color, a.opacity);
+	};
+	// Type in: each text of the point typed letter by letter (as fast as it is long, at most TOPICS.type.most), its shapes
+	// opening from the left behind them a moment later, as fast as its longest text is typed.
+	const typeIn = (since: number, s0: number, t0: number) => {
+		let longest = 0.05;
+		for (let k = t0; k < texts.length; k++) {
+			const count = topicLetters(texts[k].text).length;
+			const all = Math.min(TOPICS.type.most, TOPICS.type.letter * count);
+			longest = Math.max(longest, all);
+			if (since < all + TOPICS.type.fade) texts[k] = { ...texts[k], type: [since, all / Math.max(1, count)] };
+		}
+		const open = cubic(clamp((since - TOPICS.type.lag) / longest, 0, 1));
+		const mine = shapes.slice(s0);
+		if (open >= 1 || !mine.length) return;
+		const xs = mine.flatMap((s) => s.points.map((p) => p[0]));
+		const cut = Math.min(...xs) + (Math.max(...xs) - Math.min(...xs)) * open;
+		shapes.splice(s0, shapes.length - s0, ...mine.map((s) => ({ ...s, points: leftOf(s.points, cut) })).filter((s) => s.points.length >= 3));
 	};
 	const numbered = (i: number) => (g.numbers ? `${i + 1}. ${g.topics[i]}` : g.topics[i]);
 	// Plain and Tag: a solid bar down the card's left edge, darkest on the first point, each next one a shade nearer the

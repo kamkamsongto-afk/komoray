@@ -2,7 +2,7 @@
 
 import { svgPath } from "@/lib/graphic-shapes";
 import type { Graphic } from "@/lib/graphics";
-import { type TopicsGraphic, topicsFrame } from "@/lib/topics";
+import { GLOW_SIGMA, topicLetters, type TopicsGraphic, topicsFrame, typedLetter } from "@/lib/topics";
 
 type Face = { family: string; weight: number; em: number };
 
@@ -16,7 +16,21 @@ export function TopicsLayer({ graphics, time, width, height, face }: { graphics:
 	return (
 		<div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
 			<svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} style={{ position: "absolute", left: 0, top: 0, overflow: "hidden" }}>
-				{frames.flatMap((f) => f.shapes.map((s) => <path key={`${f.id}-${s.id}`} d={svgPath([s.points])} fill={s.color} fillOpacity={s.opacity} />))}
+				{frames.flatMap((f) =>
+					f.shapes.map((s) =>
+						s.blur ? (
+							// Glow: soft, as libass blurs it (\blur), the blur reaching well outside the shape.
+							<g key={`${f.id}-${s.id}`}>
+								<filter id={`tb-${f.id}-${s.id}`} x="-100%" y="-100%" width="300%" height="300%">
+									<feGaussianBlur stdDeviation={s.blur * GLOW_SIGMA} />
+								</filter>
+								<path d={svgPath([s.points])} fill={s.color} fillOpacity={s.opacity} filter={`url(#tb-${f.id}-${s.id})`} />
+							</g>
+						) : (
+							<path key={`${f.id}-${s.id}`} d={svgPath([s.points])} fill={s.color} fillOpacity={s.opacity} />
+						),
+					),
+				)}
 			</svg>
 			{frames.flatMap((f) =>
 				f.texts.map((t) => {
@@ -38,7 +52,14 @@ export function TopicsLayer({ graphics, time, width, height, face }: { graphics:
 								opacity: t.opacity,
 							}}
 						>
-							{t.text}
+							{/* Type in: every letter there from the start (so the row sits where it will), each showing as it is typed. */}
+							{t.type
+								? topicLetters(t.text).map((c, k) => (
+										<span key={k} style={{ opacity: typedLetter(t.type!, k) }}>
+											{c}
+										</span>
+									))
+								: t.text}
 						</div>
 					);
 					return t.clip ? (
