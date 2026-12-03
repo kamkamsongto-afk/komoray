@@ -94,7 +94,7 @@ export function ConnectSteps({ origin, made }: { origin: string; made: string | 
 						</div>
 					</li>
 					<li>
-						On claude.ai: {b("Settings")} → {b("Plugins")} → {b("Add")} → {b("Add custom connector")}.
+						On claude.ai: {b("Settings")} → {b("Plugins")} → {b("Browse plugins")} → {b("Add")} → {b("Add custom connector")}.
 					</li>
 					<li>
 						Name it {b("Komoray")}, paste the address, then {b("Continue")}.
