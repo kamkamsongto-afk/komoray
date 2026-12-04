@@ -69,7 +69,13 @@ survives("Frame Me", "src/lib/frame-me.ts", "FrameMe", {
 survives("Layout", "src/lib/layout.ts", "VideoLayout", {
 	id: "a", start: 1, end: 4, kind: "side", meFirst: false, split: 0.4, meX: 0.3, meY: 0.6, meZoom: 1.4, color: "#34C759", enter: "flash", inFade: true, outFade: true, file: "media-abc.mp4", media: "video", ...CLIP,
 	fileZoom: 1.5, fileX: 0.3, fileY: 0.7, ...(layout.LAYOUT.fileRotate && { fileRotate: -40 }), fileBlur: 12, fileDark: 0.4, fileMotion: "in", fileMotionZoom: 0.3, fileMotionSpeed: 3, name: "Mine",
-}, (x) => layout.readLayouts([x])?.[0]);
+}, (x) => layout.readLayouts([x])?.[0], ["fileSize"]);
+
+// A layout saved from 4 Dec: Size counted from all of the picture (fileSize), so fileZoom is not kept beside it.
+survives("Layout (whole picture)", "src/lib/layout.ts", "VideoLayout", {
+	id: "a", start: 1, end: 4, kind: "stack", meFirst: true, split: 0.5, meX: 0.5, meY: 0.4, meZoom: 1, color: "#FFFFFF", enter: "cut", file: "media-abc.png", media: "image",
+	fileSize: 0.4, fileX: 0.3, fileY: 0.7, fileRotate: 30, fileBlur: 4, fileDark: 0.2, name: "Whole",
+}, (x) => layout.readLayouts([x])?.[0], ["inFade", "outFade", "volume", "muted", "clipFrom", "fileZoom", "fileMotion", "fileMotionZoom", "fileMotionSpeed", "subAt"]);
 
 survives("Banner (words)", "src/lib/banners.ts", "Banner", {
 	id: "a", kind: "price", text: "One\nTwo", sub: "small", start: 1, end: 4, place: "bottom", x: 0.3, y: 0.6, scale: 1.5, color: "#0A84FF", ink: "#FFFFFF", radius: 20, opacity: 0.8, anim: "pop",

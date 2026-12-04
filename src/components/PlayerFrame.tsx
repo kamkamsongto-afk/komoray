@@ -1032,7 +1032,7 @@ mode === "move"
 					// Turned around its part's middle, as layout_filters turns it.
 					...(l.fileRotate && { transform: `rotate(${l.fileRotate}deg)`, transformOrigin: `${(box.w / 2 - place.x) * scale}px ${(box.h / 2 - place.y) * scale}px` }),
 				}
-			: { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" };
+			: { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: l.fileSize === undefined ? "cover" : "contain" }; // until its shape is known
 		// The picture as a background: blurred (blown up a little so the blur's soft edge stays outside, as layout_file_backdrop
 		// in render.py does) and dimmed (black over it).
 		const blur = (l.fileBlur ?? 0) * scale;

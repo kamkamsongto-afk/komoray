@@ -556,7 +556,7 @@ export function ScriptView({
 			const media = item.media;
 			const file = item.file;
 			// As pickFile in LayoutControls: another file starts upright, filling its part.
-			onLayoutsChange(list.map((l) => (l.id === id ? { ...l, file, media, clipFrom: undefined, fileZoom: undefined, fileX: undefined, fileY: undefined, fileRotate: undefined, ...(media === "video" && l.volume === undefined && !l.muted ? sound : {}) } : l)));
+			onLayoutsChange(list.map((l) => (l.id === id ? { ...l, file, media, clipFrom: undefined, fileSize: 1, fileZoom: undefined, fileX: undefined, fileY: undefined, fileRotate: undefined, ...(media === "video" && l.volume === undefined && !l.muted ? sound : {}) } : l)));
 			return;
 		}
 		if (list.length >= LAYOUT.maxItems) return setLayoutNote("That's the most layouts one video can have.");

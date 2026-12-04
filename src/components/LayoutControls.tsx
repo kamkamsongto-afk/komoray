@@ -81,13 +81,13 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 
 	const update = (id: string, patch: Partial<VideoLayout>) => onChange(layouts.map((l) => (l.id === id ? { ...l, ...patch } : l)));
 	// A clip: quietly on at first, so people hear it plays (as Frame Me, coach 12 Nov). A picture has no sound.
-	const pickFile = (l: VideoLayout, item: LibraryItem) => update(l.id, { file: item.file, media: item.media, clipFrom: undefined, fileZoom: undefined, fileX: undefined, fileY: undefined, fileRotate: undefined, fileMotion: undefined, fileMotionZoom: undefined, ...(item.media === "video" && l.volume === undefined && !l.muted ? newClipSound("video") : {}) });
+	const pickFile = (l: VideoLayout, item: LibraryItem) => update(l.id, { file: item.file, media: item.media, clipFrom: undefined, fileSize: 1, fileZoom: undefined, fileX: undefined, fileY: undefined, fileRotate: undefined, fileMotion: undefined, fileMotionZoom: undefined, ...(item.media === "video" && l.volume === undefined && !l.muted ? newClipSound("video") : {}) });
 	const add = (kind: LayoutKind) => {
 		const start = round(Math.min(now(), Math.max(0, total - 1)));
 		const layout = NEW_LAYOUT(start, round(Math.min(total, start + LAYOUT.seconds)), kind);
 		// The project's newest picture or clip in the other part at once, so it shows something there.
 		const first = files[0];
-		const ready = first ? { ...layout, file: first.file, media: first.media, ...newClipSound(first.media) } : layout;
+		const ready = first ? { ...layout, file: first.file, media: first.media, ...newClipSound(first.media) } : layout; // fileSize 1: all of it (NEW_LAYOUT)
 		onChange([...layouts, ready]); // on top of the others (lib/layers.ts)
 		setOpen(layout.id);
 		onReveal?.(layout.id, start);
@@ -126,6 +126,7 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 		</>
 	);
 	const percent = (n: number) => `${Math.round(n * 100)}%`;
+	const signed = (n: number) => `${n > 0.004 ? "+" : ""}${Math.round(n * 100)}%`;
 	const trash = (l: VideoLayout) => (
 		<button onClick={() => remove(l)} aria-label={`Delete ${layoutName(l)}`} title="Delete" className="rounded p-1 text-foreground/50 hover:bg-red-500/10 hover:text-red-600">
 			<Trash2 className="h-3.5 w-3.5" aria-hidden />
@@ -337,8 +338,22 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 							{l.file && (
 								// Its size and which bit of it shows (coach, 14 Nov). fileX / fileY: the point of it in the part's middle,
 								// so sliding right moves it right and the number goes down. Drag it on the video too.
+								// Size counts from all of it just fitting (coach 4 Dec): 0%, down to -100%, up to +120%. A layout filling its
+								// part (saved before, or Fill) shows Fill, and the first touch of the slider takes all of it to that size.
 								<>
-									{row("Size", range(l.fileZoom ?? 1, LAYOUT.fileZoom.min, LAYOUT.fileZoom.max, 0.01, percent(l.fileZoom ?? 1), (fileZoom) => update(l.id, { fileZoom }), 1))}
+									{row(
+										"Size",
+										range(
+											(l.fileSize ?? 1) - 1,
+											LAYOUT.fileSize.min - 1,
+											Math.max(LAYOUT.fileSize.slider, l.fileSize ?? 1) - 1,
+											0.01,
+											l.fileSize === undefined ? "Fill" : signed(l.fileSize - 1),
+											(v) => update(l.id, { fileSize: Math.round((1 + v) * 100) / 100, fileZoom: undefined }),
+											0,
+										),
+										() => update(l.id, { fileSize: 1, fileZoom: undefined }),
+									)}
 									<BgMotionControl
 										motion={l.fileMotion}
 										amount={l.fileMotionZoom}
@@ -347,12 +362,15 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 										onAmount={(fileMotionZoom) => update(l.id, { fileMotionZoom })}
 										onSpeed={(fileMotionSpeed) => update(l.id, { fileMotionSpeed })}
 									/>
-									<span className="text-[11px] text-foreground/55" title="It always fills its part, so it moves only where it is bigger than the part: make it bigger to move it both ways.">
-										Pause, then drag it. Bigger than the part to move it.
-									</span>
-									<button onClick={() => update(l.id, { fileZoom: undefined, fileX: undefined, fileY: undefined, fileRotate: undefined })} className={`self-start ${PLAIN_BUTTON}`}>
-										Fit and center
-									</button>
+									<span className="text-[11px] text-foreground/55">{l.fileSize === undefined ? "Pause, then drag it. Bigger than the part to move it." : "Pause, then drag it to move it."}</span>
+									<div className="flex gap-1.5">
+										<button onClick={() => update(l.id, { fileSize: 1, fileZoom: undefined, fileX: undefined, fileY: undefined, fileRotate: undefined })} title="Make it just small enough to see all of it, in the middle" className={PLAIN_BUTTON}>
+											Whole picture
+										</button>
+										<button onClick={() => update(l.id, { fileSize: undefined, fileZoom: undefined, fileX: undefined, fileY: undefined, fileRotate: undefined })} disabled={l.fileSize === undefined && !l.fileZoom} title="Fill the whole part (its edges may be cut off)" className={`${PLAIN_BUTTON} disabled:opacity-40`}>
+											Fill
+										</button>
+									</div>
 								</>
 							)}
 							{l.file && l.media === "video" && (

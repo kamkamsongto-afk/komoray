@@ -2894,6 +2894,7 @@ def layout_ease_expr(l: dict, layouts: list[dict], t: str = "t") -> str:
 
 
 LAYOUT_FILE_BLUR = (0, 40)  # LAYOUT.fileBlur in layout.ts: px of the video
+LAYOUT_FILE_SIZE = {"least": 0.01, "max": 6.0}  # LAYOUT.fileSize in layout.ts: drawn at least this much of it, saved at most max
 LAYOUT_FILE_DARK = (0.0, 0.9)  # LAYOUT.fileDark
 
 
@@ -2966,7 +2967,21 @@ def layout_filters(parts: list[str], base: str, size: tuple[int, int], layouts: 
             blur = min(LAYOUT_FILE_BLUR[1], max(LAYOUT_FILE_BLUR[0], js_round(float(l.get("fileBlur") or 0))))
             dark = min(LAYOUT_FILE_DARK[1], max(LAYOUT_FILE_DARK[0], float(l.get("fileDark") or 0)))
             turn = float(l.get("fileRotate") or 0)
-            if turn:
+            if l.get("fileSize") is not None:
+                # fileSize (coach 4 Dec): times as big as it takes to show all of it, the point (fileX, fileY) in the part's middle
+                # with nothing holding it there (layoutFilePlace). Padded with the layout's colour by `side` all round (wider than
+                # the part, and than its turned square), so the cut never runs off it however small or far it is.
+                k = max(LAYOUT_FILE_SIZE["least"], min(LAYOUT_FILE_SIZE["max"], float(l.get("fileSize"))))
+                grow = f"min({ow}/iw,{oh}/ih)*{k:g}"
+                side = math.ceil(math.hypot(ow, oh) / 2) * 2 + 2
+                colour = str(l.get("color") or "#000000").lstrip("#")
+                cw, ch = (side, side) if turn else (ow, oh)
+                cut = (
+                    f"format=rgba,pad=iw+{2 * side}:ih+{2 * side}:{side}:{side}:color=0x{colour},"
+                    f"crop={cw}:{ch}:x='{side}+(iw-{2 * side})*{fx:g}-{cw / 2:g}':y='{side}+(ih-{2 * side})*{fy:g}-{ch / 2:g}':exact=1"
+                    + (f",rotate={turn}*PI/180:ow={ow}:oh={oh}:c=0x{colour}" if turn else "")
+                )
+            elif turn:
                 # Turned around its part's middle (fileRotate, as the preview): a square big enough for any angle is cut
                 # around that middle, from the picture padded with the layout's colour, turned, and its middle kept.
                 side = math.ceil(math.hypot(ow, oh) / 2) * 2 + 2
