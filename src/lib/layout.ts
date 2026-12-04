@@ -47,6 +47,11 @@ export type VideoLayout = {
 	// it), and the point of it (fileX, fileY: share of its width / height) put in the part's middle, as far as it still
 	// covers the part. Left out: 1, and its middle (layouts saved before).
 	fileZoom?: number;
+	// The picture or clip counted from all of it (coach 4 Dec): fileSize times as big as it takes to show all of it in the
+	// part (1 = all of it just fits; less leaves the layout's colour round it, more cuts its edges), the point (fileX,
+	// fileY) in the part's middle with nothing holding it there. Set whenever a picture or clip is picked from 4 Dec;
+	// left out (layouts saved before): fileZoom, filling the part, as it always was. Same as layout_filters in render.py.
+	fileSize?: number;
 	fileX?: number;
 	fileY?: number;
 	// The picture or clip turned around its part's middle, degrees clockwise (coach 24 Nov); the layout's colour shows in
@@ -75,6 +80,11 @@ export const LAYOUT = {
 	maxItems: 10,
 	seconds: 5,
 	fileZoom: { min: 1, max: 3 },
+	// fileSize: the Size slider runs -100% .. +120% of all of it just fitting (coach 4 Dec), or further, to just filling the part,
+	// when that takes more (a wide picture in a tall part: agent review 4 Dec). Drawn at least `least` of it, so -100% leaves a
+	// dot, never a picture of no size (FFmpeg can't scale to 0 px), and never bigger than that top (layoutFileMost), whatever is
+	// saved, so a picture is never scaled past what is needed. LAYOUT_FILE_SIZE in render.py.
+	fileSize: { min: 0, slider: 2.2, max: 8, least: 0.01 },
 	fileRotate: 180,
 	fileBlur: { min: 0, max: 40 }, // px of the video: the blur's width. LAYOUT_FILE_BLUR in render.py
 	fileDark: { min: 0, max: 0.9 }, // black over the picture
@@ -106,6 +116,7 @@ export const NEW_LAYOUT = (start: number, end: number, kind: LayoutKind = "stack
 	meX: LAYOUT.me.x,
 	meY: LAYOUT.me.y,
 	meZoom: LAYOUT.meZoom.start,
+	fileSize: 1, // a picture or clip put on it shows all of it (coach 4 Dec)
 	color: "#000000",
 	enter: "slide",
 });
@@ -207,11 +218,21 @@ export function layoutPose(l: VideoLayout, p: number, W: number, H: number) {
 // Where the picture or clip goes inside its part (w x h px), from its width / height (ratio): left, top, width, height
 // px from the part's corner. Same as the scale and crop in layout_filters (render.py).
 export function layoutFilePlace(l: VideoLayout, w: number, h: number, ratio: number) {
+	if (l.fileSize !== undefined) {
+		// All of it at 1, the point in the middle, the layout's colour round it (layout_filters lays it on that colour).
+		const size = Math.min(w / ratio, h) * Math.max(LAYOUT.fileSize.least, Math.min(l.fileSize, layoutFileMost(w, h, ratio)));
+		const [fw, fh] = [size * ratio, size];
+		return { x: w / 2 - (l.fileX ?? 0.5) * fw, y: h / 2 - (l.fileY ?? 0.5) * fh, w: fw, h: fh };
+	}
 	const size = Math.max(w / ratio, h) * (l.fileZoom ?? 1); // its height; its width is ratio times that
 	const [fw, fh] = [size * ratio, size];
 	const along = (part: number, whole: number, point: number) => Math.min(0, Math.max(part - whole, part / 2 - point * whole));
 	return { x: along(w, fw, l.fileX ?? 0.5), y: along(h, fh, l.fileY ?? 0.5), w: fw, h: fh };
 }
+
+// The biggest fileSize drawn in a w x h part: the slider's top, or just filling the part when that is more. Same as the min / max
+// in layout_filters (render.py).
+export const layoutFileMost = (w: number, h: number, ratio: number) => Math.min(LAYOUT.fileSize.max, Math.max(LAYOUT.fileSize.slider, Math.max(w / ratio, h) / Math.min(w / ratio, h)));
 
 // The window the picture or clip is looked through at final-video second t (zoom, pan, tilt), over its part.
 // Same as layout_file_zoom in render.py.
@@ -262,7 +283,9 @@ export function readLayouts(value: unknown): VideoLayout[] | null {
 			...(l.outFade === true && l.enter !== "fade" && { outFade: true as const }),
 			...(file && { file, media: clip ? ("video" as const) : ("image" as const) }),
 			...readClipSound(l, clip),
-			...(file && Number(l.fileZoom) > LAYOUT.fileZoom.min && { fileZoom: round(num(l.fileZoom, LAYOUT.fileZoom.min, LAYOUT.fileZoom.max, 1), 100) }),
+			// Kept without a file too: a new layout carries it (NEW_LAYOUT) until a picture is dropped on it.
+			...(typeof l.fileSize === "number" && Number.isFinite(l.fileSize) && { fileSize: round(num(l.fileSize, LAYOUT.fileSize.min, LAYOUT.fileSize.max, 1)) }),
+			...(file && typeof l.fileSize !== "number" && Number(l.fileZoom) > LAYOUT.fileZoom.min && { fileZoom: round(num(l.fileZoom, LAYOUT.fileZoom.min, LAYOUT.fileZoom.max, 1), 100) }),
 			...(file && l.fileX !== undefined && { fileX: round(num(l.fileX, 0, 1, 0.5)) }),
 			...(file && l.fileY !== undefined && { fileY: round(num(l.fileY, 0, 1, 0.5)) }),
 			...(file && Math.round(Number(l.fileRotate)) && { fileRotate: Math.round(num(l.fileRotate, -LAYOUT.fileRotate, LAYOUT.fileRotate, 0)) }),

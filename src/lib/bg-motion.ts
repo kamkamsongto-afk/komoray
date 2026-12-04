@@ -21,9 +21,11 @@ export const BG_MOTIONS: [BgMotion | "still", string][] = [
 
 // amount: share bigger the picture gets (0.2 = 20%). speed: times as fast as taking all the time it shows. BG_AMOUNT / BG_SPEED in render.py.
 // Amount -100%..120%: zoom in / out with a negative amount does the other way (the whole picture is shown smaller); pan and tilt
-// need the picture bigger than the screen, so their amount is at least 5%. Speed 0.5x..20x: 1x = takes all the time it shows, the
-// default for a new picture is 2x (coach 23 Nov); a picture saved without a speed plays at 1x, as it always did.
-export const BG_MOTION = { amount: { min: -1, max: 1.2, start: 0.2 }, speed: { min: 0.5, max: 20, start: 2 } };
+// need the picture bigger than the screen, so their amount is at least 5%. Speed 0.5x..20x: 1x = takes all the time it shows (Entire
+// part), the default for a newly picked movement (coach 4 Dec; was 2x from 23 Nov: it was over half way through the part, so picked
+// with the playhead in the second half it never moved and looked broken). quick: what unticking Entire part gives. A picture saved
+// without a speed plays at 1x, as it always did. Only the editor uses these starts: render.py gets the saved speed.
+export const BG_MOTION = { amount: { min: -1, max: 1.2, start: 0.2 }, speed: { min: 0.5, max: 20, start: 1, quick: 2 } };
 export const BG_SPEED_LEGACY = 1;
 
 export const isBgMotion = (v: unknown): v is BgMotion => typeof v === "string" && BG_MOTIONS.some(([id]) => id === v && id !== "still");

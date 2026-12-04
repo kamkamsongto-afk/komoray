@@ -6,6 +6,7 @@ import { BACK_COLORS, backSizeFor, backSizeSlider, BORDER_COLORS, FRAME, type Fr
 import { type Format, outputSize } from "@/lib/subtitle-style";
 import { duplicateOf, layerPlace, moveLayer } from "@/lib/layers";
 import { addToLibrary, LIBRARY_ACCEPT, type LibraryItem } from "@/lib/media-library";
+import { mediaRatioOf } from "@/lib/use-media-ratio";
 import { FilePicker, PickedFile, useLibrary } from "./FilePicker";
 import { newClipSound } from "@/lib/clip-sound";
 import { startMotion } from "@/lib/bg-motion";
@@ -66,12 +67,27 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 	const [library, reloadLibrary] = useLibrary();
 	const update = (id: string, patch: Partial<FrameMe>) => onChange(frames.map((f) => (f.id === id ? { ...f, ...patch } : f)));
 	// A clip background: quietly on at first, so people hear it plays (coach, 12 Nov). A picture has no sound.
-	// Another file starts filling the screen again, from its beginning.
-	const pickFile = (f: FrameMe, item: LibraryItem) => update(f.id, { back: "file", file: item.file, media: item.media, clipFrom: undefined, ...(item.file !== f.file && { backSize: undefined, backX: undefined, backY: undefined, backRotate: undefined }), ...(item.media === "video" && f.volume === undefined && !f.muted ? newClipSound("video") : {}) });
+	// Another file starts as all of it, in the middle (coach 4 Dec: every picture or clip put in shows all of it), from its
+	// beginning. Its shape may not be known yet: then it is loaded at once (not waiting for the small picture below, agent review
+	// 4 Dec) and the size set as soon as it is known, unless it was set by hand meanwhile.
+	const screen = outputSize({ format });
+	const [waiting, setWaiting] = useState<Record<string, string>>({}); // frame id -> the file whose shape it waits for
+	const pickFile = (f: FrameMe, item: LibraryItem) => {
+		const ratio = ratios[item.file];
+		if (item.file !== f.file && !ratio) {
+			setWaiting((all) => ({ ...all, [f.id]: item.file }));
+			void mediaRatioOf(item.file, item.media).then((r) => r && setRatios((all) => ({ ...all, [item.file]: r })));
+		}
+		update(f.id, { back: "file", file: item.file, media: item.media, clipFrom: undefined, ...(item.file !== f.file && { backSize: ratio ? wholeBackSize(ratio, screen.width / screen.height) : undefined, backX: undefined, backY: undefined, backRotate: undefined }), ...(item.media === "video" && f.volume === undefined && !f.muted ? newClipSound("video") : {}) });
+	};
 	// Each file's width / height, learnt from its small picture below.
 	const [ratios, setRatios] = useState<Record<string, number>>({});
 	const seen = (file: string, w: number, h: number) => h && setRatios((all) => (all[file] === w / h ? all : { ...all, [file]: w / h }));
-	const screen = outputSize({ format });
+	// A frame waiting for its file's shape gets all of it once the shape is known (only while it still has that file, unsized).
+	useEffect(() => {
+		const ready = frames.filter((f) => f.file && waiting[f.id] === f.file && ratios[f.file] && f.backSize === undefined);
+		if (ready.length) onChange(frames.map((f) => (ready.includes(f) ? { ...f, backSize: wholeBackSize(ratios[f.file!], screen.width / screen.height) } : f)));
+	}, [frames, waiting, ratios, onChange, screen.width, screen.height]);
 	const add = (shape: FrameShape) => {
 		const start = round(Math.min(now(), Math.max(0, total - 1)));
 		const frame = NEW_FRAME(start, round(Math.min(total, start + FRAME.seconds)), shape);
@@ -334,37 +350,36 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 										// The picture or clip's size and place (frameBackPlace): it fills the screen until changed (coach 25 Nov); Size
 									// shrinks the whole picture, never a cropped one (coach 26 Nov).
 										<>
-											<div className="flex gap-1.5">
-												<button onClick={() => update(f.id, { backSize: wholeBackSize(ratios[f.file!], screen.width / screen.height), backX: 0, backY: 0, backRotate: undefined })} disabled={!ratios[f.file]} title="Make it small enough to see all of it" className={`${PLAIN_BUTTON} disabled:opacity-40`}>
-													Whole picture
-												</button>
-												<button onClick={() => update(f.id, { backSize: undefined, backX: undefined, backY: undefined, backRotate: undefined })} disabled={!frameBackMoved(f)} title="Cover the whole screen again (its edges may be cut off)" className={`${PLAIN_BUTTON} disabled:opacity-40`}>
-													Fill screen
-												</button>
-											</div>
 											{(() => {
-												// Of the whole picture (backSizeSlider). Until its shape is known the slider waits.
+												// Of the whole picture (backSizeSlider). Until its shape is known the slider waits. Shown as -100% ..
+												// +120% from all of it just fitting (coach 4 Dec), in the movement's box, named by the movement.
 												const ratio = ratios[f.file!];
-												if (!ratio) return row("Size", <span className="flex-1 text-foreground/50">Loading…</span>);
 												const shape = screen.width / screen.height;
-												const size = backSizeSlider(f.backSize, ratio, shape);
-												return row(
-													"Size",
-													range(size.value, size.min, size.max, 0.01, size.fill ? "Fill" : percent(size.value), (v) => update(f.id, { backSize: backSizeFor(v, ratio, shape) })),
-													() => update(f.id, { backSize: backSizeFor(1, ratio, shape) }),
+												const size = ratio ? backSizeSlider(f.backSize, ratio, shape) : null;
+												const off = size ? size.value - 1 : 0;
+												const sizeRow = (label: string) =>
+													!ratio || !size
+														? row(label, <span className="flex-1 text-foreground/50">Loading…</span>)
+														: row(
+																label,
+																// From its real smallest (FRAME.back.size.min of filling) up to filling the screen when that is past +120%.
+																range(off, FRAME.back.size.min / wholeBackSize(ratio, shape) - 1, Math.max(1.2, Math.min(FRAME.back.size.max, 1) / wholeBackSize(ratio, shape) - 1, off), 0.01, size.fill ? "Fill" : `${off > 0.004 ? "+" : ""}${Math.round(off * 100)}%`, (v) => update(f.id, { backSize: backSizeFor(1 + v, ratio, shape) }), 0),
+																() => update(f.id, { backSize: backSizeFor(1, ratio, shape) }),
+															);
+												return (
+													<BgMotionControl
+														motion={f.backMotion}
+														amount={f.backAmount}
+														speed={f.backSpeed}
+														onMotion={(backMotion) => update(f.id, { backMotion, backSpeed: startMotion(backMotion, f.backSpeed) })}
+														onAmount={(backAmount) => update(f.id, { backAmount })}
+														onSpeed={(backSpeed) => update(f.id, { backSpeed })}
+														size={size && !size.fill ? off : null}
+														sizeRow={sizeRow}
+													/>
 												);
 											})()}
 										</>
-									)}
-									{f.back === "file" && f.file && (
-										<BgMotionControl
-											motion={f.backMotion}
-											amount={f.backAmount}
-											speed={f.backSpeed}
-											onMotion={(backMotion) => update(f.id, { backMotion, backSpeed: startMotion(backMotion, f.backSpeed) })}
-											onAmount={(backAmount) => update(f.id, { backAmount })}
-											onSpeed={(backSpeed) => update(f.id, { backSpeed })}
-										/>
 									)}
 									{f.back === "file" && f.media === "video" && (
 										<div className="flex items-center gap-2 text-xs text-foreground/70">

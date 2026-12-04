@@ -82,7 +82,7 @@ export function usableLook(look: TemplateLook, has: { file: (name: string) => bo
 		if (!l.file || fileThere(l.file)) return l;
 		left.files += 1;
 		const rest: VideoLayout = { ...l };
-		for (const key of ["file", "media", "volume", "muted", "clipFrom", "fileZoom", "fileX", "fileY", "fileRotate", "fileMotion", "fileMotionZoom", "fileMotionSpeed"] as const) delete (rest as Record<string, unknown>)[key];
+		for (const key of ["file", "media", "volume", "muted", "clipFrom", "fileSize", "fileZoom", "fileX", "fileY", "fileRotate", "fileMotion", "fileMotionZoom", "fileMotionSpeed"] as const) delete (rest as Record<string, unknown>)[key];
 		return rest;
 	});
 	// A Topics list in an own font that can't be used is in Kanit; the arrows and lines hold no files.
