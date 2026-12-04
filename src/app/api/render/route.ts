@@ -12,7 +12,7 @@ import { cutThaiWords } from "@/lib/newmm";
 import { type CutoutLayers, covered, cutoutWindows } from "@/lib/behind";
 import type { Banner } from "@/lib/banners";
 import type { FrameMe } from "@/lib/frame-me";
-import type { VideoLayout } from "@/lib/layout";
+import { layoutSubItems, type VideoLayout } from "@/lib/layout";
 import type { Window } from "@/lib/cutout";
 import { FPS, keepSegments, planFits, readLinePlan, totalFrames, withItemSpots } from "@/lib/timeline";
 import { keepInHistory } from "@/lib/render-history";
@@ -216,7 +216,7 @@ export async function POST(request: Request) {
 	// A banner can have the own font too, while the subtitles don't (banner_events falls back to Kanit without it).
 	// With the subtitle heights kept on banners, frames, layouts and Cutout layers laid over the Splits and spots, as the
 	// preview does (withItemSpots).
-	const placedItems = [...(edit.banners ?? []), ...(edit.frames ?? []), ...(edit.layouts ?? []), ...(layers?.texts ?? []), ...(layers?.inserts ?? [])];
+	const placedItems = [...(edit.banners ?? []), ...(edit.frames ?? []), ...layoutSubItems(edit.layouts), ...(layers?.texts ?? []), ...(layers?.inserts ?? [])];
 	const style: Record<string, unknown> = withItemSpots(readStyle(edit.style), placedItems, keepSegments(edit.duration, allCuts(edit)));
 	if (style.font === "own" && subtitleStyle.ownFont?.file && lostFonts.has(subtitleStyle.ownFont.file)) style.font = "kanit"; // its font was deleted
 	if (ownFont) {

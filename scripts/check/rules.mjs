@@ -408,6 +408,62 @@ if (bugs.includes("`agrees` ใน")) {
 	});
 }
 
+// A line ends at a Split (a Layout's edge, Subtitles here): before, its last word or the hold until the next line carried
+// it over the edge, at the part's height, into the next scene (coach 4 Dec, On the line between). render.py does the same.
+check("Subtitles: no line shows past a Split, not even by its last word or the hold (4 Dec)", () => {
+	const t = lib("src/lib/timeline");
+	const segments = t.keepSegments(40, []);
+	const words = Array.from({ length: 80 }, (_, i) => ({ text: "word", start: i * 0.5, end: i * 0.5 + 0.4 }));
+	const made = t.withItemSpots({}, [{ id: "a", start: 12.2, end: 17.2, subAt: 0.6 }], segments);
+	const lines = t.subtitleLines(words, segments, "clean", 100, 0, made.splits, made.spots);
+	const over = lines.filter((l) => [12.2, 17.2].some((edge) => l.from < edge * 30 - 0.5 && l.to > edge * 30 + 0.5));
+	return over.length ? `${over.length} line(s) run over the edge at 12.2 s or 17.2 s: ${over.map((l) => `${(l.from / 30).toFixed(2)}–${(l.to / 30).toFixed(2)} s`).join(", ")}` : null;
+});
+
+// The Split is gone, old ones too (coach 4 Dec, choice C): a style's splits / spots are not kept on reading nor laid by
+// withItemSpots (so the preview and the video agree), the timeline has no Split button, and a new Stack's subtitles sit on
+// its line and follow it while nobody moved them (followSeam). docs/bugs.md.
+check("Subtitles: no Split by hand; a Stack's subtitles start on its line and follow it (4 Dec)", () => {
+	const t = lib("src/lib/timeline");
+	const L = lib("src/lib/layout");
+	const read = style.readStyle({ ...style.DEFAULT_STYLE, splits: [3], spots: [{ start: 3, end: 9, position: 0.6 }] });
+	if (read.splits || read.spots) return "readStyle still keeps splits / spots";
+	const laid = t.withItemSpots({ splits: [3], spots: [{ start: 3, end: 9, position: 0.6 }] }, [], t.keepSegments(20, []));
+	if (laid.splits?.length || laid.spots?.length) return "withItemSpots still lays the style's own splits / spots";
+	if (/>\s*Split\s*</.test(readFileSync(join(repo, "src/components/Timeline.tsx"), "utf8"))) return "the timeline still has a Split button";
+	const stack = L.NEW_LAYOUT(1, 5, "stack");
+	if (stack.subAt !== L.seamSubAt(stack)) return `a new Stack's subtitles are at ${stack.subAt}, not on its line ${L.seamSubAt(stack)}`;
+	if (L.NEW_LAYOUT(1, 5, "side").subAt !== undefined) return "a new Side by side got a subtitle height";
+	const resized = L.followSeam([stack], [{ ...stack, split: 0.6 }])[0];
+	if (resized.subAt !== L.seamSubAt(resized)) return "the subtitles didn't follow the line when the parts were resized";
+	const moved = { ...stack, subAt: 0.2 };
+	if (L.followSeam([moved], [{ ...moved, split: 0.6 }])[0].subAt !== 0.2) return "a height the person set was moved";
+	if (L.followSeam([stack], [{ ...stack, kind: "side" }])[0].subAt !== undefined) return "a Stack turned Side by side kept the line's height";
+	return null;
+});
+
+// A Layout's subtitle height ends when it starts to go (its slide or fade out), not at its very end (coach 4 Dec, choice ข:
+// the picture slid away while the subtitles stayed up). The preview, Make this part and api/render all use layoutSubItems.
+check("Subtitles: a Layout's own height ends as it starts to slide or fade out (4 Dec)", () => {
+	const L = lib("src/lib/layout");
+	if (typeof L.layoutSubItems !== "function") return "no layoutSubItems: a Layout's height lasts to its very end";
+	const base = { ...L.NEW_LAYOUT(10, 20, "stack"), enter: "slide" };
+	const got = (l, all = [l]) => L.layoutSubItems(all).find((x) => x.id === l.id).end;
+	const fade = { ...base, enter: "fade" };
+	const cut = { ...base, enter: "cut" };
+	const next = { ...base, id: "next", start: 20, end: 25 };
+	const short = { ...base, end: 10.6 };
+	const bad = [];
+	if (got(base) !== 20 - L.LAYOUT.slide) bad.push(`Slide: ${got(base)}`);
+	if (got(fade) !== 20 - L.LAYOUT.fade) bad.push(`Fade: ${got(fade)}`);
+	if (got(cut) !== 20) bad.push(`Cut: ${got(cut)}`);
+	if (got(base, [base, next]) !== 20) bad.push("an end another layout covers moved");
+	if (Math.abs(got(short) - 10.3) > 0.001) bad.push(`short layout: ${got(short)}`);
+	const read = (f) => readFileSync(join(repo, f), "utf8");
+	for (const f of ["src/app/api/render/route.ts", "src/app/edit/page.tsx", "src/components/ScriptView.tsx"]) if (!read(f).includes("layoutSubItems(")) bad.push(`${f} doesn't use layoutSubItems`);
+	return bad.length ? bad.join("; ") : null;
+});
+
 if (bugs.includes("`withItemSpots`")) {
 	check("Subtitle heights: kept on the item, they move and go with it (2 Dec)", () => {
 		const t = lib("src/lib/timeline");
@@ -432,7 +488,8 @@ if (bugs.includes("`withItemSpots`")) {
 		const both = ["src/app/api/render/route.ts", "src/app/edit/page.tsx", "src/components/ScriptView.tsx"].every((f) => source(f).includes("withItemSpots("));
 		return same(
 			[first.spots.map((s) => [s.start, s.end]), moved.spots.map((s) => [s.start, s.end]), gone, inside, owner, saved, both],
-			[[[30, 40], [5, 10]], [[30, 40], [12, 17]], base, true, "b", [0.7, 0.7, 0.7, 0.7], true],
+			// The style's own Splits and spots (base) count no more (coach 4 Dec, the Split taken away): only the item's are laid.
+			[[[5, 10]], [[12, 17]], {}, true, "b", [0.7, 0.7, 0.7, 0.7], true],
 		);
 	});
 }

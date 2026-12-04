@@ -119,12 +119,6 @@ export function placeStretch(sub: { splits?: number[]; spots?: SubtitleSpot[] },
 	const spots = setSpot(sub.spots, a, b, position ?? 0).filter((s) => position !== null || s.start !== a || s.end !== b);
 	return { ...sub, splits: addSplits(sub.splits, [a, b]), spots };
 }
-// The spot over a stretch of the final video, if its subtitles have their own place (placeStretch).
-export const stretchPlace = (spots: SubtitleSpot[] | undefined, start: number, segments: Segment[]) => {
-	const a = toSourceSeconds(start, segments) + 0.01;
-	return spots?.find((s) => a >= s.start && a < s.end)?.position ?? null;
-};
-
 // Things with a subtitle height of their own (subAt, lib/subtitle-style.ts): start / end are seconds of the final video.
 export type PlacedItem = { id: string; start: number; end: number; subAt?: number };
 const placed = (items: PlacedItem[]) => items.filter((i) => i.subAt !== undefined).sort((a, b) => a.start - b.start);
@@ -134,8 +128,13 @@ export const subtitleOwner = (items: PlacedItem[], at: number) => placed(items).
 // The style's Splits and spots with each such thing's stretch laid over them (as placeStretch does), worked out afresh
 // every time from where the things are now: nothing is kept on the timeline. The preview and Make video (api/render,
 // which hands render.py the result) both call this, so render.py needs to know nothing about it.
+// Splits and spots saved in the style itself (the Split button, and heights from before 2 Dec) count no more: the coach
+// took the Split away on 4 Dec, old ones and all, so only the things' own heights place subtitles, here and in the video.
 export function withItemSpots<S extends { splits?: number[]; spots?: SubtitleSpot[] }>(style: S, items: PlacedItem[], segments: Segment[]): S {
-	return placed(items).reduce((sub, item) => ({ ...sub, ...placeStretch(sub, item.start, item.end, segments, item.subAt!) }), style);
+	const bare: S = { ...style };
+	delete bare.splits;
+	delete bare.spots;
+	return placed(items).reduce((sub, item) => ({ ...sub, ...placeStretch(sub, item.start, item.end, segments, item.subAt!) }), bare);
 }
 
 // A hundredth of a second in, so a line starting exactly on a Split counts as after it. Same as source_at in render.py.
@@ -425,6 +424,10 @@ export function subtitleLines(words: Word[], segments: Segment[], look = "clean"
 		// Hold each line until the next one starts (if close), so subtitles don't flicker.
 		const next = done[i + 1];
 		if (next && next[0].start - to < gapFrames) to = next[0].start;
+		// ...but never past a Split (a Layout's edge, Subtitles here): neither the hold nor a last word spoken across it may
+		// carry the line, at its part's height, into the next scene (coach 4 Dec). Same in build_subtitles (render.py).
+		const edges = breaks.filter((b) => b > line[0].start + 0.01 && b < to);
+		if (edges.length) to = Math.min(...edges);
 		const { texts, row2 } = shown(line);
 		// Only a single word too wide for a row is left by now: it is drawn as much smaller as it needs.
 		const wide = widest(line);

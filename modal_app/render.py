@@ -3706,6 +3706,11 @@ def build_subtitles(words: list[dict], keeps: list[tuple[float, float]], style: 
         end = line[-1]["end"]
         if i + 1 < len(lines) and lines[i + 1][0]["start"] - end < gap_frames:
             end = lines[i + 1][0]["start"]
+        # ...but never past a Split (a Layout's edge, Subtitles here): neither the hold nor a last word spoken across it
+        # may carry the line, at its part's height, into the next scene (coach 4 Dec). Same in subtitleLines (timeline.ts).
+        edges = [b for b in breaks if line[0]["start"] + 0.01 < b < end]
+        if edges:
+            end = min(edges)
         plain = [ass_text(p) for p in (join_thai(line) if thai else [(" " if k else "") + w["text"] for k, w in enumerate(line)])]
         shape = shapes[i]
         # One word wider than a whole row is drawn smaller (`shrink`), letter spacing and all, as the preview draws it;
