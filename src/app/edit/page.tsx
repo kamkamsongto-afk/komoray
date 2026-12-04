@@ -24,7 +24,7 @@ import { pageHeld } from "@/lib/keep-page";
 import type { Graphic } from "@/lib/graphics";
 import { type CutoutLayers, keptWindows, NO_LAYERS } from "@/lib/behind";
 import type { FrameMe } from "@/lib/frame-me";
-import type { VideoLayout } from "@/lib/layout";
+import { layoutSubItems, type VideoLayout } from "@/lib/layout";
 import type { RenderPart } from "@/lib/render-part";
 import { useCutout } from "@/lib/use-cutout";
 import { roomFrames } from "@/lib/topics";
@@ -1036,7 +1036,7 @@ export default function EditPage() {
 		const segments = keepSegments(of.duration, allCuts(of));
 		// With the subtitle heights kept on banners, frames, layouts and Cutout layers (as ScriptView and api/render).
 		const layers = cutout.on ? of.cutout : undefined;
-		const placed = withItemSpots(subtitle, [...(of.banners ?? []), ...(of.frames ?? []), ...(of.layouts ?? []), ...(layers?.texts ?? []), ...(layers?.inserts ?? [])], segments);
+		const placed = withItemSpots(subtitle, [...(of.banners ?? []), ...(of.frames ?? []), ...layoutSubItems(of.layouts), ...(layers?.texts ?? []), ...(layers?.inserts ?? [])], segments);
 		return subtitleLines(fixedWords(of.words, of.fixes ?? [], cut, of.deleted), segments, subtitle.look, subtitle.size, subtitle.letterSpacing, placed.splits, placed.spots, await subtitleFit(subtitle));
 	}
 
