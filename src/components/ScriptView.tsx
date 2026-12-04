@@ -16,7 +16,7 @@ import type { Faces } from "@/lib/framing";
 import { LOGO_FIELDS, outputSize, type SubtitleStyle, withLogo } from "@/lib/subtitle-style";
 import { findRepeatedTakes, groupTakes, type TakeGroup } from "@/lib/takes";
 import { useSubtitleFit } from "@/components/PlayerFrame";
-import { FPS, keepSegments, pieceAt, stretchPlace, subtitleLines, subtitleOwner, toOutSeconds, toSourceSeconds, totalFrames, withItemSpots } from "@/lib/timeline";
+import { FPS, keepSegments, subtitleLines, subtitleOwner, toOutSeconds, toSourceSeconds, totalFrames, withItemSpots } from "@/lib/timeline";
 import { reportError } from "@/lib/report";
 import { studioSupported } from "@/lib/player/engine";
 import { type PreviewHandle, PreviewPlayer } from "./PreviewPlayer";
@@ -30,7 +30,7 @@ import { FrameControls } from "./FrameControls";
 import type { FrameMe } from "@/lib/frame-me";
 import { LayoutControls } from "./LayoutControls";
 import type { SubtitlesHere } from "./SubtitlesCard";
-import { LAYOUT, type LayoutDrop, NEW_LAYOUT, type VideoLayout } from "@/lib/layout";
+import { followSeam, LAYOUT, type LayoutDrop, NEW_LAYOUT, type VideoLayout } from "@/lib/layout";
 import type { RenderPart } from "@/lib/render-part";
 import { newClipSound } from "@/lib/clip-sound";
 import { ImportControls } from "./ImportControls";
@@ -332,7 +332,7 @@ export function ScriptView({
 	frames,
 	onFramesChange,
 	layouts,
-	onLayoutsChange,
+	onLayoutsChange: setLayouts,
 	onMakePart,
 	faces,
 	takesApplied,
@@ -482,13 +482,11 @@ export function ScriptView({
 	const lines = useMemo(() => {
 		const placed = withItemSpots(subtitle, placedItems, segments);
 		const made = subtitleLines(fixedWords(words, fixes, thaiCut, deleted), segments, subtitle.look, subtitle.size, subtitle.letterSpacing, placed.splits, placed.spots, fit);
-		const videoEnd = segments.reduce((end, s) => Math.max(end, (s.trim + s.frames) / FPS), 0);
 		return made.map((line) => {
 			const owner = subtitleOwner(placedItems, line.from / FPS + 0.01);
 			if (owner) return { ...line, piece: undefined, onMove: (position: number) => moveItemSubtitles.current(owner.id, position) };
-			// Elsewhere a drag moves the piece between the Splits made by hand only, never one an item's ends make.
-			const splits = subtitle.splits ?? [];
-			return { ...line, piece: line.piece && splits.length ? pieceAt(splits, toSourceSeconds(line.from / FPS, segments) + 0.01, videoEnd) : undefined };
+			// Elsewhere a drag moves every subtitle (the style's Height): there are no Splits by hand any more (coach 4 Dec).
+			return { ...line, piece: undefined };
 		});
 	}, [words, fixes, thaiCut, deleted, segments, subtitle, placedItems, fit]);
 	// Topics lists with when each point comes in, from the words as said (lib/topics.ts). Thai typed in is not cut into
@@ -525,6 +523,8 @@ export function ScriptView({
 	// Layout: a picture or clip dropped on the video (coach, 14 Nov). From the computer it goes into Import first.
 	// Into the other part of the layout showing (id), else a new top / bottom layout here, and the Layout box opens on it.
 	const layoutsRef = useRef(layouts);
+	// Every Layout change from here (its box, the timeline, the drags on the video) keeps a Stack's subtitles on its line.
+	const onLayoutsChange = (next: VideoLayout[]) => setLayouts(followSeam(layoutsRef.current, next));
 	useEffect(() => {
 		layoutsRef.current = layouts;
 	});
@@ -1125,12 +1125,8 @@ export function ScriptView({
 	useEffect(() => setBrandSaved((s) => (s === "saved" ? null : s)), [subtitle]);
 
 	// The subtitles' height while one thing shows, for the Layout, Frame Me, Cutout and Banners boxes (SubtitlesCard).
-	// None to move while subtitles are off. Kept on the thing itself; a height set before 2 Dec (a spot over exactly its
-	// stretch) is still shown, and goes when "Height" is clicked (SubtitlesCard).
-	const spotOf = (item: { start: number; end: number }) => {
-		const [a, b] = [toSourceSeconds(item.start, segments), toSourceSeconds(item.end, segments)];
-		return subtitle.spots?.find((s) => Math.abs(s.start - a) < 0.05 && Math.abs(s.end - b) < 0.05);
-	};
+	// None to move while subtitles are off. Kept on the thing itself only (heights from before 2 Dec, kept as spots in the
+	// style, count no more since 4 Dec: withItemSpots).
 	const setSubAt = (id: string, subAt: number | undefined) => {
 		const set = <T extends { id: string; subAt?: number }>(list: T[]) => list.map((x) => (x.id === id ? { ...x, subAt } : x));
 		if (banners.some((x) => x.id === id)) onBannersChange(set(banners));
@@ -1143,15 +1139,9 @@ export function ScriptView({
 	});
 	const subtitlesHere: SubtitlesHere | undefined = subtitle.subtitles
 		? {
-				at: (item) => item.subAt ?? stretchPlace(subtitle.spots, item.start, segments),
+				at: (item) => item.subAt ?? null,
 				normal: subtitle.position,
-				set: (item, position) => {
-					if (position === null) {
-						const old = spotOf(item);
-						if (old) onSubtitleChange({ ...subtitle, spots: subtitle.spots!.filter((s) => s !== old) });
-					}
-					setSubAt(item.id, position ?? undefined);
-				},
+				set: (item, position) => setSubAt(item.id, position ?? undefined),
 			}
 		: undefined;
 
@@ -2153,10 +2143,6 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 					cutoutLayers={cutoutLayers}
 					onCutoutChange={onCutoutChange}
 					revealed={revealed}
-					splits={subtitle.splits ?? []}
-					spots={subtitle.spots ?? []}
-					subtitlePosition={subtitle.position}
-					onSplitsChange={(splits, spots) => onSubtitleChange({ ...subtitle, splits, ...(spots && { spots }) })}
 					onShowCutsChange={setShowCuts}
 					rowMemo={rowMemo}
 					rowsKey={rowsKey}

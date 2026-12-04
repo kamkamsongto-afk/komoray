@@ -9,7 +9,7 @@
 // video stays as sharp as before. With a meZoom (every new layout): the picture is that size, the point in the middle of
 // the part with nothing holding it there, and a blurred, dimmed copy of the picture fills what it doesn't cover.
 
-import { readSubAt, type SubtitlePlace } from "./subtitle-style";
+import { LIMITS, readSubAt, type SubtitlePlace } from "./subtitle-style";
 import { readClipSound } from "./clip-sound";
 import { MY_REF } from "./my-files";
 import { BG_MOTION, type BgMotion, bgWindow, isBgMotion } from "./bg-motion";
@@ -106,20 +106,42 @@ export const LAYOUT_ENTERS: { id: LayoutEnter; name: string; note: string }[] = 
 ];
 export const LAYOUT_COLORS = ["#000000", "#FFFFFF", "#1C1C1E", "#FFE600", "#FF2D95", "#0A84FF", "#34C759"];
 
-export const NEW_LAYOUT = (start: number, end: number, kind: LayoutKind = "stack"): VideoLayout => ({
-	id: crypto.randomUUID(),
-	start,
-	end,
-	kind,
-	meFirst: true,
-	split: LAYOUT.split.start,
-	meX: LAYOUT.me.x,
-	meY: LAYOUT.me.y,
-	meZoom: LAYOUT.meZoom.start,
-	fileSize: 1, // a picture or clip put on it shows all of it (coach 4 Dec)
-	color: "#000000",
-	enter: "slide",
-});
+export const NEW_LAYOUT = (start: number, end: number, kind: LayoutKind = "stack"): VideoLayout => {
+	const made: VideoLayout = {
+		id: crypto.randomUUID(),
+		start,
+		end,
+		kind,
+		meFirst: true,
+		split: LAYOUT.split.start,
+		meX: LAYOUT.me.x,
+		meY: LAYOUT.me.y,
+		meZoom: LAYOUT.meZoom.start,
+		fileSize: 1, // a picture or clip put on it shows all of it (coach 4 Dec)
+		color: "#000000",
+		enter: "slide",
+	};
+	return kind === "stack" ? { ...made, subAt: seamSubAt(made) } : made;
+};
+
+// A Stack's subtitles on the line between its two parts, a touch above it (coach 4 Dec: the height almost nobody needs to
+// change, so a new Stack starts there and the "On the line between" button went). Kept as its subAt like any height.
+export const seamSubAt = (l: Pick<VideoLayout, "meFirst" | "split">) =>
+	Math.round(Math.min(LIMITS.position.max, Math.max(LIMITS.position.min, (l.meFirst ? 1 - l.split : l.split) - 0.03)) * 1000) / 1000;
+const onSeam = (l: VideoLayout) => l.kind === "stack" && l.subAt !== undefined && Math.abs(l.subAt - seamSubAt(l)) < 0.002;
+
+// The subtitles keep to the line while it moves: a Stack whose subtitles sat on its line (and nobody moved them since)
+// follows when its parts are resized or swapped; one turned into a Stack with no height of its own goes on the line; a
+// Stack turned into another kind leaves it. A height the person set elsewhere is never touched.
+export function followSeam(before: VideoLayout[], after: VideoLayout[]): VideoLayout[] {
+	return after.map((l) => {
+		const was = before.find((b) => b.id === l.id);
+		if (!was || (was.kind === l.kind && was.split === l.split && was.meFirst === l.meFirst) || was.subAt !== l.subAt) return l;
+		if (l.kind !== "stack") return onSeam(was) ? { ...l, subAt: undefined } : l;
+		if (was.kind !== "stack") return l.subAt === undefined ? { ...l, subAt: seamSubAt(l) } : l;
+		return onSeam(was) ? { ...l, subAt: seamSubAt(l) } : l;
+	});
+}
 
 // The layout showing at final-video second t: the last one in the list wins when two overlap (it is on top, lib/layers.ts).
 export const layoutAt = (layouts: VideoLayout[] | undefined, t: number) => layouts?.findLast((l) => t >= l.start && t < l.end);

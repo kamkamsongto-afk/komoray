@@ -28,6 +28,7 @@ export function SubtitlesCard({ item, subtitles, tone, children }: { item: Stret
 				<input type="range" min={LIMITS.position.min} max={LIMITS.position.max} step={0.01} value={own ?? subtitles.normal} onChange={(e) => subtitles.set(item, Math.round(Number(e.target.value) * 1000) / 1000)} className="min-w-0 flex-1 accent-blue-600" />
 				<span className="w-12 tabular-nums">{own === null ? "As the rest" : `${Math.round(own * 100)}%`}</span>
 			</label>
+			{own !== null && <p className="text-[11px] text-foreground/55">Subtitles of this part are separate from other parts.</p>}
 			{children && (
 				<div className="flex flex-wrap gap-1" title="Only while this shows: it moves with this on the timeline. Once set, you can also drag the subtitles on the video while it shows.">
 					{children}
