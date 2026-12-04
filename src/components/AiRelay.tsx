@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { rayPoint, rayTail } from "@/lib/ray-wing";
 
 // Connect your AI, as a picture (coach 5 Dec): the AIs people already use sit above, each a plain shape of light with no
 // name or logo; their ideas fall as rays to Komoray, a teal wing that glides like a ray (the fish the name comes from),
@@ -60,15 +61,9 @@ const PLANE_Y = -1.5;
 const BLOCKS: [number, number][] = [[-1.7, -1.25], [-1.15, -0.85], [-0.75, -0.2], [-0.1, 0.25], [0.35, 0.95], [1.05, 1.3], [1.4, 1.7]];
 const blockAt = (k: number): V => [(BLOCKS[k][0] + BLOCKS[k][1]) / 2, PLANE_Y, 0.05];
 
-// The wing: leading and trailing edges meet at the tips; it flaps a little from the body out.
-const lead = (u: number) => 0.5 - 0.62 * Math.pow(Math.abs(u), 1.25);
-const trail = (u: number) => -0.42 + 0.3 * Math.pow(Math.abs(u), 1.6);
-function wingPoint(u: number, v: number, t: number): V {
-	const x = 1.2 * u;
-	const z = lead(u) + (trail(u) - lead(u)) * v;
-	const y = Math.sin(t * 1.6 - Math.abs(u) * 1.4) * 0.2 * u * u + 0.07 * (1 - u * u) * Math.sin(Math.PI * v);
-	return add(rotX([x, y, z], 0.62), [CORE[0], CORE[1] + Math.sin(t * 0.8) * 0.05, CORE[2]]);
-}
+// The wing: the shared ray shape (lib/ray-wing.ts), tilted toward the viewer and bobbing a little
+const place = (p: V, t: number): V => add(rotX(p, 0.62), [CORE[0], CORE[1] + Math.sin(t * 0.8) * 0.05, CORE[2]]);
+const wingPoint = (u: number, v: number, t: number): V => place(rayPoint(u, v, t), t);
 
 type Packet = { mind: number; t: number; block: number };
 type Beam = { t: number; block: number };
@@ -92,6 +87,9 @@ export function AiRelay() {
 		const ctx = cv?.getContext("2d");
 		if (!box || !cv || !ctx) return;
 		const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		// Komoray named by its own logo, the new one (coach 5 Dec), under the wing
+		const logo = new Image();
+		logo.src = "/logo-white.svg";
 
 		let w = 0;
 		let h = 0;
@@ -284,9 +282,7 @@ export function AiRelay() {
 				const base = wingPoint(side * 0.12, 0, t);
 				line([base, add(base, [side * 0.06, 0.02, 0.16]), add(base, [side * 0.01, 0.04, 0.24])], BRIGHT, 0.8, 1.6);
 			}
-			const tail: V[] = [];
-			const back = wingPoint(0, 1, t);
-			for (let s = 0; s <= 10; s++) tail.push(add(back, [Math.sin(t * 2 - s * 0.6) * 0.04 * (s / 10), -0.02 * s * 0.3, -s * 0.11]));
+			const tail = rayTail(t).map((p) => place(p, t));
 			line(tail, TEAL, 0.7, 1.2);
 			glow(CORE, 110, TEAL, 0.22 + 0.45 * corePulse);
 			glow(CORE, 34, BRIGHT, 0.35 + 0.6 * corePulse);
@@ -303,7 +299,12 @@ export function AiRelay() {
 
 			ctx.globalCompositeOperation = "source-over";
 			label([0, 2.42, -0.35], "YOUR AI", 0.6);
-			label([0, -0.5, 0.2], "KOMORAY", 0.85);
+			if (logo.complete && logo.naturalWidth) {
+				const [x, y] = project([0, -0.5, 0.2]);
+				const lw = Math.max(92, Math.min(150, w / 8));
+				const lh = (lw * 70) / 322;
+				ctx.drawImage(logo, x - lw / 2, y - lh * 0.8, lw, lh);
+			}
 			label([0, PLANE_Y - 0.08, 1.05], "YOUR VIDEO", 0.6);
 		};
 
@@ -312,6 +313,7 @@ export function AiRelay() {
 			stamped.fill(true, 0, 4);
 			lit.fill(1, 0, 4);
 			draw(t);
+			logo.onload = () => draw(t);
 			const onResize = () => {
 				fit();
 				draw(t);

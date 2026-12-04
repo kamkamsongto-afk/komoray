@@ -4,6 +4,8 @@ import Link from "next/link";
 import { AfterVideo, HeroDrop, LoopVideo } from "@/components/HomeMedia";
 import { CutoutCard, FrameCard, HelloWord, LayoutCard, LooksCard, PaceCard, ScriptDemo, ShapeCard, WordsDemo } from "@/components/LandingDemos";
 import { Doodle, HomeMotion } from "@/components/HomeMotion";
+import { AiRelay } from "@/components/AiRelay";
+import { RayGlide } from "@/components/RayGlide";
 import { StudioPanel3D } from "@/components/StudioPanel3D";
 import type { CSSProperties, ReactNode } from "react";
 import { SITE_DESCRIPTION, SITE_TITLE, shareCard } from "@/lib/page-meta";
@@ -154,6 +156,7 @@ export default function Home() {
 
 			{/* The real AI studio (Dark, brand teal, 5 Dec) as a panel to turn by hand (coach 5 Dec). */}
 			<section className="f-studio3d" aria-label="The AI studio">
+				<RayGlide />
 				<div className="k-wrap f-s3head">
 					<h2 className="k-h2 f-reveal">
 						The AI studio,
@@ -221,6 +224,11 @@ export default function Home() {
 				</div>
 				</div>
 			</section>
+
+			{/* Connect your AI, the same picture as on /ai (coach 5 Dec), right after the Layout card */}
+			<div className="f-relay">
+				<AiRelay />
+			</div>
 
 			<section className="k-sec f-sec" id="studio" data-scroll="studio">
 				<Pillar n="04" name="Studio">
