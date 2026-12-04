@@ -58,14 +58,9 @@ export default function AiPage() {
 			<h1 className="flex items-center gap-2 text-3xl font-bold tracking-tight">
 				<Bot className="h-7 w-7" aria-hidden /> Connect your AI
 			</h1>
-			<p className="text-sm text-foreground/70">
-				Use the Claude or ChatGPT you already have to work on your Komoray videos: ask it to read a video&apos;s script and put banners and Topics lists on it, from Komoray&apos;s looks. It works inside your plan, as the AI studio does. You see everything it does in the AI studio, change anything by hand, and make the video there when you like it.
-			</p>
-			<ul className="list-disc pl-5 text-xs text-foreground/60">
-				<li>For the best ideas, use a strong model (in Claude: Sonnet or better). A fast, small one can do simple asks.</li>
-				<li>Start a new chat for each video: a long chat makes your AI read everything again each time.</li>
-				<li>Ask it to undo, and it puts back what was there before its last change.</li>
-			</ul>
+			{/* One line on top, the keys next, the tips at the bottom after How to connect (coach 4 Dec: the long text first was too much;
+			    the top line in his words). */}
+			<p className="text-sm text-foreground/70">You can control Komoray using AI like Claude or ChatGPT.</p>
 
 			{data && data.allowed === false && (
 				<p className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm">Connecting your own AI comes with a paid plan. See the Pricing page.</p>
@@ -148,6 +143,15 @@ export default function AiPage() {
 			)}
 
 			<ConnectSteps origin={origin} made={made} />
+			<section className="flex flex-col gap-1.5 text-xs text-foreground/60">
+				<h2 className="text-sm font-semibold text-foreground/80">Tips for the best results</h2>
+				<ul className="list-disc pl-5">
+					<li>It works inside your plan. What it does shows in the AI studio, where you change anything and make the video.</li>
+					<li>For the best ideas, use a strong model (in Claude: Sonnet or better).</li>
+					<li>Start a new chat for each video: it stays quick.</li>
+					<li>Ask it to change or undo anything it added.</li>
+				</ul>
+			</section>
 			<FeedbackLink />
 		</main>
 	);
