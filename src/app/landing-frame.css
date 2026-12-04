@@ -202,3 +202,23 @@
 .f-cursor::after { content: ""; position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border: 1.5px solid var(--sea); border-radius: 50%; transition: transform .3s cubic-bezier(.2,.8,.2,1), background .3s ease; }
 .f-cursor-hot::after { transform: scale(1.9); background: rgba(10,186,181,.14); }
 .k-pill, .k-cta { transition: transform .25s cubic-bezier(.2,.8,.2,1), background .25s ease, color .25s ease, border-color .25s ease; }
+
+/* ---- The AI studio in 3D (coach 5 Dec): drag to turn it, the teal light moves over it ---- */
+.f-studio3d { position: relative; padding: 110px 0 140px; overflow: hidden; border-bottom: 1px solid var(--line); background: radial-gradient(60% 50% at 50% 60%, rgba(10,186,181,.16), transparent 70%), var(--ink); }
+.f-s3head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 64px; }
+.f-s3head .k-mono { color: var(--sea); }
+.s3-wrap { position: relative; width: min(1180px, 92vw); margin: 0 auto; perspective: 1800px; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.s3-wrap.s3-grab { cursor: grabbing; }
+.s3-stage { --rx: 8deg; --ry: -14deg; --lx: 30%; --ly: 20%; position: relative; transform-style: preserve-3d; transform: rotateX(var(--rx)) rotateY(var(--ry)); border-radius: 18px; will-change: transform; }
+.s3-base { display: block; width: 100%; height: auto; border-radius: 18px; box-shadow: 0 0 0 1px rgba(10,186,181,.35), 0 40px 80px -30px rgba(0,0,0,.9), 0 0 120px -20px rgba(10,186,181,.35); pointer-events: none; }
+.s3-layer { position: absolute; height: auto; border-radius: 12px; pointer-events: none; box-shadow: 0 0 0 1px rgba(234,236,240,.08), 0 24px 40px -16px rgba(0,0,0,.85), 0 0 36px -10px rgba(10,186,181,.45); }
+/* the light: a teal and white sheen that slides across as it turns, and a bright rim on the edge that faces it */
+.s3-glare { position: absolute; inset: 0; border-radius: 18px; pointer-events: none; transform: translateZ(95px); mix-blend-mode: screen; background: radial-gradient(45% 55% at var(--lx) var(--ly), rgba(10,186,181,.38), rgba(10,186,181,.08) 45%, transparent 70%), linear-gradient(115deg, transparent 30%, rgba(255,255,255,.07) 45%, transparent 55%); }
+.s3-rim { position: absolute; inset: 0; border-radius: 18px; pointer-events: none; transform: translateZ(1px); background: radial-gradient(60% 80% at var(--lx) var(--ly), rgba(95,240,234,.9), transparent 60%) border-box; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); padding: 1.5px; }
+.s3-floor { position: absolute; left: 10%; right: 10%; bottom: -70px; height: 80px; border-radius: 50%; background: radial-gradient(closest-side, rgba(10,186,181,.4), transparent); filter: blur(18px); pointer-events: none; }
+@media (max-width: 680px) {
+	.f-studio3d { padding: 72px 0 96px; }
+	.f-s3head { margin-bottom: 36px; }
+	.s3-wrap { perspective: 900px; }
+	.s3-layer { border-radius: 6px; }
+}

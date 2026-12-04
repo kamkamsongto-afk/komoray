@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AfterVideo, HeroDrop, LoopVideo } from "@/components/HomeMedia";
 import { CutoutCard, FrameCard, HelloWord, LayoutCard, LooksCard, PaceCard, ScriptDemo, ShapeCard, WordsDemo } from "@/components/LandingDemos";
 import { Doodle, HomeMotion } from "@/components/HomeMotion";
+import { StudioPanel3D } from "@/components/StudioPanel3D";
 import type { CSSProperties, ReactNode } from "react";
 import { SITE_DESCRIPTION, SITE_TITLE, shareCard } from "@/lib/page-meta";
 import "./landing.css";
@@ -150,6 +151,21 @@ export default function Home() {
 				<div className="f-track">{BAND}</div>
 				<div className="f-track f-track-back">{BAND}</div>
 			</div>
+
+			{/* The real AI studio (Dark, brand teal, 5 Dec) as a panel to turn by hand (coach 5 Dec). */}
+			<section className="f-studio3d" aria-label="The AI studio">
+				<div className="k-wrap f-s3head">
+					<h2 className="k-h2 f-reveal">
+						The AI studio,
+						<br />
+						<span className="k-lime">in your hands.</span>
+					</h2>
+					<p className="k-mono" data-scramble="">
+						Drag it to turn it
+					</p>
+				</div>
+				<StudioPanel3D />
+			</section>
 
 			<section className="k-sec k-light f-sec" id="script">
 				<Pillar n="01" name="Script" light>
