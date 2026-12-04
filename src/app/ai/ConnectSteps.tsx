@@ -57,6 +57,10 @@ export function ConnectSteps({ origin, made }: { origin: string; made: string | 
 	const [app, setApp] = useState<App>("Claude");
 	const key = made ?? "YOUR_KEY";
 	const address = `${origin}/api/mcp/${key}`;
+	// Claude and ChatGPT sign in with Komoray (OAuth, lib/oauth.ts, coach 4 Dec): the plain address, no key to copy. Komoray
+	// makes the app's key itself when the person presses Allow.
+	const signIn = app === "Claude" || app === "ChatGPT";
+	const plain = `${origin}/api/mcp`;
 	const firstMessage = (
 		<li>
 			Ask it: <span className="italic">&quot;{FIRST_MESSAGE}&quot;</span> <CopyButton value={FIRST_MESSAGE} label="Copy first message" />
@@ -65,7 +69,11 @@ export function ConnectSteps({ origin, made }: { origin: string; made: string | 
 	return (
 		<section className="flex flex-col gap-3 rounded-2xl border border-foreground/15 p-5">
 			<h2 className="font-semibold">How to connect</h2>
-			{!made && <p className="text-xs text-foreground/60">Make a key first: then the address and commands below come with your key in, ready to copy.</p>}
+			{signIn ? (
+				<p className="text-xs text-foreground/60">No key needed: {app} asks you to sign in to Komoray and press Allow, and it shows under AI keys.</p>
+			) : (
+				!made && <p className="text-xs text-foreground/60">Make a key first: then the address and commands below come with your key in, ready to copy.</p>
+			)}
 			<div className="flex flex-wrap gap-1" role="tablist">
 				{APPS.map((a) => (
 					<button
@@ -90,17 +98,17 @@ export function ConnectSteps({ origin, made }: { origin: string; made: string | 
 				<Steps>
 					<li>
 						<div className="flex flex-wrap items-center gap-2">
-							Copy your Komoray address: {made ? <CopyButton value={address} label="Copy address" big /> : <span className="text-foreground/60">(make a key first)</span>}
+							Copy your Komoray address: <CopyButton value={plain} label="Copy address" big />
 						</div>
 					</li>
 					<li>
 						On claude.ai: {b("Settings")} → {b("Plugins")} → {b("Browse plugins")} → {b("Add")} → {b("Add custom connector")}.
 					</li>
 					<li>
-						Name it {b("Komoray")}, paste the address, then {b("Continue")}.
+						Name it {b("Komoray")}, paste the address, then {b("Continue")}. Leave the sign-in as it is (not {b("No sign in")}), then {b("Add")}.
 					</li>
 					<li>
-						Sign-in method: choose {b("No sign in")} (your key is in the address), then {b("Add")}.
+						Press {b("Connect")}: Komoray opens. Sign in if it asks, then press {b("Allow")}.
 					</li>
 					<li>
 						Start a new chat, press {b("+")} under the message box and switch {b("Komoray")} on.
@@ -113,14 +121,14 @@ export function ConnectSteps({ origin, made }: { origin: string; made: string | 
 				<Steps>
 					<li>
 						<div className="flex flex-wrap items-center gap-2">
-							Copy your Komoray address: {made ? <CopyButton value={address} label="Copy address" big /> : <span className="text-foreground/60">(make a key first)</span>}
+							Copy your Komoray address: <CopyButton value={plain} label="Copy address" big />
 						</div>
 					</li>
 					<li>
 						In ChatGPT&apos;s {b("Settings")}, open {b("Plugins")} (on some plans {b("Apps")}) and add your own, by address. Some plans ask you to turn on {b("Developer mode")} first.
 					</li>
 					<li>
-						Name it {b("Komoray")}, paste the address, and choose no sign-in if it asks.
+						Name it {b("Komoray")}, paste the address, and choose {b("OAuth")} for sign-in. Komoray opens: sign in if it asks, then press {b("Allow")}.
 					</li>
 					<li>In a new chat, turn Komoray on from the tools menu.</li>
 					{firstMessage}

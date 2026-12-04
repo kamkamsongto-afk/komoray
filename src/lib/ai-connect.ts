@@ -248,9 +248,12 @@ export async function mcpPost(request: Request, keyInPath?: string) {
 	const key = (header.match(/^Bearer\s+(\S+)$/i)?.[1] ?? keyInPath ?? "").trim();
 	const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
 	const tooMany = () => json({ jsonrpc: "2.0", id: null, error: { code: -32002, message: "Komoray: too many requests. Please wait a minute." } }, 429, { "Retry-After": "60" });
+	// Without a key in the address, the answer also says where to sign in (OAuth, lib/oauth.ts): an AI app that can
+	// (claude.ai, ChatGPT) then opens Komoray's Allow page and comes back with a key of its own.
+	const signIn = keyInPath === undefined ? { "WWW-Authenticate": `Bearer resource_metadata="${new URL(request.url).origin}/.well-known/oauth-protected-resource/api/mcp"${key ? ', error="invalid_token"' : ""}` } : undefined;
 	const unauthorized = () => {
 		count(`miss:${ip}`, 1, Infinity);
-		return json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Komoray: this AI key is wrong or was revoked. Make a new one on komoray.com → AI keys." } }, 401);
+		return json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Komoray: this AI key is wrong or was revoked. Make a new one on komoray.com → AI keys." } }, 401, signIn);
 	};
 	if (misses(ip) >= AI_LIMIT.missesPerMinute) return tooMany();
 	if (!key) return unauthorized();
