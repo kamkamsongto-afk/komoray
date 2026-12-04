@@ -4,7 +4,10 @@ import { useEffect, useRef } from "react";
 
 // The AI studio as a 3D panel on the home page (coach 5 Dec: drag it and it turns, catching the brand teal light).
 // The picture is the real studio (Dark, teal, 5 Dec) with the coach's own clip; its parts float at their own depths,
-// so turning it shows them in layers. Drag turns it and it eases back; a mouse over it tilts it a little and moves
+// so turning it shows them in layers. Glass (coach 5 Dec): in base, timeline, box and rail the empty dark panel (brightest
+// channel under 34) is 70% opaque and tinted deep teal (6,46,48 at 45%), solid from 60 up, so the ray behind shows through;
+// the video and Make video stay solid. Made from the 5 Dec pictures with Pillow.
+// Drag turns it and it eases back; a mouse over it tilts it a little and moves
 // the light; it sways slowly by itself while on screen. Reduced motion: it stays still, tilted a little.
 const LAYERS: { name: string; left: number; top: number; width: number; z: number; alt: string }[] = [
 	{ name: "timeline", left: 1.27, top: 41.22, width: 64.762, z: 20, alt: "" },
