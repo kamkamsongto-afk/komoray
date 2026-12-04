@@ -273,7 +273,7 @@ export function FrameCard() {
 							<LoopVideo name="frame" />
 						</div>
 						<svg key={shape} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
-							<polygon id={clip} points={points} fill="none" stroke="#B9F36A" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+							<polygon id={clip} points={points} fill="none" stroke="#0ABAB5" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
 						</svg>
 					</div>
 				</div>
