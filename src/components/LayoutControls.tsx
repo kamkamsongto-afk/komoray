@@ -339,7 +339,7 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 							{mode === "color" && (
 								<div className="flex flex-wrap items-center gap-1">
 									{LAYOUT_COLORS.map((c) => (
-										<button key={c} onClick={() => update(l.id, { color: c })} aria-label={`Color ${c}`} className={`h-5 w-5 rounded-full border-2 ${l.color === c ? "border-[#4D8DBA]" : "border-foreground/20"}`} style={{ background: c }} />
+										<button key={c} onClick={() => update(l.id, { color: c })} aria-label={`Color ${c}`} className={`h-5 w-5 rounded-full border-2 ${l.color === c ? "border-[#0ABAB5]" : "border-foreground/20"}`} style={{ background: c }} />
 									))}
 									<input type="color" value={l.color} onChange={(e) => update(l.id, { color: e.target.value.toUpperCase() })} aria-label="Any color" className="h-5 w-7 cursor-pointer rounded border border-foreground/20 bg-transparent" />
 								</div>

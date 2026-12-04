@@ -8,13 +8,13 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 // they sit on both themes. `mainButton` marks the button people press most in a group.
 export type Tone = 1 | 2 | 3;
 
-export const TONES: Record<Tone, string> = { 1: "#BFDDF0", 2: "#97D7FF", 3: "#4D8DBA" };
+export const TONES: Record<Tone, string> = { 1: "#BFEDEB", 2: "#7FDCD8", 3: "#0ABAB5" }; // brand teal, light to full (coach 5 Dec)
 // The look of a button that is not the main one of its group, and of the main one.
 export const PLAIN_BUTTON = "g-btn inline-flex items-center gap-1 rounded-md border border-foreground/20 px-2 py-0.5 text-xs hover:bg-foreground/5";
 export const MAIN_BUTTON = "g-main inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium hover:brightness-95";
 export const mainStyle = (tone: Tone): CSSProperties => ({ background: `${TONES[tone]}55`, borderColor: TONES[tone] });
 // A choice that is picked (a segment, a transition): the deep blue as a ring over a light fill.
-export const PICKED = "g-picked bg-[#4D8DBA]/20 font-medium ring-1 ring-inset ring-[#4D8DBA]";
+export const PICKED = "g-picked bg-[#0ABAB5]/20 font-medium ring-1 ring-inset ring-[#0ABAB5]";
 
 export function ToolGroup({ tone, title, header, children }: { tone: Tone; title?: string; header?: ReactNode; children: ReactNode }) {
 	return (

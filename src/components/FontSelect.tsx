@@ -60,7 +60,7 @@ export function FontSelect({
 	const pickedMine = mine.includes(picked);
 
 	const row = (r: Row, own: boolean) => (
-		<li key={r.value} role="option" aria-selected={r.value === value} className={`flex items-center ${r.value === value ? "bg-[#4D8DBA]/15" : "hover:bg-foreground/5"}`}>
+		<li key={r.value} role="option" aria-selected={r.value === value} className={`flex items-center ${r.value === value ? "bg-[#0ABAB5]/15" : "hover:bg-foreground/5"}`}>
 			<button
 				disabled={r.disabled}
 				onClick={() => {
