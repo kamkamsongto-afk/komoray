@@ -35,22 +35,18 @@
 		<path fill="url(#k-glow)" filter="url(#k-soft)" d="M48 42L30 58V75L48 58Z" />
 	</g>
 	<path fill="url(#k-arm)" d="M46.9 43L73.4 18.1C74.8 16.8 76.6 16 78.6 16H82.6C87.8 16 90 22.2 86.2 25.5L46.9 58.7Z" />
-	<g fill="#ffffff">
-		<path d="M106.6 27H114V66H106.6Z" />
-		<path d="M130.6 27H140.4L114 52.2V43.6Z" />
-		<path d="M116.2 46.4L124.6 45.4L141 66H130.8Z" />
-	</g>
-	<g fill="none" stroke="#ffffff" stroke-width="7.4">
+	<g fill="none" stroke="#ffffff" stroke-width="7.4" stroke-linecap="round" stroke-linejoin="round">
 		<circle cx="152.5" cy="51.5" r="11.2" />
-		<path d="M175 66V37.4M175 49C175 43 178.8 40.4 183.2 40.4C188.6 40.4 192 43.4 192 49V66M192 49C192 43 195.8 40.4 201 40.4C206.4 40.4 210 43.4 210 49V66" />
 		<circle cx="231.5" cy="51.5" r="11.2" />
-		<path d="M253 66V37.4M253 49C253 43 257 41 265.6 41" />
 		<circle cx="280.8" cy="51.5" r="11" />
-		<path d="M292.8 37.4V66" />
-		<g clip-path="url(#k-y-height)">
-			<path d="M302.6 36L314 65" />
-			<path d="M324.6 36L312.6 67.4C310.8 72.4 308.6 74.6 303.6 74.6" />
-		</g>
+		<path d="M110.3 30.7V62.3" />
+		<path d="M135.6 30.9L111 50.8" />
+		<path d="M115.2 46.4L134.4 62.4" />
+		<path d="M175 62.3V41.1M175 49C175 43 178.8 40.4 183.2 40.4C188.6 40.4 192 43.4 192 49V62.3M192 49C192 43 195.8 40.4 201 40.4C206.4 40.4 210 43.4 210 49V62.3" />
+		<path d="M253 62.3V41.1M253 49C253 43 257 41 265.6 41" />
+		<path d="M292.8 41.1V62.3" />
+		<path d="M304.6 41.1L314 65" />
+		<path d="M322.7 41.1L312.6 67.4C310.8 72.4 308.6 74.6 303.6 74.6" />
 	</g>
-	<path fill="none" stroke="#ffffff" stroke-width=".8" d="M331 35.9H334.2M332.6 35.9V39M335.4 39V35.9L337 38L338.6 35.9V39" />
+	<path fill="none" stroke="#ffffff" stroke-width=".8" stroke-linecap="round" stroke-linejoin="round" d="M331 35.9H334.2M332.6 35.9V39M335.4 39V35.9L337 38L338.6 35.9V39" />
 </svg>
