@@ -1130,7 +1130,7 @@ export function ScriptView({
 
 	// The subtitles' height while one thing shows, for the Layout, Frame Me, Cutout and Banners boxes (SubtitlesCard).
 	// None to move while subtitles are off. Kept on the thing itself; a height set before 2 Dec (a spot over exactly its
-	// stretch) is still shown, and goes when "Same as the rest" is pressed.
+	// stretch) is still shown, and goes when "Height" is clicked (SubtitlesCard).
 	const spotOf = (item: { start: number; end: number }) => {
 		const [a, b] = [toSourceSeconds(item.start, segments), toSourceSeconds(item.end, segments)];
 		return subtitle.spots?.find((s) => Math.abs(s.start - a) < 0.05 && Math.abs(s.end - b) < 0.05);

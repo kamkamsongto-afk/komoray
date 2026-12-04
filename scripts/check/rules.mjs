@@ -408,6 +408,18 @@ if (bugs.includes("`agrees` ใน")) {
 	});
 }
 
+// A line ends at a Split (a Layout's edge, Subtitles here): before, its last word or the hold until the next line carried
+// it over the edge, at the part's height, into the next scene (coach 4 Dec, On the line between). render.py does the same.
+check("Subtitles: no line shows past a Split, not even by its last word or the hold (4 Dec)", () => {
+	const t = lib("src/lib/timeline");
+	const segments = t.keepSegments(40, []);
+	const words = Array.from({ length: 80 }, (_, i) => ({ text: "word", start: i * 0.5, end: i * 0.5 + 0.4 }));
+	const made = t.withItemSpots({}, [{ id: "a", start: 12.2, end: 17.2, subAt: 0.6 }], segments);
+	const lines = t.subtitleLines(words, segments, "clean", 100, 0, made.splits, made.spots);
+	const over = lines.filter((l) => [12.2, 17.2].some((edge) => l.from < edge * 30 - 0.5 && l.to > edge * 30 + 0.5));
+	return over.length ? `${over.length} line(s) run over the edge at 12.2 s or 17.2 s: ${over.map((l) => `${(l.from / 30).toFixed(2)}–${(l.to / 30).toFixed(2)} s`).join(", ")}` : null;
+});
+
 if (bugs.includes("`withItemSpots`")) {
 	check("Subtitle heights: kept on the item, they move and go with it (2 Dec)", () => {
 		const t = lib("src/lib/timeline");
