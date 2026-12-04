@@ -2,7 +2,7 @@
 
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Copy, Droplets, ImagePlus, Moon, Trash2, Type, User } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BACKDROP, BEHIND, BEHIND_BAR, BEHIND_FX, type BehindFront, type BehindFx, type BehindSpeed, type BehindText, canBeInsert, cleanBehindText, cleanInsertName, covered, type CutoutLayers, FRONT, INSERT, type Insert, insertName, keptWindows, picMoved } from "@/lib/behind";
+import { BACKDROP, BEHIND, BEHIND_BAR, BEHIND_FX, type BehindFront, type BehindFx, type BehindSpeed, type BehindText, canBeInsert, cleanBehindText, cleanInsertName, covered, type CutoutLayers, FRONT, INSERT, type Insert, insertName, keptWindows } from "@/lib/behind";
 import { clock, CUTOUT_ON, type CutoutTier, newSeconds, slowSeconds, type Window } from "@/lib/cutout";
 import { EDGE_COLORS, FONTS, type FontId, TEXT_COLORS } from "@/lib/subtitle-style";
 import type { Segment } from "@/lib/timeline";
@@ -19,7 +19,7 @@ import { SubtitlesCard, type SubtitlesHere } from "./SubtitlesCard";
 import { FontField } from "./FontField";
 import { fontChoice, ownValue, useMyFonts } from "@/lib/use-my-fonts";
 import { newClipSound } from "@/lib/clip-sound";
-import { FinePart, FineTune, PLAIN_BUTTON, TabGroup, ToolGroup } from "./ToolGroup";
+import { FinePart, FineTune, TabGroup, ToolGroup } from "./ToolGroup";
 import { type Clock, FINAL_CLOCK, ON_TIMELINE, rangeText, TimeRange } from "./TimeField";
 import { ViewSwitch, useListView } from "./ViewSwitch";
 import { addToLibrary, clipLength, hasClearParts, type LibraryItem } from "@/lib/media-library";
@@ -862,14 +862,6 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 								sizeRow("Size")
 							);
 							})()}
-							<div className="flex gap-1.5">
-								<button onClick={() => updateInsert(i.id, { picFit: true, picScale: 1, picX: 0, picY: 0, picRotate: 0 })} title="Make it just small enough to see all of it, in the middle" className={PLAIN_BUTTON}>
-									Whole picture
-								</button>
-								<button onClick={() => updateInsert(i.id, { picFit: undefined, picScale: 1, picX: 0, picY: 0, picRotate: 0 })} disabled={!picMoved(i)} title="Fill the whole screen (its edges may be cut off)" className={`${PLAIN_BUTTON} disabled:opacity-40`}>
-									Fill
-								</button>
-							</div>
 								{/* Not in a <label>: Mute has its own. */}
 								{i.kind === "video" && <div className="flex items-center gap-2 text-xs text-foreground/70"><span className="w-16 shrink-0">Sound</span><ClipSound sound={i} onChange={(patch) => updateInsert(i.id, patch)} /></div>}
 								<FineTune note="Move, rotate">

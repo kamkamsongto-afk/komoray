@@ -348,14 +348,6 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 										// The picture or clip's size and place (frameBackPlace): it fills the screen until changed (coach 25 Nov); Size
 									// shrinks the whole picture, never a cropped one (coach 26 Nov).
 										<>
-											<div className="flex gap-1.5">
-												<button onClick={() => update(f.id, { backSize: wholeBackSize(ratios[f.file!], screen.width / screen.height), backX: 0, backY: 0, backRotate: undefined })} disabled={!ratios[f.file]} title="Make it small enough to see all of it" className={`${PLAIN_BUTTON} disabled:opacity-40`}>
-													Whole picture
-												</button>
-												<button onClick={() => update(f.id, { backSize: undefined, backX: undefined, backY: undefined, backRotate: undefined })} disabled={!frameBackMoved(f)} title="Cover the whole screen again (its edges may be cut off)" className={`${PLAIN_BUTTON} disabled:opacity-40`}>
-													Fill screen
-												</button>
-											</div>
 											{(() => {
 												// Of the whole picture (backSizeSlider). Until its shape is known the slider waits. Shown as -100% ..
 												// +120% from all of it just fitting (coach 4 Dec), in the movement's box, named by the movement.

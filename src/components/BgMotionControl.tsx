@@ -91,7 +91,7 @@ export function BgMotionControl({ motion, amount, speed, onMotion, onAmount, onS
 			{motion && slider("Speed", s, BG_MOTION.speed.min, BG_MOTION.speed.max, 0.1, `${s.toFixed(1)}×`, onSpeed, entire, BG_MOTION.speed.start)}
 			{motion && (
 				<label className="flex items-center gap-2 text-xs text-foreground/70" title="Ticked: moves evenly from the start of this part to its end. Not ticked: the Speed above.">
-					<input type="checkbox" checked={entire} onChange={(e) => onSpeed(e.target.checked ? 1 : BG_MOTION.speed.start)} className="accent-blue-600" />
+					<input type="checkbox" checked={entire} onChange={(e) => onSpeed(e.target.checked ? 1 : BG_MOTION.speed.quick)} className="accent-blue-600" />
 					Entire part
 				</label>
 			)}

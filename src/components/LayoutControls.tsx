@@ -365,14 +365,6 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 									)}
 									/>
 									<span className="text-[11px] text-foreground/55">{l.fileSize === undefined ? "Pause, then drag it. Bigger than the part to move it." : "Pause, then drag it to move it."}</span>
-									<div className="flex gap-1.5">
-										<button onClick={() => update(l.id, { fileSize: 1, fileZoom: undefined, fileX: undefined, fileY: undefined, fileRotate: undefined })} title="Make it just small enough to see all of it, in the middle" className={PLAIN_BUTTON}>
-											Whole picture
-										</button>
-										<button onClick={() => update(l.id, { fileSize: undefined, fileZoom: undefined, fileX: undefined, fileY: undefined, fileRotate: undefined })} disabled={l.fileSize === undefined && !l.fileZoom} title="Fill the whole part (its edges may be cut off)" className={`${PLAIN_BUTTON} disabled:opacity-40`}>
-											Fill
-										</button>
-									</div>
 								</>
 							)}
 							{l.file && l.media === "video" && (
