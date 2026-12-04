@@ -2224,6 +2224,7 @@ ARRIVE_TIME = {"slow": 1.6, "normal": 1, "fast": 0.6}
 RUN_GAP = "   •   "
 INSERT_FADE = 0.25
 INSERT_ZOOM = 0.2  # how much bigger a picture with Zoom in / Zoom out gets, when its video has no Zoom speed (INSERT.zoom.start in behind.ts)
+INSERT_FIT_LEAST = 0.01  # INSERT.picture.fit.least in behind.ts: a picture with picFit is drawn at least this much of all of it
 INSERT_EDGE_FADE = 0  # how far a smaller speaker fades out at the left and right, 0 = a sharp cut (INSERT.edgeFade in behind.ts)
 
 
@@ -2577,11 +2578,15 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
         fades = f"format=yuva420p,{alpha_fades(0.0, d, INSERT_FADE, fades_of(ins))}setpts=PTS-STARTPTS+{a:.3f}/TB[ins{j}]"
         grow, turn = float(ins.get("picScale", 1)), float(ins.get("picRotate", 0))
         dx, dy = float(ins.get("picX", 0)) * W, float(ins.get("picY", 0)) * H
+        # picFit (coach 4 Dec): picScale counts from all of it just fitting the screen, never below a dot (picturePlace).
+        fit = ins.get("picFit") is True
+        if fit:
+            grow = max(INSERT_FIT_LEAST, grow)
         # Round a picture zoomed smaller than the screen: black where the preview has its black backing (a moved picture
         # without clear parts), else the video under it.
-        moved = not (grow == 1 and turn == 0 and dx == 0 and dy == 0)
+        moved = fit or not (grow == 1 and turn == 0 and dx == 0 and dy == 0)
         zoom = picture_zoom(ins, d, size, "black" if moved and not ins.get("seeThrough") else "black@0")
-        if grow == 1 and turn == 0 and dx == 0 and dy == 0:
+        if not moved:
             parts.append(f"[{inputs['inserts'][j]}:v]{to_video_rate(ins, ins.get('kind') == 'video')},{hold}trim=duration={d:.3f},scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,{zoom}{fades}")
         else:
             # Moved, turned or resized: the whole picture on black. Same as picturePlace in behind.ts.
@@ -2592,7 +2597,7 @@ def cutout_filters(parts: list[str], base: str, size: tuple[int, int], cutout: d
             angle = f"{turn}*PI/180"
             rotate = f",rotate={angle}:ow={2 * math.ceil(half_w)}:oh={2 * math.ceil(half_h)}:c=none" if turn else ""
             parts.append(
-                f"[{inputs['inserts'][j]}:v]{to_video_rate(ins, ins.get('kind') == 'video')},{hold}trim=duration={d:.3f},setpts=PTS-STARTPTS,scale={W}:{H}:force_original_aspect_ratio=increase,setsar=1,format=rgba,"
+                f"[{inputs['inserts'][j]}:v]{to_video_rate(ins, ins.get('kind') == 'video')},{hold}trim=duration={d:.3f},setpts=PTS-STARTPTS,scale={W}:{H}:force_original_aspect_ratio={'decrease' if fit else 'increase'},setsar=1,format=rgba,"
                 f"crop=w='min(iw,{reach})':h='min(ih,{reach})':exact=1,scale=iw*{grow}:ih*{grow}{rotate}[ipic{j}]"
             )
             # A picture with clear parts keeps them around it too, so the normal video shows there.

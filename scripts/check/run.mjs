@@ -359,6 +359,7 @@ const web = {
 		frameRatio: sorted(Object.fromEntries(frame.FRAME_SHAPES.map((s) => [s.id, s.ratio]))),
 		behindBar: behind.BEHIND_BAR,
 		slide: behind.SLIDE,
+		insertFitLeast: behind.INSERT.picture.fit.least,
 		barLead: behind.BAR_LEAD,
 		unrollText: behind.UNROLL_TEXT,
 		layoutSlide: layout.LAYOUT.slide,

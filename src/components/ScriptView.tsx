@@ -584,7 +584,7 @@ export function ScriptView({
 		const start = Math.round(Math.min(toOutSeconds(timeRef.current, segments), Math.max(0, total - 1)) * 100) / 100;
 		const end = Math.round(Math.min(total, start + Math.max(0.5, item.seconds ?? 3)) * 100) / 100;
 		const clear = Boolean(item.clear);
-		const insert: Insert = { ...newClipSound(item.media), id: crypto.randomUUID(), kind: item.media, file: item.file, start, end, speakerScale: clear ? 1 : INSERT.scale.start, speakerX: clear ? 0.5 : 0.25, hidden: false, seeThrough: clear, name: cleanInsertName(item.name) || undefined };
+		const insert: Insert = { ...newClipSound(item.media), id: crypto.randomUUID(), kind: item.media, file: item.file, start, end, speakerScale: clear ? 1 : INSERT.scale.start, speakerX: clear ? 0.5 : 0.25, hidden: false, seeThrough: clear, picFit: true, name: cleanInsertName(item.name) || undefined }; // picFit: all of it (coach 4 Dec)
 		onCutoutChange({ ...cutoutLayers, inserts: [...cutoutLayers.inserts, insert] });
 		setFocusCutout(insert.id);
 		openPanel("cutout");

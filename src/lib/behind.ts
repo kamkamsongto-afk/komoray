@@ -112,7 +112,10 @@ export type Insert = {
 	speakerLift?: number; // how far the speaker's bottom edge is raised, share of the height
 	dim?: number; // a see-through picture: the video under it darkened and blurred, as a text's (added 29 Nov)
 	blur?: number;
-	picScale?: number; // 1 = just fills the screen
+	picScale?: number; // 1 = just fills the screen; with picFit, 1 = all of it just fits the screen
+	// Size counted from all of it (coach 4 Dec): picScale 1 shows all of it on black. Set on every picture or clip added from
+	// 4 Dec; left out (saved before, or Fill): picScale counts from filling the screen, as it always did.
+	picFit?: true;
 	picX?: number; // the picture's middle, away from the screen's, share of the width
 	picY?: number; // same, share of the height
 	picRotate?: number; // degrees, clockwise
@@ -137,7 +140,7 @@ export const BEHIND = { size: { min: 80, max: 1600, start: 420 }, stroke: { max:
 // 0 since 10 Nov: Yoshi saw the fade eat the shoulders (VID20261028143211 at 0:23) and wants a sharp cut, with a
 // slider for anyone who likes it soft. The price of 0: if the camera cut a shoulder off at the frame's side, it
 // ends in a straight line (7 Nov test). Same as INSERT_EDGE_FADE in render.py.
-export const INSERT = { scale: { min: 0.25, max: 1.5, start: 0.5 }, lift: { min: -0.5, max: 0.5 }, stand: { min: -0.5, max: 1.5 }, picture: { scale: { min: 0.25, max: 2.5 }, move: 0.6, rotate: 180 }, fade: 0.25, edgeFade: 0, soft: { max: 0.3 }, zoom: BG_MOTION.amount, maxBytes: { image: 10_000_000, video: 150_000_000 } };
+export const INSERT = { scale: { min: 0.25, max: 1.5, start: 0.5 }, lift: { min: -0.5, max: 0.5 }, stand: { min: -0.5, max: 1.5 }, picture: { scale: { min: 0.25, max: 2.5 }, fit: { min: 0, slider: 2.2, max: 6, least: 0.01 }, move: 0.6, rotate: 180 }, fade: 0.25, edgeFade: 0, soft: { max: 0.3 }, zoom: BG_MOTION.amount, maxBytes: { image: 10_000_000, video: 150_000_000 } };
 // Running text: the words, again and again, so the screen stays full for as long as it runs. Counted the
 // same way here and in render.py (run_repeats), so both draw the same string.
 export const RUN_GAP = "   •   ";
@@ -246,15 +249,16 @@ export function insertShown(i: Insert, t: number) {
 
 // Has the customer moved, turned or resized the picture? Then it sits on black, and is the whole picture, not
 // the part that fills the screen. The same placement is in cutout_filters in render.py.
-export const picMoved = (i: Insert) => (i.picScale ?? 1) !== 1 || (i.picX ?? 0) !== 0 || (i.picY ?? 0) !== 0 || (i.picRotate ?? 0) !== 0;
+export const picMoved = (i: Insert) => Boolean(i.picFit) || (i.picScale ?? 1) !== 1 || (i.picX ?? 0) !== 0 || (i.picY ?? 0) !== 0 || (i.picRotate ?? 0) !== 0;
 // In percent of the screen. ratio: the picture's width / height. frame: the screen's.
 export function picturePlace(i: Insert, ratio: number, frame: number) {
 	return {
 		left: `${50 + (i.picX ?? 0) * 100}%`,
 		top: `${50 + (i.picY ?? 0) * 100}%`,
-		width: `${ratio > frame ? (ratio / frame) * 100 : 100}%`,
-		height: `${ratio > frame ? 100 : (frame / ratio) * 100}%`,
-		transform: `translate(-50%, -50%) rotate(${i.picRotate ?? 0}deg) scale(${i.picScale ?? 1})`,
+		// picFit: all of it inside the screen (force_original_aspect_ratio=decrease in render.py), else filling it (increase).
+		width: `${(i.picFit ? ratio < frame : ratio > frame) ? (ratio / frame) * 100 : 100}%`,
+		height: `${(i.picFit ? ratio < frame : ratio > frame) ? 100 : (frame / ratio) * 100}%`,
+		transform: `translate(-50%, -50%) rotate(${i.picRotate ?? 0}deg) scale(${i.picFit ? Math.max(INSERT.picture.fit.least, i.picScale ?? 1) : (i.picScale ?? 1)})`,
 	};
 }
 // The window the picture is looked through at second t (zoom, pan, tilt), over the whole screen, on top of Size, Left / right and
@@ -453,7 +457,8 @@ export function readCutout(value: unknown): CutoutLayers | null {
 			name: cleanInsertName(i.name) || undefined,
 			soft: round(num(i.soft, 0, INSERT.soft.max, INSERT.edgeFade)),
 			speakerLift: round(num(i.speakerLift, INSERT.lift.min, INSERT.lift.max, 0), 1000),
-			picScale: round(num(i.picScale, INSERT.picture.scale.min, INSERT.picture.scale.max, 1)),
+			picScale: i.picFit === true ? round(num(i.picScale, INSERT.picture.fit.min, INSERT.picture.fit.max, 1)) : round(num(i.picScale, INSERT.picture.scale.min, INSERT.picture.scale.max, 1)),
+			...(i.picFit === true && { picFit: true as const }),
 			picX: round(num(i.picX, -INSERT.picture.move, INSERT.picture.move, 0), 1000),
 			picY: round(num(i.picY, -INSERT.picture.move, INSERT.picture.move, 0), 1000),
 			picRotate: Math.round(num(i.picRotate, -INSERT.picture.rotate, INSERT.picture.rotate, 0)),

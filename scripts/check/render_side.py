@@ -52,6 +52,7 @@ def constants(_):
         "bounceGap": r.BOUNCE_WORD_GAP,
         "behindBar": r.BEHIND_BAR,
         "slide": r.SLIDE,
+        "insertFitLeast": r.INSERT_FIT_LEAST,
         "barLead": r.BAR_LEAD,
         "unrollText": r.UNROLL_TEXT,
         "logo": [r.LOGO_MOTION[k] for k in ("show", "zoom_from", "flash", "glow")],

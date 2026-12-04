@@ -2,7 +2,7 @@
 
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Copy, Droplets, ImagePlus, Moon, Trash2, Type, User } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BACKDROP, BEHIND, BEHIND_BAR, BEHIND_FX, type BehindFront, type BehindFx, type BehindSpeed, type BehindText, canBeInsert, cleanBehindText, cleanInsertName, covered, type CutoutLayers, FRONT, INSERT, type Insert, insertName, keptWindows } from "@/lib/behind";
+import { BACKDROP, BEHIND, BEHIND_BAR, BEHIND_FX, type BehindFront, type BehindFx, type BehindSpeed, type BehindText, canBeInsert, cleanBehindText, cleanInsertName, covered, type CutoutLayers, FRONT, INSERT, type Insert, insertName, keptWindows, picMoved } from "@/lib/behind";
 import { clock, CUTOUT_ON, type CutoutTier, newSeconds, slowSeconds, type Window } from "@/lib/cutout";
 import { EDGE_COLORS, FONTS, type FontId, TEXT_COLORS } from "@/lib/subtitle-style";
 import type { Segment } from "@/lib/timeline";
@@ -19,7 +19,7 @@ import { SubtitlesCard, type SubtitlesHere } from "./SubtitlesCard";
 import { FontField } from "./FontField";
 import { fontChoice, ownValue, useMyFonts } from "@/lib/use-my-fonts";
 import { newClipSound } from "@/lib/clip-sound";
-import { FinePart, FineTune, TabGroup, ToolGroup } from "./ToolGroup";
+import { FinePart, FineTune, PLAIN_BUTTON, TabGroup, ToolGroup } from "./ToolGroup";
 import { type Clock, FINAL_CLOCK, ON_TIMELINE, rangeText, TimeRange } from "./TimeField";
 import { ViewSwitch, useListView } from "./ViewSwitch";
 import { addToLibrary, clipLength, hasClearParts, type LibraryItem } from "@/lib/media-library";
@@ -201,7 +201,8 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 		const was = library?.find((i) => i.file === old.file)?.name;
 		const typed = old.name && !(was && bare(old.name) === bare(was));
 		const clear = item.media === "image" && Boolean(item.clear);
-		const next: Insert = { ...old, kind: item.media, file: item.file, clipFrom: undefined, seeThrough: clear, name: typed ? old.name : bare(item.name) || undefined };
+		// Another file starts as all of it, in the middle (picFit, coach 4 Dec), as a new one does.
+		const next: Insert = { ...old, kind: item.media, file: item.file, clipFrom: undefined, seeThrough: clear, picFit: true, picScale: 1, picX: 0, picY: 0, picRotate: 0, name: typed ? old.name : bare(item.name) || undefined };
 		// With or without see-through parts, "hidden" and the speaker's place mean something else: as for a new one.
 		if (clear !== Boolean(old.seeThrough)) Object.assign(next, { hidden: false, speakerScale: clear ? 1 : INSERT.scale.start, speakerX: clear ? 0.5 : 0.25, speakerLift: 0 });
 		if (item.media === "image") Object.assign(next, { volume: undefined, muted: undefined });
@@ -213,7 +214,7 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 		if (layers.inserts.length >= BEHIND.maxItems) return setNotice(`That's the most pictures and clips one video can have. ${fileName} is in My files.`);
 		const start = startAt();
 		const seconds = Math.min(clipSeconds ?? BEHIND.seconds, total - start);
-		const insert: Insert = { ...newClipSound(item.media), id: crypto.randomUUID(), kind: item.media, file: item.file, start, end: round(start + Math.max(0.5, seconds)), speakerScale: seeThrough ? 1 : INSERT.scale.start, speakerX: seeThrough ? 0.5 : 0.25, hidden: false, seeThrough, name: cleanInsertName(fileName.replace(/\.[^.]+$/, "")) || undefined };
+		const insert: Insert = { ...newClipSound(item.media), id: crypto.randomUUID(), kind: item.media, file: item.file, start, end: round(start + Math.max(0.5, seconds)), speakerScale: seeThrough ? 1 : INSERT.scale.start, speakerX: seeThrough ? 0.5 : 0.25, hidden: false, seeThrough, picFit: true, name: cleanInsertName(fileName.replace(/\.[^.]+$/, "")) || undefined }; // picFit: all of it (coach 4 Dec)
 		setOpen(insert.id);
 		setTab("inserts");
 		setAdding(false);
@@ -839,7 +840,29 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 									onSpeed={(picSpeed) => updateInsert(i.id, { picSpeed })}
 								/>
 							)}
-							{row("Size", range(i.picScale ?? 1, INSERT.picture.scale.min, INSERT.picture.scale.max, 0.05, `${Math.round((i.picScale ?? 1) * 100)}%`, (picScale) => updateInsert(i.id, { picScale }), 1))}
+							{/* Size counts from all of it just fitting the screen (picFit, coach 4 Dec): 0%, down to -100%, up to +120%. One filling
+							    the screen (saved before, or Fill) shows Fill, and the first touch of the slider takes all of it to that size. */}
+							{row(
+								"Size",
+								range(
+									i.picFit ? (i.picScale ?? 1) - 1 : 0,
+									INSERT.picture.fit.min - 1,
+									Math.max(INSERT.picture.fit.slider, i.picFit ? (i.picScale ?? 1) : 0) - 1,
+									0.01,
+									i.picFit ? `${(i.picScale ?? 1) - 1 > 0.004 ? "+" : ""}${Math.round(((i.picScale ?? 1) - 1) * 100)}%` : "Fill",
+									(v) => updateInsert(i.id, { picFit: true, picScale: Math.round((1 + v) * 100) / 100 }),
+									0,
+								),
+								() => updateInsert(i.id, { picFit: true, picScale: 1 }),
+							)}
+							<div className="flex gap-1.5">
+								<button onClick={() => updateInsert(i.id, { picFit: true, picScale: 1, picX: 0, picY: 0, picRotate: 0 })} title="Make it just small enough to see all of it, in the middle" className={PLAIN_BUTTON}>
+									Whole picture
+								</button>
+								<button onClick={() => updateInsert(i.id, { picFit: undefined, picScale: 1, picX: 0, picY: 0, picRotate: 0 })} disabled={!picMoved(i)} title="Fill the whole screen (its edges may be cut off)" className={`${PLAIN_BUTTON} disabled:opacity-40`}>
+									Fill
+								</button>
+							</div>
 								{/* Not in a <label>: Mute has its own. */}
 								{i.kind === "video" && <div className="flex items-center gap-2 text-xs text-foreground/70"><span className="w-16 shrink-0">Sound</span><ClipSound sound={i} onChange={(patch) => updateInsert(i.id, patch)} /></div>}
 								<FineTune note="Move, rotate">

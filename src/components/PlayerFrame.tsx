@@ -858,7 +858,7 @@ mode === "move"
 					const moved = picMoved(i);
 					const ratio = ratios[i.file];
 					const seen = (r: number) => setRatios((all) => (all[i.file] === r ? all : { ...all, [i.file]: r }));
-					const fill: CSSProperties = moved && ratio ? { position: "absolute", maxWidth: "none", objectFit: "fill", ...picturePlace(i, ratio, W / H) } : { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" };
+					const fill: CSSProperties = moved && ratio ? { position: "absolute", maxWidth: "none", objectFit: "fill", ...picturePlace(i, ratio, W / H) } : { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: i.picFit ? "contain" : "cover" };
 					return (
 						<div key={i.id} className="absolute inset-0 overflow-hidden" style={{ opacity: show, zIndex: 1, background: moved && !i.seeThrough ? "#000" : undefined }}>
 							<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => pictureWindow(i, t)} start={i.start} end={i.end} outTime={outTime} playing={playing} rate={speed} canvas={!(moved && ratio)}>

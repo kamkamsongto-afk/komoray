@@ -87,7 +87,7 @@ survives("Banner (a clip)", "src/lib/banners.ts", "Banner", {
 }, (x) => banners.readBanners([x])?.[0], ["color", "ink", "radius", "font", "ownFont", "lineGap", "noBox", "align", "padding", "stroke", "strokeColor", "slant"]);
 
 survives("Cutout picture or clip", "src/lib/behind.ts", "Insert", {
-	id: "a", kind: "video", file: "insert-abc.mp4", start: 1, end: 4, speakerScale: 0.6, speakerX: 0.7, hidden: true, name: "Mine", soft: 0.1, speakerLift: 0.1, picScale: 1.2, picX: 0.1, picY: -0.1, picRotate: 20,
+	id: "a", kind: "video", file: "insert-abc.mp4", start: 1, end: 4, speakerScale: 0.6, speakerX: 0.7, hidden: true, name: "Mine", soft: 0.1, speakerLift: 0.1, picScale: 1.2, picFit: true, picX: 0.1, picY: -0.1, picRotate: 20,
 	seeThrough: false, picMotion: "tiltUp", picZoom: 0.3, picSpeed: 3, dim: 0.3, blur: 8, ...CLIP, ...FADES,
 }, (x) => behind.readCutout({ texts: [], inserts: [x] })?.inserts[0]);
 

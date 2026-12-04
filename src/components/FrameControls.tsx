@@ -66,12 +66,26 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 	const [library, reloadLibrary] = useLibrary();
 	const update = (id: string, patch: Partial<FrameMe>) => onChange(frames.map((f) => (f.id === id ? { ...f, ...patch } : f)));
 	// A clip background: quietly on at first, so people hear it plays (coach, 12 Nov). A picture has no sound.
-	// Another file starts filling the screen again, from its beginning.
-	const pickFile = (f: FrameMe, item: LibraryItem) => update(f.id, { back: "file", file: item.file, media: item.media, clipFrom: undefined, ...(item.file !== f.file && { backSize: undefined, backX: undefined, backY: undefined, backRotate: undefined }), ...(item.media === "video" && f.volume === undefined && !f.muted ? newClipSound("video") : {}) });
+	// Another file starts as all of it, in the middle (coach 4 Dec: every picture or clip put in shows all of it), from its
+	// beginning. Its shape may not be known yet: then it gets that size once its small picture below has loaded (whole).
+	const screen = outputSize({ format });
+	const [whole, setWhole] = useState<Record<string, string>>({}); // frame id -> the file still waiting for its shape
+	const pickFile = (f: FrameMe, item: LibraryItem) => {
+		const ratio = ratios[item.file];
+		if (item.file !== f.file) setWhole((all) => ({ ...Object.fromEntries(Object.entries(all).filter(([id]) => id !== f.id)), ...(!ratio && { [f.id]: item.file }) }));
+		update(f.id, { back: "file", file: item.file, media: item.media, clipFrom: undefined, ...(item.file !== f.file && { backSize: ratio ? wholeBackSize(ratio, screen.width / screen.height) : undefined, backX: undefined, backY: undefined, backRotate: undefined }), ...(item.media === "video" && f.volume === undefined && !f.muted ? newClipSound("video") : {}) });
+	};
 	// Each file's width / height, learnt from its small picture below.
 	const [ratios, setRatios] = useState<Record<string, number>>({});
-	const seen = (file: string, w: number, h: number) => h && setRatios((all) => (all[file] === w / h ? all : { ...all, [file]: w / h }));
-	const screen = outputSize({ format });
+	const seen = (file: string, w: number, h: number) => {
+		if (!h) return;
+		setRatios((all) => (all[file] === w / h ? all : { ...all, [file]: w / h }));
+		const waiting = frames.filter((f) => f.file === file && whole[f.id] === file);
+		if (!waiting.length) return;
+		setWhole((all) => Object.fromEntries(Object.entries(all).filter(([id]) => !waiting.some((f) => f.id === id))));
+		const size = wholeBackSize(w / h, screen.width / screen.height);
+		onChange(frames.map((f) => (waiting.includes(f) && f.backSize === undefined ? { ...f, backSize: size } : f)));
+	};
 	const add = (shape: FrameShape) => {
 		const start = round(Math.min(now(), Math.max(0, total - 1)));
 		const frame = NEW_FRAME(start, round(Math.min(total, start + FRAME.seconds)), shape);
@@ -347,10 +361,12 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 												const ratio = ratios[f.file!];
 												if (!ratio) return row("Size", <span className="flex-1 text-foreground/50">Loading…</span>);
 												const shape = screen.width / screen.height;
+												// Shown as -100% .. +120% from all of it just fitting (coach 4 Dec), as Layout and Cut me out.
 												const size = backSizeSlider(f.backSize, ratio, shape);
+												const off = size.value - 1;
 												return row(
 													"Size",
-													range(size.value, size.min, size.max, 0.01, size.fill ? "Fill" : percent(size.value), (v) => update(f.id, { backSize: backSizeFor(v, ratio, shape) })),
+													range(off, -1, Math.max(1.2, off), 0.01, size.fill ? "Fill" : `${off > 0.004 ? "+" : ""}${Math.round(off * 100)}%`, (v) => update(f.id, { backSize: backSizeFor(1 + v, ratio, shape) }), 0),
 													() => update(f.id, { backSize: backSizeFor(1, ratio, shape) }),
 												);
 											})()}
