@@ -571,6 +571,8 @@ check("AI changes: cues follow their point, undo and the 409 guard cover Make ro
 	if (!/frames:\s*rooms\.edit\.frames/.test(edit) || !/last\.after\?\.frames/.test(edit)) bad.push("undo no longer compares the Make room frames and texts");
 	if (!/graphics !== undefined \|\| frames !== undefined \|\| cutout !== undefined\) && edit\.aiStamp/.test(route)) bad.push("PUT /api/edit: the 409 guard no longer covers frames and cutout");
 	return bad.length ? bad.join("; ") : null;
+});
+
 // A tab left open across a release ran old code and broke ("Failed to load chunk", staging 4 Dec): every page carries the
 // NewVersion bar, the build is stamped, and the crash page sends a missing file to Reload, not to Try again. docs/bugs.md.
 check("New version: open pages learn of a release and offer Reload (4 Dec)", () => {
