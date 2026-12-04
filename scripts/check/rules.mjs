@@ -632,5 +632,51 @@ check("New version: open pages learn of a release and offer Reload (4 Dec)", () 
 	return null;
 });
 
+// Sign in with Komoray for AI apps (OAuth, lib/oauth.ts, coach 4 Dec): the code an app gets after Allow gives its key only
+// with the right PKCE verifier, for the same app and address, and not after 5 minutes; a client id can't be forged; an
+// app can't be sent back to javascript: or a stranger's http address.
+async function checkAsync(name, run) {
+	let problem;
+	try {
+		problem = await run();
+	} catch (err) {
+		problem = `stopped: ${err.message}`;
+	}
+	console.log(`${problem ? "FAIL" : "ok  "}  ${name}${problem ? `\n        ${problem}` : ""}`);
+	if (problem) failed++;
+}
+await checkAsync("OAuth: a code gives its key only with the right verifier, app and address, for 5 minutes; ids can't be forged (4 Dec)", async () => {
+	globalThis[Symbol.for("__cloudflare-context__")] = { env: { RENDER_TOKEN: "check-only-secret" } };
+	const oauth = lib("src/lib/oauth");
+	const redirect = "https://claude.ai/api/mcp/auth_callback";
+	const client = await oauth.makeClientId({ name: "Claude", redirects: [redirect] });
+	if ((await oauth.readClientId(client))?.name !== "Claude") return "a good client id was not read back";
+	if (await oauth.readClientId(client.replace(/.$/, (c) => (c === "A" ? "B" : "A")))) return "a client id with a changed signature was accepted";
+	const forged = `kc_${Buffer.from(JSON.stringify({ n: "Claude", r: ["https://evil.example/cb"] })).toString("base64url")}.${client.split(".")[1]}`;
+	if (await oauth.readClientId(forged)) return "a client id with someone else's address was accepted";
+	for (const bad of ["javascript:alert(1)", "data:text/html,x", "http://evil.example/cb", "https://a.example/#x", "JavaScript:alert(1)"]) if (oauth.redirectAllowed(bad)) return `${bad} allowed as a return address`;
+	for (const good of [redirect, "http://localhost:6274/cb", "http://127.0.0.1:33418/", "cursor://anysphere.cursor-retrieval/oauth/callback"]) if (!oauth.redirectAllowed(good)) return `${good} refused as a return address`;
+	const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+	if ((await oauth.challengeOf(verifier)) !== "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM") return "PKCE S256 doesn't match RFC 7636's example";
+	const key = "kmr_" + "a".repeat(43);
+	const code = await oauth.sealCode({ key, client, redirect, challenge: await oauth.challengeOf(verifier) });
+	if (code.includes(key) || Buffer.from(code.split(".")[1], "base64url").toString("latin1").includes("kmr_")) return "the key can be read in the code";
+	const opened = await oauth.openCode(code);
+	if (opened?.key !== key || opened.client !== client || opened.redirect !== redirect) return "a fresh code didn't open";
+	const [iv, body] = code.split(".");
+	const flipped = Buffer.from(body, "base64url");
+	flipped[0] ^= 1;
+	if (await oauth.openCode(`${iv}.${flipped.toString("base64url")}`)) return "a changed code opened";
+	if ((await oauth.challengeOf("x".repeat(43))) === opened.challenge) return "a wrong verifier matched";
+	const now = Date.now;
+	Date.now = () => now() + (oauth.OAUTH.codeSeconds + 1) * 1000;
+	const late = await oauth.openCode(code);
+	Date.now = now;
+	if (late) return "a code older than 5 minutes still opened";
+	globalThis[Symbol.for("__cloudflare-context__")] = { env: { RENDER_TOKEN: "another-secret" } };
+	if (await oauth.openCode(code)) return "a code opened with another server secret";
+	return null;
+});
+
 console.log(failed ? `\n${failed} rule check(s) failed.` : "\nAll rule checks pass.");
 process.exit(failed ? 1 : 0);
