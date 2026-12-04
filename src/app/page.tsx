@@ -182,6 +182,7 @@ export default function Home() {
 					<footer className="k-foot">
 						<div>
 							<Link href="/pricing">Pricing</Link>
+							<Link href="/faq">FAQ</Link>
 							<Link href="/refund">Refund Policy</Link>
 							<Link href="/privacy">Privacy</Link>
 							<Link href="/terms">Terms</Link>

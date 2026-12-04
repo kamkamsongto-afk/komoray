@@ -517,5 +517,20 @@ if (bugs.includes("`ALL_JOBS`")) {
 		return bad.length ? bad.join("; ") : null;
 	});
 
+// The FAQ the admin edits (lib/faq.ts): a question needs both its question and its answer, only a ticked "published" shows, and a
+// list too long is refused. What /faq shows is only what passes here.
+check("FAQ: readFaq refuses empty questions or answers, drafts stay drafts, and the list is capped", () => {
+	const faq = lib("src/lib/faq");
+	const ok = faq.readFaq([{ id: "a", q: " How? ", a: "Like this.", group: "", published: true }, { q: "Q2", a: "A2" }]);
+	if (!("items" in ok)) return `a good list was refused: ${ok.error}`;
+	if (ok.items[0].q !== "How?" || ok.items[0].group !== "General" || ok.items[0].published !== true) return `a good item was changed wrongly: ${JSON.stringify(ok.items[0])}`;
+	if (ok.items[1].published !== false) return "an item without published: true must stay a draft";
+	if (!("error" in faq.readFaq([{ q: "", a: "x" }])) || !("error" in faq.readFaq([{ q: "x", a: " " }]))) return "an empty question or answer was accepted";
+	if (!("error" in faq.readFaq(Array.from({ length: faq.FAQ.max + 1 }, () => ({ q: "q", a: "a" }))))) return "a list over the cap was accepted";
+	const same = faq.readFaq([{ id: "x", q: "q", a: "a" }, { id: "x", q: "q2", a: "a2" }]);
+	if (!("items" in same) || same.items[0].id === same.items[1].id) return "two items kept the same id";
+	return null;
+});
+
 console.log(failed ? `\n${failed} rule check(s) failed.` : "\nAll rule checks pass.");
 process.exit(failed ? 1 : 0);
