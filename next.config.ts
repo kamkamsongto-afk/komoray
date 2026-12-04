@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
+// One stamp per build, so an open page can tell a release happened (lib/new-version.ts). Kept in process.env: Next may
+// read this file again in its workers, which must get the same stamp.
+process.env.KOMORAY_BUILD ||= Date.now().toString(36);
+
 const nextConfig: NextConfig = {
+	env: { KOMORAY_BUILD: process.env.NODE_ENV === "development" ? "dev" : process.env.KOMORAY_BUILD },
 	// No other site can show ours in a frame (to trick clicks) or see /edit?key=… in where its visitors came from.
 	async headers() {
 		return [
