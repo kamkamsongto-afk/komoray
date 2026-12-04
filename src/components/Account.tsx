@@ -1,7 +1,7 @@
 "use client";
 
 import type { User } from "@supabase/supabase-js";
-import { BookA, FolderOpen, Images, MessageSquare, Plus, Stamp } from "lucide-react";
+import { Bot, BookA, FolderOpen, Images, MessageSquare, Plus, Stamp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HomeLogo } from "@/components/HomeLogo";
@@ -54,46 +54,60 @@ export function SignInCard({ title = "Sign in to continue" }: { title?: string }
 	);
 }
 
-// Top bar on signed-in pages: who you are, your projects, sign out. Its links are pills with an icon, the page you are on
-// picked (coach 2 Dec: these pages in the same look as the AI studio, easy to read at a glance). Feedback is a link at
-// the bottom of each page instead (FeedbackLink). short: New video and My projects only (the upload page: less to look
-// at, the rest are a click away in My projects). The email opens Usage: findable, not in the way.
+// Top bar on signed-in pages: who you are, three places, sign out. Its links are pills with an icon, the page you are on
+// picked (coach 2 Dec: these pages in the same look as the AI studio, easy to read at a glance). Coach 4 Dec: the top
+// level is only New video, My projects and Connect your AI; My files, My words and My Logo sit in a second row under
+// My projects, shown on those four pages. Feedback is a link at the bottom of each page instead (FeedbackLink). The email
+// opens Usage: findable, not in the way.
 const NAV = [
 	["/upload", "New video", Plus],
 	["/projects", "My projects", FolderOpen],
-	["/words", "My words", BookA],
-	["/brand", "Logos", Stamp],
-	["/files", "My files", Images],
+	["/ai", "Connect your AI", Bot],
 ] as const;
-export function AccountBar({ user, short = false }: { user: User; short?: boolean }) {
+const UNDER_PROJECTS = [
+	["/files", "My files", Images],
+	["/words", "My words", BookA],
+	["/brand", "My Logo", Stamp],
+] as const;
+
+export function AccountBar({ user }: { user: User }) {
 	const here = usePathname();
+	const inProjects = here === "/projects" || UNDER_PROJECTS.some(([href]) => href === here);
+	const pill = (href: string, name: string, Icon: (typeof NAV)[number][2], picked: boolean, small = false) => (
+		<Link key={href} href={href} aria-current={here === href ? "page" : undefined} className={`g-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 hover:text-foreground ${small ? "text-[13px]" : ""} ${picked ? "font-semibold text-foreground" : ""}`}>
+			<Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+			{name}
+		</Link>
+	);
 	return (
-		<div className="g-nav flex flex-wrap items-center justify-between gap-2 text-sm text-foreground/70">
-			<div className="flex flex-wrap items-center gap-2">
-				<span className="mr-2">
-					<HomeLogo />
-				</span>
-				{NAV.slice(0, short ? 2 : NAV.length).map(([href, name, Icon]) => (
-					<Link key={href} href={href} aria-current={here === href ? "page" : undefined} className={`g-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 hover:text-foreground ${here === href ? "font-semibold text-foreground" : ""}`}>
-						<Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-						{name}
+		<div className="flex flex-col gap-2">
+			<div className="g-nav flex flex-wrap items-center justify-between gap-2 text-sm text-foreground/70">
+				<div className="flex flex-wrap items-center gap-2">
+					<span className="mr-2">
+						<HomeLogo />
+					</span>
+					{NAV.map(([href, name, Icon]) => pill(href, name, Icon, href === "/projects" ? inProjects : here === href))}
+				</div>
+				<div className="flex items-center gap-3">
+					<Link href="/usage" title="Your usage: minutes and storage" className="max-w-[12rem] truncate hover:text-foreground hover:underline">
+						{user.email}
 					</Link>
-				))}
+					<button
+						onClick={async () => {
+							await supabaseBrowser().auth.signOut();
+							window.location.href = "/upload";
+						}}
+						className="underline hover:text-foreground"
+					>
+						Sign out
+					</button>
+				</div>
 			</div>
-			<div className="flex items-center gap-3">
-				<Link href="/usage" title="Your usage: minutes and storage" className="max-w-[12rem] truncate hover:text-foreground hover:underline">
-					{user.email}
-				</Link>
-				<button
-					onClick={async () => {
-						await supabaseBrowser().auth.signOut();
-						window.location.href = "/upload";
-					}}
-					className="underline hover:text-foreground"
-				>
-					Sign out
-				</button>
-			</div>
+			{inProjects && (
+				<div className="flex flex-wrap items-center gap-2 pl-1 text-sm text-foreground/70" aria-label="Under My projects">
+					{UNDER_PROJECTS.map(([href, name, Icon]) => pill(href, name, Icon, here === href, true))}
+				</div>
+			)}
 		</div>
 	);
 }

@@ -4,6 +4,10 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useStat
 import { bgStyle } from "@/lib/bg-motion";
 
 type Window = { s: number; x: number; y: number };
+// A picture with a size and place of its own (Whole picture, moved, turned): its middle (cx, cy) and size (w, h) as shares of
+// the box, turned `turn` degrees around (rx, ry) (shares of the box; left out: its own middle). Drawn so on the canvas as the
+// browser would place the element (coach 4 Dec: whole pictures went the CSS way, and zoomed unevenly again).
+export type Placed = { cx: number; cy: number; w: number; h: number; turn?: number; rx?: number; ry?: number };
 const TRANSFORM = (w: Window) => `scale(${w.s}) translate(${-w.x * 100}%, ${-w.y * 100}%)`;
 const LOOK_PER_SECOND = 30; // how often the move is written down; the browser draws between them in a straight line
 const RESYNC = 0.09; // seconds the move may be off the player's time before it is put right
@@ -23,15 +27,17 @@ const RESYNC = 0.09; // seconds the move may be off the player's time before it 
 // the final video (render.py) still agrees. If this is replaced by CSS again, the unevenness comes back (docs/bugs.md).
 // canvasLook: a still look put on the canvas itself (Layout's Blur: a CSS blur and a little bigger), as the picture under it
 // had; a fixed filter doesn't bring the unevenness back, only a moving zoom does (agent review 3 Dec).
-export function BgMove({ windowAt, start, end, outTime, playing, rate, canvas, canvasLook, follow, className, children }: { windowAt: (t: number) => Window; start: number; end: number; outTime: number; playing: boolean; rate: number; canvas?: boolean; canvasLook?: CSSProperties; follow?: number; className?: string; children: ReactNode }) {
+export function BgMove({ windowAt, start, end, outTime, playing, rate, canvas, canvasLook, placed, follow, className, children }: { windowAt: (t: number) => Window; start: number; end: number; outTime: number; playing: boolean; rate: number; canvas?: boolean; canvasLook?: CSSProperties; placed?: Placed; follow?: number; className?: string; children: ReactNode }) {
 	const box = useRef<HTMLDivElement>(null);
 	const paint = useRef<HTMLCanvasElement>(null);
 	const move = useRef<Animation | null>(null);
 	const anchor = useRef({ out: outTime, at: 0 }); // the player's time and when it was seen, to run on from between its ticks
-	const latest = useRef({ windowAt, outTime, start, end, playing, rate });
+	const latest = useRef({ windowAt, outTime, start, end, playing, rate, placed });
 	useEffect(() => {
-		latest.current = { windowAt, outTime, start, end, playing, rate };
+		latest.current = { windowAt, outTime, start, end, playing, rate, placed };
 	});
+	const redraw = useRef<(() => void) | null>(null); // a paused clip draws only on a new picture: a new size or place redraws it
+	const placedKey = placed ? JSON.stringify(placed) : "";
 	const [drawn, setDrawn] = useState(false); // the canvas is drawing it
 	const [first] = useState(() => bgStyle(windowAt(outTime)));
 	const seconds = Math.max(0.05, end - start);
@@ -67,7 +73,8 @@ export function BgMove({ windowAt, start, end, outTime, playing, rate, canvas, c
 				cv.height = Math.round(h * dpr);
 			}
 			// Nothing new to draw (paused, same picture, same size): leave it, a still picture would be drawn 60 times a second.
-			const key = `${t.toFixed(4)}|${w}|${h}|${dpr}|${sw}`;
+			const where = latest.current.placed;
+			const key = `${t.toFixed(4)}|${w}|${h}|${dpr}|${sw}|${where ? JSON.stringify(where) : ""}`;
 			if (key === lastKey && !isClip) return;
 			lastKey = key;
 			const now = latest.current;
@@ -78,8 +85,21 @@ export function BgMove({ windowAt, start, end, outTime, playing, rate, canvas, c
 			ctx.setTransform(dpr * v.s, 0, 0, dpr * v.s, -dpr * v.s * v.x * w, -dpr * v.s * v.y * h);
 			ctx.imageSmoothingEnabled = true;
 			ctx.imageSmoothingQuality = "high";
+			if (where) {
+				// Its own size and place, turned around (rx, ry), as the element's own transform does under the box's.
+				const [rx, ry] = [(where.rx ?? where.cx) * w, (where.ry ?? where.cy) * h];
+				ctx.translate(rx, ry);
+				ctx.rotate(((where.turn ?? 0) * Math.PI) / 180);
+				ctx.translate(-rx, -ry);
+				ctx.drawImage(source, (where.cx - where.w / 2) * w, (where.cy - where.h / 2) * h, where.w * w, where.h * h);
+				return;
+			}
 			const k = Math.max(w / sw, h / sh);
 			ctx.drawImage(source, (w - sw * k) / 2, (h - sh * k) / 2, sw * k, sh * k);
+		};
+		redraw.current = () => {
+			lastKey = "";
+			draw(latest.current.outTime);
 		};
 		if (isClip) {
 			const next = (_: number, meta: { mediaTime: number }) => {
@@ -109,6 +129,7 @@ export function BgMove({ windowAt, start, end, outTime, playing, rate, canvas, c
 		setDrawn(true);
 		return () => {
 			stop = true;
+			redraw.current = null;
 			if (isClip) source.cancelVideoFrameCallback(frame);
 			else cancelAnimationFrame(frame);
 			source.style.opacity = "";
@@ -116,6 +137,11 @@ export function BgMove({ windowAt, start, end, outTime, playing, rate, canvas, c
 		};
 		// windowAt and the times are read from `latest`; sig says whether the move itself changed
 	}, [canvas, follow, still, sig, start, end]);
+
+	// Dragged or resized while paused: drawn again at once (a picture is also redrawn by its loop; a paused clip has none).
+	useEffect(() => {
+		if (!latest.current.playing) redraw.current?.();
+	}, [placedKey]);
 
 	// Not on a canvas: the move handed to the browser as an animation, started and stopped by the player's time.
 	useEffect(() => {

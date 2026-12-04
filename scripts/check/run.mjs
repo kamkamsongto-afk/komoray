@@ -207,7 +207,7 @@ const cases = {
 	layout_file: many(150, (k) => ({
 		size: pick(SIZES),
 		picture: [Math.round(between(300, 4000)), Math.round(between(300, 4000))],
-		layout: { id: "l", start: 0, end: 2, kind: pick(["stack", "side"]), meFirst: random() < 0.5, split: ms(between(0.3, 0.7)), meX: 0.5, meY: 0.4, color: "#000000", enter: "cut", file: "p.png", media: "image", ...(k % 4 && { fileZoom: ms(between(1, 3)), fileX: ms(between(0, 1)), fileY: ms(between(0, 1)) }) },
+		layout: { id: "l", start: 0, end: 2, kind: pick(["stack", "side"]), meFirst: random() < 0.5, split: ms(between(0.3, 0.7)), meX: 0.5, meY: 0.4, color: "#000000", enter: "cut", file: "p.png", media: "image", ...(k % 4 && { fileZoom: ms(between(1, 3)), fileX: ms(between(0, 1)), fileY: ms(between(0, 1)) }), ...(k % 3 === 0 && { fileSize: pick([0, 0.01, 1, 2.2, 6, 8, ms(between(0, 8))]) }) },
 	})),
 	frame_back: many(80, (k) => ({
 		size: pick(SIZES),
@@ -359,12 +359,14 @@ const web = {
 		frameRatio: sorted(Object.fromEntries(frame.FRAME_SHAPES.map((s) => [s.id, s.ratio]))),
 		behindBar: behind.BEHIND_BAR,
 		slide: behind.SLIDE,
+		insertFitLeast: behind.INSERT.picture.fit.least,
 		barLead: behind.BAR_LEAD,
 		unrollText: behind.UNROLL_TEXT,
 		layoutSlide: layout.LAYOUT.slide,
 		layoutFlash: layout.LAYOUT.flash,
 		layoutJoin: layout.LAYOUT.join,
 		layoutFill: layout.LAYOUT.fill,
+		layoutFileSize: [layout.LAYOUT.fileSize.least, layout.LAYOUT.fileSize.slider, layout.LAYOUT.fileSize.max],
 		partHold: zoom.PART_HOLD,
 		partGlide: zoom.PART_GLIDE,
 		pop: motion.POP,

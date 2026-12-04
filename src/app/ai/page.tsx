@@ -144,7 +144,7 @@ export default function AiPage() {
 
 			<ConnectSteps origin={origin} made={made} />
 			<section className="flex flex-col gap-1.5 text-xs text-foreground/60">
-				<h2 className="text-sm font-semibold text-foreground/80">Good to know</h2>
+				<h2 className="text-sm font-semibold text-foreground/80">Tips for the best results</h2>
 				<ul className="list-disc pl-5">
 					<li>It works inside your plan. What it does shows in the AI studio, where you change anything and make the video.</li>
 					<li>For the best ideas, use a strong model (in Claude: Sonnet or better).</li>

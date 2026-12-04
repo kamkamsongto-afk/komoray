@@ -560,7 +560,7 @@ export function ScriptView({
 			const media = item.media;
 			const file = item.file;
 			// As pickFile in LayoutControls: another file starts upright, filling its part.
-			onLayoutsChange(list.map((l) => (l.id === id ? { ...l, file, media, clipFrom: undefined, fileZoom: undefined, fileX: undefined, fileY: undefined, fileRotate: undefined, ...(media === "video" && l.volume === undefined && !l.muted ? sound : {}) } : l)));
+			onLayoutsChange(list.map((l) => (l.id === id ? { ...l, file, media, clipFrom: undefined, fileSize: 1, fileZoom: undefined, fileX: undefined, fileY: undefined, fileRotate: undefined, ...(media === "video" && l.volume === undefined && !l.muted ? sound : {}) } : l)));
 			return;
 		}
 		if (list.length >= LAYOUT.maxItems) return setLayoutNote("That's the most layouts one video can have.");
@@ -588,7 +588,7 @@ export function ScriptView({
 		const start = Math.round(Math.min(toOutSeconds(timeRef.current, segments), Math.max(0, total - 1)) * 100) / 100;
 		const end = Math.round(Math.min(total, start + Math.max(0.5, item.seconds ?? 3)) * 100) / 100;
 		const clear = Boolean(item.clear);
-		const insert: Insert = { ...newClipSound(item.media), id: crypto.randomUUID(), kind: item.media, file: item.file, start, end, speakerScale: clear ? 1 : INSERT.scale.start, speakerX: clear ? 0.5 : 0.25, hidden: false, seeThrough: clear, name: cleanInsertName(item.name) || undefined };
+		const insert: Insert = { ...newClipSound(item.media), id: crypto.randomUUID(), kind: item.media, file: item.file, start, end, speakerScale: clear ? 1 : INSERT.scale.start, speakerX: clear ? 0.5 : 0.25, hidden: false, seeThrough: clear, picFit: true, name: cleanInsertName(item.name) || undefined }; // picFit: all of it (coach 4 Dec)
 		onCutoutChange({ ...cutoutLayers, inserts: [...cutoutLayers.inserts, insert] });
 		setFocusCutout(insert.id);
 		openPanel("cutout");
@@ -1730,6 +1730,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 					{panel === "cutout" && (
 						<CutoutControls
 							subtitles={subtitlesHere}
+							format={subtitle.format}
 							layers={cutoutLayers}
 							onChange={onCutoutChange}
 							cutout={{ ...cutout, files: cutoutFiles }}
@@ -1777,6 +1778,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							libraryVersion={libraryVersion}
 							onImportFile={(file, id) => void dropOnLayout({ file }, id)}
 							subtitles={subtitlesHere}
+							format={subtitle.format}
 						/>
 					)}
 					{panel === "import" && (

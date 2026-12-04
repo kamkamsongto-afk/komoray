@@ -44,6 +44,7 @@ def constants(_):
         "layoutFlash": r.LAYOUT_FLASH,
         "layoutJoin": r.LAYOUT_JOIN,
         "layoutFill": r.LAYOUT_FILL,
+        "layoutFileSize": [r.LAYOUT_FILE_SIZE["least"], r.LAYOUT_FILE_SIZE["slider"], r.LAYOUT_FILE_SIZE["max"]],
         "partHold": r.PART_HOLD,
         "partGlide": r.PART_GLIDE,
         "pop": [list(k) for k in r.POP],
@@ -51,6 +52,7 @@ def constants(_):
         "bounceGap": r.BOUNCE_WORD_GAP,
         "behindBar": r.BEHIND_BAR,
         "slide": r.SLIDE,
+        "insertFitLeast": r.INSERT_FIT_LEAST,
         "barLead": r.BAR_LEAD,
         "unrollText": r.UNROLL_TEXT,
         "logo": [r.LOGO_MOTION[k] for k in ("show", "zoom_from", "flash", "glow")],
@@ -270,9 +272,14 @@ def layout_file(cases):
         grow = re.search(r"scale=w='ceil\(iw\*(.+?)/2\)\*2'", text).group(1)
         factor = ffmpeg_value(grow, iw=iw, ih=ih)
         sw, sh = math.ceil(iw * factor / 2) * 2, math.ceil(ih * factor / 2) * 2
-        found = re.search(r"crop=\d+:\d+:x='([^']+)':y='([^']+)'", text)
-        x = ffmpeg_value(found.group(1), iw=sw, ih=sh)
-        y = ffmpeg_value(found.group(2), iw=sw, ih=sh)
+        laid = re.search(r"overlay=x='([^']+)':y='([^']+)':shortest=1", text)
+        if laid:
+            # fileSize: laid on a canvas of the part's colour, its corner where overlay puts it.
+            out.append([ffmpeg_value(laid.group(1), overlay_w=sw, overlay_h=sh), ffmpeg_value(laid.group(2), overlay_w=sw, overlay_h=sh), sw, sh])
+            continue
+        found = re.search(r"crop=(\d+):(\d+):x='([^']+)':y='([^']+)'", text)
+        x = ffmpeg_value(found.group(3), iw=sw, ih=sh)
+        y = ffmpeg_value(found.group(4), iw=sw, ih=sh)
         out.append([-x, -y, sw, sh])
     return out
 

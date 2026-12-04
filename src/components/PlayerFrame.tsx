@@ -11,7 +11,7 @@ import { GraphicLayer } from "./GraphicLayer";
 import { TopicsLayer } from "./TopicsLayer";
 import { type TopicsGraphic, topicsFont } from "@/lib/topics";
 import { backdropShown, BEHIND_BAR, behindMotion, UNROLL_TEXT, type BehindText, type CutoutLayers, frontLook, INSERT, type Insert, insertShown, picMoved, picturePlace, pictureWindow, runText, SPEAKER_LOST, speakerDragged, speakerLayer, speakerOnScreen, speakerTransform } from "@/lib/behind";
-import { BgMove } from "./BgMove";
+import { BgMove, type Placed } from "./BgMove";
 import { clipGain, soundOf } from "@/lib/clip-sound";
 import { type FrameMe, FRAME, frameAt, frameBackMoved, frameBackPlace, frameBackWindow, frameShown, framePicture, frameRect, shapeMask, shapePolygon } from "@/lib/frame-me";
 import { LAYOUT, LAYOUT_DRAG, type LayoutDrop, layoutAlpha, layoutAt, layoutFileWindow, layoutFilePlace, layoutFlash, layoutPose, layoutProgress, type VideoLayout } from "@/lib/layout";
@@ -479,6 +479,13 @@ else if (l.kind === "side") onChange(l.id, { meX: clamp(d.meX - (e.clientX - d.x
 	);
 }
 
+// A picture placed by picturePlace / frameBackPlace (middle at left / top, width / height, then turned and scaled around its
+// middle) as BgMove draws it on its canvas: shares of the screen.
+function placedOf(p: { left: string; top: string; width: string; height: string; transform: string }, turn: number | undefined): Placed {
+	const grow = Number(/scale\(([-\d.e]+)\)/.exec(p.transform)?.[1] ?? 1);
+	return { cx: parseFloat(p.left) / 100, cy: parseFloat(p.top) / 100, w: (parseFloat(p.width) / 100) * grow, h: (parseFloat(p.height) / 100) * grow, turn: turn ?? 0 };
+}
+
 // Layout, while paused with its box open: drag the picture or clip in the other part to show another bit of it.
 // place: where it is in the part now (layoutFilePlace), video px.
 function LayoutFileHandle({ l, box, place, scale, onChange }: { l: VideoLayout; box: { x: number; y: number; w: number; h: number }; place: { w: number; h: number }; scale: number; onChange: (id: string, patch: Partial<VideoLayout>) => void }) {
@@ -858,10 +865,10 @@ mode === "move"
 					const moved = picMoved(i);
 					const ratio = ratios[i.file];
 					const seen = (r: number) => setRatios((all) => (all[i.file] === r ? all : { ...all, [i.file]: r }));
-					const fill: CSSProperties = moved && ratio ? { position: "absolute", maxWidth: "none", objectFit: "fill", ...picturePlace(i, ratio, W / H) } : { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" };
+					const fill: CSSProperties = moved && ratio ? { position: "absolute", maxWidth: "none", objectFit: "fill", ...picturePlace(i, ratio, W / H) } : { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: i.picFit ? "contain" : "cover" };
 					return (
 						<div key={i.id} className="absolute inset-0 overflow-hidden" style={{ opacity: show, zIndex: 1, background: moved && !i.seeThrough ? "#000" : undefined }}>
-							<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => pictureWindow(i, t)} start={i.start} end={i.end} outTime={outTime} playing={playing} rate={speed} canvas={!(moved && ratio)}>
+							<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => pictureWindow(i, t)} start={i.start} end={i.end} outTime={outTime} playing={playing} rate={speed} canvas={!moved || Boolean(ratio)} placed={moved && ratio ? placedOf(picturePlace(i, ratio, W / H), i.picRotate) : undefined}>
 								{i.kind === "video" ? (
 									<InsertClip src={src} at={Math.max(0, outTime - i.start)} from={i.clipFrom} playing={playing && outTime >= i.start} style={fill} onRatio={seen} volume={soundOf(i)} length={i.end - i.start} />
 								) : (
@@ -967,7 +974,7 @@ mode === "move"
 			<div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ background: f.back === "color" || moved ? f.backColor : "#000" }}>
 				{f.back === "blur" && <BlurBack source={pictureRef} blur={f.blur * scale} dim={f.dim} ratio={W / H} />}
 				{src && (
-<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => frameBackWindow(f, t)} start={f.start} end={f.end} outTime={outTime} playing={playing} rate={speed} canvas={!moved} follow={f.media === "video" ? (f.clipFrom ?? 0) : undefined}>
+<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => frameBackWindow(f, t)} start={f.start} end={f.end} outTime={outTime} playing={playing} rate={speed} canvas={!moved || Boolean(ratio)} placed={moved && ratio ? placedOf(frameBackPlace(f, ratio, W / H), f.backRotate) : undefined} follow={f.media === "video" ? (f.clipFrom ?? 0) : undefined}>
 {f.media === "video" ? (
 <InsertClip src={src} at={outTime - f.start} from={f.clipFrom} playing={playing} style={fill} onRatio={seen} volume={soundOf(f)} length={f.end - f.start} />
 ) : (
@@ -1032,7 +1039,7 @@ mode === "move"
 					// Turned around its part's middle, as layout_filters turns it.
 					...(l.fileRotate && { transform: `rotate(${l.fileRotate}deg)`, transformOrigin: `${(box.w / 2 - place.x) * scale}px ${(box.h / 2 - place.y) * scale}px` }),
 				}
-			: { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" };
+			: { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: l.fileSize === undefined ? "cover" : "contain" }; // until its shape is known
 		// The picture as a background: blurred (blown up a little so the blur's soft edge stays outside, as layout_file_backdrop
 		// in render.py does) and dimmed (black over it).
 		const blur = (l.fileBlur ?? 0) * scale;
@@ -1040,7 +1047,7 @@ mode === "move"
 		return (
 			<div className="pointer-events-none overflow-hidden" style={{ ...at(box), background: l.color }}>
 				{/* Zoom, pan or tilt (layoutFileWindow, lib/bg-motion.ts), as layout_file_zoom in render.py. */}
-<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => layoutFileWindow(l, t)} start={l.start} end={l.end} outTime={outTime} playing={playing} rate={speed} canvas={!place} canvasLook={blur > 0 ? { filter: `blur(${blur}px)`, transform: `scale(${grow})` } : undefined} follow={l.media === "video" ? (l.clipFrom ?? 0) : undefined}>
+<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => layoutFileWindow(l, t)} start={l.start} end={l.end} outTime={outTime} playing={playing} rate={speed} canvas={Boolean(place) || l.fileSize === undefined} placed={place ? { cx: (place.x + place.w / 2) / box.w, cy: (place.y + place.h / 2) / box.h, w: place.w / box.w, h: place.h / box.h, turn: l.fileRotate, rx: 0.5, ry: 0.5 } : undefined} canvasLook={blur > 0 ? { filter: `blur(${blur}px)`, transform: `scale(${grow})` } : undefined} follow={l.media === "video" ? (l.clipFrom ?? 0) : undefined}>
 					<div className="absolute inset-0" style={blur > 0 ? { filter: `blur(${blur}px)`, transform: `scale(${grow})` } : undefined}>
 					{src &&
 						(l.media === "video" ? (

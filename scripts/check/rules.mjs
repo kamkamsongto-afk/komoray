@@ -69,7 +69,13 @@ survives("Frame Me", "src/lib/frame-me.ts", "FrameMe", {
 survives("Layout", "src/lib/layout.ts", "VideoLayout", {
 	id: "a", start: 1, end: 4, kind: "side", meFirst: false, split: 0.4, meX: 0.3, meY: 0.6, meZoom: 1.4, color: "#34C759", enter: "flash", inFade: true, outFade: true, file: "media-abc.mp4", media: "video", ...CLIP,
 	fileZoom: 1.5, fileX: 0.3, fileY: 0.7, ...(layout.LAYOUT.fileRotate && { fileRotate: -40 }), fileBlur: 12, fileDark: 0.4, fileMotion: "in", fileMotionZoom: 0.3, fileMotionSpeed: 3, name: "Mine",
-}, (x) => layout.readLayouts([x])?.[0]);
+}, (x) => layout.readLayouts([x])?.[0], ["fileSize"]);
+
+// A layout saved from 4 Dec: Size counted from all of the picture (fileSize), so fileZoom is not kept beside it.
+survives("Layout (whole picture)", "src/lib/layout.ts", "VideoLayout", {
+	id: "a", start: 1, end: 4, kind: "stack", meFirst: true, split: 0.5, meX: 0.5, meY: 0.4, meZoom: 1, color: "#FFFFFF", enter: "cut", file: "media-abc.png", media: "image",
+	fileSize: 0.4, fileX: 0.3, fileY: 0.7, fileRotate: 30, fileBlur: 4, fileDark: 0.2, name: "Whole",
+}, (x) => layout.readLayouts([x])?.[0], ["inFade", "outFade", "volume", "muted", "clipFrom", "fileZoom", "fileMotion", "fileMotionZoom", "fileMotionSpeed", "subAt"]);
 
 survives("Banner (words)", "src/lib/banners.ts", "Banner", {
 	id: "a", kind: "price", text: "One\nTwo", sub: "small", start: 1, end: 4, place: "bottom", x: 0.3, y: 0.6, scale: 1.5, color: "#0A84FF", ink: "#FFFFFF", radius: 20, opacity: 0.8, anim: "pop",
@@ -81,7 +87,7 @@ survives("Banner (a clip)", "src/lib/banners.ts", "Banner", {
 }, (x) => banners.readBanners([x])?.[0], ["color", "ink", "radius", "font", "ownFont", "lineGap", "noBox", "align", "padding", "stroke", "strokeColor", "slant"]);
 
 survives("Cutout picture or clip", "src/lib/behind.ts", "Insert", {
-	id: "a", kind: "video", file: "insert-abc.mp4", start: 1, end: 4, speakerScale: 0.6, speakerX: 0.7, hidden: true, name: "Mine", soft: 0.1, speakerLift: 0.1, picScale: 1.2, picX: 0.1, picY: -0.1, picRotate: 20,
+	id: "a", kind: "video", file: "insert-abc.mp4", start: 1, end: 4, speakerScale: 0.6, speakerX: 0.7, hidden: true, name: "Mine", soft: 0.1, speakerLift: 0.1, picScale: 1.2, picFit: true, picX: 0.1, picY: -0.1, picRotate: 20,
 	seeThrough: false, picMotion: "tiltUp", picZoom: 0.3, picSpeed: 3, dim: 0.3, blur: 8, ...CLIP, ...FADES,
 }, (x) => behind.readCutout({ texts: [], inserts: [x] })?.inserts[0]);
 
@@ -516,6 +522,31 @@ if (bugs.includes("`ALL_JOBS`")) {
 		if (!/drawImage\(/.test(move) || !/getContext\("2d"\)/.test(move)) bad.push("BgMove.tsx no longer draws on a canvas");
 		return bad.length ? bad.join("; ") : null;
 	});
+	// A picture with a size or place of its own (Whole picture, moved, turned) is drawn on the canvas too, from `placed`: coach 4 Dec,
+	// whole pictures (the start for every new one) went the CSS way and zoomed unevenly again, as before 3 Dec. docs/bugs.md.
+	check("Preview: a resized or moved picture's zoom is drawn on the canvas too (placed, 4 Dec)", () => {
+		const frame = readFileSync(join(repo, "src/components/PlayerFrame.tsx"), "utf8");
+		const tags = frame.match(/<BgMove\b.*$/gm) ?? [];
+		const bare = tags.filter((t) => !/\bplaced=\{/.test(t)).length;
+		if (bare) return `${bare} <BgMove> in PlayerFrame.tsx without placed=: a resized or moved picture there zooms the CSS way (uneven)`;
+		if (!/\bplaced\b/.test(readFileSync(join(repo, "src/components/BgMove.tsx"), "utf8"))) return "BgMove.tsx doesn't draw a placed picture";
+		return null;
+	});
+
+// The FAQ the admin edits (lib/faq.ts): a question needs both its question and its answer, only a ticked "published" shows, and a
+// list too long is refused. What /faq shows is only what passes here.
+check("FAQ: readFaq refuses empty questions or answers, drafts stay drafts, and the list is capped", () => {
+	const faq = lib("src/lib/faq");
+	const ok = faq.readFaq([{ id: "a", q: " How? ", a: "Like this.", group: "", published: true }, { q: "Q2", a: "A2" }]);
+	if (!("items" in ok)) return `a good list was refused: ${ok.error}`;
+	if (ok.items[0].q !== "How?" || ok.items[0].group !== "General" || ok.items[0].published !== true) return `a good item was changed wrongly: ${JSON.stringify(ok.items[0])}`;
+	if (ok.items[1].published !== false) return "an item without published: true must stay a draft";
+	if (!("error" in faq.readFaq([{ q: "", a: "x" }])) || !("error" in faq.readFaq([{ q: "x", a: " " }]))) return "an empty question or answer was accepted";
+	if (!("error" in faq.readFaq(Array.from({ length: faq.FAQ.max + 1 }, () => ({ q: "q", a: "a" }))))) return "a list over the cap was accepted";
+	const same = faq.readFaq([{ id: "x", q: "q", a: "a" }, { id: "x", q: "q2", a: "a2" }]);
+	if (!("items" in same) || same.items[0].id === same.items[1].id) return "two items kept the same id";
+	return null;
+});
 
 // The AI's own writes (docs/bugs.md, 4 Dec): its Topics change keeps typed cues only with a point of the same text, undo
 // compares the Make room items too, and the 409 guard of PUT /api/edit covers frames and cutout. Read from the source.
