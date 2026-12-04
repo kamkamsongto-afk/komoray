@@ -137,7 +137,10 @@ export function MakeButtons({ kind, onKind, label, busy, onMake, onHistory, sett
 			</button>
 			{open && (
 				<div className="g-pop absolute top-14 right-0 z-40 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-lg border border-foreground/15 bg-background p-3 text-left text-sm shadow-xl">
-					<fieldset className="flex flex-col gap-2">
+					{/* Locked while one is being made (coach 4 Dec): what was pressed is what is made (makeVideo reads them at the press),
+					    so a change then only made the button say something else than what was coming. */}
+					{busy && <p className="rounded-md bg-amber-500/10 px-2 py-1 text-xs text-foreground/80">Making now. You can change these when it is done.</p>}
+					<fieldset disabled={busy} className="flex flex-col gap-2 disabled:opacity-50">
 						<legend className="mb-1 text-xs font-semibold text-foreground/70">What to make</legend>
 						{CHOICES.map((c) => (
 							<label key={c.id} className="flex cursor-pointer items-start gap-2">
@@ -159,7 +162,7 @@ export function MakeButtons({ kind, onKind, label, busy, onMake, onHistory, sett
 							</label>
 						))}
 					</fieldset>
-					<fieldset className="flex flex-col gap-2 border-t border-foreground/10 pt-2">
+					<fieldset disabled={busy} className="flex flex-col gap-2 border-t border-foreground/10 pt-2 disabled:opacity-50">
 						<legend className="sr-only">Quality</legend>
 						<SettingRow
 							label="Bitrate"
