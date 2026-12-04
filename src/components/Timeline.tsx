@@ -1335,17 +1335,18 @@ export function Timeline({
 								onClick={() => {
 									// Asked first (coach, 14 Nov): it takes a while, and the edges can still be dragged before.
 									const seconds = Math.round(picked.keptSeconds * 10) / 10;
-									if (!window.confirm(`Make this part (${seconds} seconds of your video)?
+									// Always a video (MP4), whatever Make video is set to (coach 4 Dec: it is a quick look at the picture), said here.
+									if (!window.confirm(`Make this part as a video (MP4, ${seconds} seconds)?
 
-It takes a little while. You can keep editing meanwhile, and the whole video you made before stays.`)) return;
+It is always a video, to check how this part looks. It takes a little while. You can keep editing meanwhile, and the whole video you made before stays.`)) return;
 									onMakePart(selection.start, selection.end);
 									setSelection(null);
 								}}
 								className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-blue-700"
-								title="Make only this part of the video, to check it quickly. The whole video made before stays."
+								title="Make only this part as a video (MP4), to check it quickly. The whole video made before stays."
 							>
 								<Clapperboard className="h-3 w-3 shrink-0" aria-hidden />
-								Make this part
+								Make this part (MP4)
 							</button>
 						)}
 						{picked.hand && (
