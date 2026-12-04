@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { BG_MOTION, BG_MOTIONS, BG_SPEED_LEGACY, type BgMotion } from "@/lib/bg-motion";
 
 // One control for a background picture or clip that moves while it shows (coach 23 Nov): pick one way (Still, Zoom in / out,
@@ -15,9 +16,18 @@ type Props = {
 	onAmount: (amount: number) => void;
 	onSpeed: (speed: number) => void;
 	tone?: string; // a colour for the picked choice (the box's blue)
+	// The box's own Size slider, drawn here under the label this movement gives it (coach 4 Dec: Size and Amount side by side
+	// read as one thing). size: Size as a share more than all of it just fitting (0 = just fits), null = Fill or not known yet.
+	sizeRow?: (label: string) => ReactNode;
+	size?: number | null;
 };
 
-export function BgMotionControl({ motion, amount, speed, onMotion, onAmount, onSpeed, tone = "#4D8DBA" }: Props) {
+// Coach 4 Dec ("I use it myself and still get lost"): the two sliders say what they do. Zoom in: Start size (the box's Size) and
+// End size (Amount, shown as the size it ends at). Zoom out goes the other way: Start size (Amount) and End size (Size). Pan and
+// tilt keep one size and an Extra zoom (Amount: blown up so there is room to slide). Still: Size alone. Same numbers as before.
+const signed = (n: number) => `${n > 0.004 ? "+" : ""}${Math.round(n * 100)}%`;
+
+export function BgMotionControl({ motion, amount, speed, onMotion, onAmount, onSpeed, tone = "#4D8DBA", sizeRow, size = null }: Props) {
 	const a = amount ?? BG_MOTION.amount.start;
 	const s = speed ?? BG_SPEED_LEGACY;
 	const entire = Math.abs(s - 1) < 0.001;
@@ -56,8 +66,28 @@ export function BgMotionControl({ motion, amount, speed, onMotion, onAmount, onS
 					);
 				})}
 			</div>
-			{zooms && slider("Amount", place, 0, Math.round(BG_MOTION.amount.max * 20) - 1, 1, `${Math.round(a * 100)}%`, (p) => onAmount(amountAt(p)), false, Math.round(BG_MOTION.amount.start * 20) - 1)}
-			{motion && !zooms && slider("Amount", pan, 0.05, BG_MOTION.amount.max, 0.05, `${Math.round(pan * 100)}%`, onAmount, false, BG_MOTION.amount.start)}
+			{!zooms && sizeRow?.("Size")}
+			{zooms && (() => {
+				// The size the zoom reaches (in) or starts from (out): Size made Amount bigger, in Size's own numbers. Fill: said so.
+				const far = size === null ? `Fill +${Math.round(a * 100)}%` : signed((1 + size) * (1 + a) - 1);
+				// On the same -100% .. +120% scale as Size, so the two knobs compare at a glance; Amount stays 5% .. 120% in 5% steps.
+				const amountRow = (label: string) =>
+					size === null
+						? slider(label, place, 0, Math.round(BG_MOTION.amount.max * 20) - 1, 1, far, (p) => onAmount(amountAt(p)), false, Math.round(BG_MOTION.amount.start * 20) - 1)
+						: slider(label, Math.min(1.2, (1 + size) * (1 + a) - 1), -1, 1.2, 0.01, far, (v) => onAmount(Math.min(BG_MOTION.amount.max, Math.max(0.05, Math.round(((1 + v) / Math.max(0.01, 1 + size) - 1) * 20) / 20))));
+				return motion === "in" ? (
+					<>
+						{sizeRow?.("Start size")}
+						{amountRow("End size")}
+					</>
+				) : (
+					<>
+						{amountRow("Start size")}
+						{sizeRow?.("End size")}
+					</>
+				);
+			})()}
+			{motion && !zooms && slider("Extra zoom", pan, 0.05, BG_MOTION.amount.max, 0.05, `${Math.round(pan * 100)}%`, onAmount, false, BG_MOTION.amount.start)}
 			{motion && slider("Speed", s, BG_MOTION.speed.min, BG_MOTION.speed.max, 0.1, `${s.toFixed(1)}×`, onSpeed, entire, BG_MOTION.speed.start)}
 			{motion && (
 				<label className="flex items-center gap-2 text-xs text-foreground/70" title="Ticked: moves evenly from the start of this part to its end. Not ticked: the Speed above.">

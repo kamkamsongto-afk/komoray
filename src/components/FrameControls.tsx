@@ -357,30 +357,34 @@ export function FrameControls({ frames, onChange, now, total, focus, fresh, onRe
 												</button>
 											</div>
 											{(() => {
-												// Of the whole picture (backSizeSlider). Until its shape is known the slider waits.
+												// Of the whole picture (backSizeSlider). Until its shape is known the slider waits. Shown as -100% ..
+												// +120% from all of it just fitting (coach 4 Dec), in the movement's box, named by the movement.
 												const ratio = ratios[f.file!];
-												if (!ratio) return row("Size", <span className="flex-1 text-foreground/50">Loading…</span>);
 												const shape = screen.width / screen.height;
-												// Shown as -100% .. +120% from all of it just fitting (coach 4 Dec), as Layout and Cut me out.
-												const size = backSizeSlider(f.backSize, ratio, shape);
-												const off = size.value - 1;
-												return row(
-													"Size",
-													range(off, -1, Math.max(1.2, off), 0.01, size.fill ? "Fill" : `${off > 0.004 ? "+" : ""}${Math.round(off * 100)}%`, (v) => update(f.id, { backSize: backSizeFor(1 + v, ratio, shape) }), 0),
-													() => update(f.id, { backSize: backSizeFor(1, ratio, shape) }),
+												const size = ratio ? backSizeSlider(f.backSize, ratio, shape) : null;
+												const off = size ? size.value - 1 : 0;
+												const sizeRow = (label: string) =>
+													!ratio || !size
+														? row(label, <span className="flex-1 text-foreground/50">Loading…</span>)
+														: row(
+																label,
+																range(off, -1, Math.max(1.2, off), 0.01, size.fill ? "Fill" : `${off > 0.004 ? "+" : ""}${Math.round(off * 100)}%`, (v) => update(f.id, { backSize: backSizeFor(1 + v, ratio, shape) }), 0),
+																() => update(f.id, { backSize: backSizeFor(1, ratio, shape) }),
+															);
+												return (
+													<BgMotionControl
+														motion={f.backMotion}
+														amount={f.backAmount}
+														speed={f.backSpeed}
+														onMotion={(backMotion) => update(f.id, { backMotion, backSpeed: startMotion(backMotion, f.backSpeed) })}
+														onAmount={(backAmount) => update(f.id, { backAmount })}
+														onSpeed={(backSpeed) => update(f.id, { backSpeed })}
+														size={size && !size.fill ? off : null}
+														sizeRow={sizeRow}
+													/>
 												);
 											})()}
 										</>
-									)}
-									{f.back === "file" && f.file && (
-										<BgMotionControl
-											motion={f.backMotion}
-											amount={f.backAmount}
-											speed={f.backSpeed}
-											onMotion={(backMotion) => update(f.id, { backMotion, backSpeed: startMotion(backMotion, f.backSpeed) })}
-											onAmount={(backAmount) => update(f.id, { backAmount })}
-											onSpeed={(backSpeed) => update(f.id, { backSpeed })}
-										/>
 									)}
 									{f.back === "file" && f.media === "video" && (
 										<div className="flex items-center gap-2 text-xs text-foreground/70">

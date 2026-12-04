@@ -830,20 +830,12 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 									/>
 								)}
 							</div>
-							{i.kind === "image" && (
-								<BgMotionControl
-									motion={i.picMotion === "still" ? undefined : i.picMotion}
-									amount={i.picZoom}
-									speed={i.picSpeed}
-									onMotion={(m) => updateInsert(i.id, { picMotion: m ?? "still", picSpeed: startMotion(m, i.picSpeed) })}
-									onAmount={(picZoom) => updateInsert(i.id, { picZoom })}
-									onSpeed={(picSpeed) => updateInsert(i.id, { picSpeed })}
-								/>
-							)}
 							{/* Size counts from all of it just fitting the screen (picFit, coach 4 Dec): 0%, down to -100%, up to +120%. One filling
-							    the screen (saved before, or Fill) shows Fill, and the first touch of the slider takes all of it to that size. */}
-							{row(
-								"Size",
+							    the screen (saved before, or Fill) shows Fill, and the first touch of the slider takes all of it to that size. A picture
+							    has it in the movement's box, named by the movement (Start size / End size); a clip has it alone. */}
+							{(() => {
+							const sizeRow = (label: string) => row(
+								label,
 								range(
 									i.picFit ? (i.picScale ?? 1) - 1 : 0,
 									INSERT.picture.fit.min - 1,
@@ -854,7 +846,22 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 									0,
 								),
 								() => updateInsert(i.id, { picFit: true, picScale: 1 }),
-							)}
+							);
+							return i.kind === "image" ? (
+								<BgMotionControl
+									motion={i.picMotion === "still" ? undefined : i.picMotion}
+									amount={i.picZoom}
+									speed={i.picSpeed}
+									onMotion={(m) => updateInsert(i.id, { picMotion: m ?? "still", picSpeed: startMotion(m, i.picSpeed) })}
+									onAmount={(picZoom) => updateInsert(i.id, { picZoom })}
+									onSpeed={(picSpeed) => updateInsert(i.id, { picSpeed })}
+									size={i.picFit ? (i.picScale ?? 1) - 1 : null}
+									sizeRow={sizeRow}
+								/>
+							) : (
+								sizeRow("Size")
+							);
+							})()}
 							<div className="flex gap-1.5">
 								<button onClick={() => updateInsert(i.id, { picFit: true, picScale: 1, picX: 0, picY: 0, picRotate: 0 })} title="Make it just small enough to see all of it, in the middle" className={PLAIN_BUTTON}>
 									Whole picture

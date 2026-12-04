@@ -340,9 +340,18 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 								// so sliding right moves it right and the number goes down. Drag it on the video too.
 								// Size counts from all of it just fitting (coach 4 Dec): 0%, down to -100%, up to +120%. A layout filling its
 								// part (saved before, or Fill) shows Fill, and the first touch of the slider takes all of it to that size.
+								// The Size slider sits in the movement's box, named by the movement (Start size / End size, coach 4 Dec).
 								<>
-									{row(
-										"Size",
+									<BgMotionControl
+										motion={l.fileMotion}
+										amount={l.fileMotionZoom}
+										speed={l.fileMotionSpeed}
+										onMotion={(fileMotion) => update(l.id, { fileMotion, fileMotionSpeed: startMotion(fileMotion, l.fileMotionSpeed) })}
+										onAmount={(fileMotionZoom) => update(l.id, { fileMotionZoom })}
+										onSpeed={(fileMotionSpeed) => update(l.id, { fileMotionSpeed })}
+										size={l.fileSize === undefined ? null : l.fileSize - 1}
+										sizeRow={(label) => row(
+										label,
 										range(
 											(l.fileSize ?? 1) - 1,
 											LAYOUT.fileSize.min - 1,
@@ -354,13 +363,6 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 										),
 										() => update(l.id, { fileSize: 1, fileZoom: undefined }),
 									)}
-									<BgMotionControl
-										motion={l.fileMotion}
-										amount={l.fileMotionZoom}
-										speed={l.fileMotionSpeed}
-										onMotion={(fileMotion) => update(l.id, { fileMotion, fileMotionSpeed: startMotion(fileMotion, l.fileMotionSpeed) })}
-										onAmount={(fileMotionZoom) => update(l.id, { fileMotionZoom })}
-										onSpeed={(fileMotionSpeed) => update(l.id, { fileMotionSpeed })}
 									/>
 									<span className="text-[11px] text-foreground/55">{l.fileSize === undefined ? "Pause, then drag it. Bigger than the part to move it." : "Pause, then drag it to move it."}</span>
 									<div className="flex gap-1.5">
