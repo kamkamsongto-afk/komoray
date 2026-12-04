@@ -70,11 +70,12 @@ export function BgMotionControl({ motion, amount, speed, onMotion, onAmount, onS
 			{zooms && (() => {
 				// The size the zoom reaches (in) or starts from (out): Size made Amount bigger, in Size's own numbers. Fill: said so.
 				const far = size === null ? `Fill +${Math.round(a * 100)}%` : signed((1 + size) * (1 + a) - 1);
-				// On the same -100% .. +120% scale as Size, so the two knobs compare at a glance; Amount stays 5% .. 120% in 5% steps.
+				// On the same scale as Size (from -100%), so the two knobs compare at a glance, up to as far as Amount (5% .. 120%, in 5%
+				// steps) can take it from this Size (agent review 4 Dec: capped at +120% it stuck when Size was big).
 				const amountRow = (label: string) =>
 					size === null
 						? slider(label, place, 0, Math.round(BG_MOTION.amount.max * 20) - 1, 1, far, (p) => onAmount(amountAt(p)), false, Math.round(BG_MOTION.amount.start * 20) - 1)
-						: slider(label, Math.min(1.2, (1 + size) * (1 + a) - 1), -1, 1.2, 0.01, far, (v) => onAmount(Math.min(BG_MOTION.amount.max, Math.max(0.05, Math.round(((1 + v) / Math.max(0.01, 1 + size) - 1) * 20) / 20))));
+						: slider(label, (1 + size) * (1 + a) - 1, -1, Math.max(1.2, (1 + size) * (1 + BG_MOTION.amount.max) - 1), 0.01, far, (v) => onAmount(Math.min(BG_MOTION.amount.max, Math.max(0.05, Math.round(((1 + v) / Math.max(0.01, 1 + size) - 1) * 20) / 20))));
 				return motion === "in" ? (
 					<>
 						{sizeRow?.("Start size")}

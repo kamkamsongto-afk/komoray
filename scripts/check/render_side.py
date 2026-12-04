@@ -44,7 +44,7 @@ def constants(_):
         "layoutFlash": r.LAYOUT_FLASH,
         "layoutJoin": r.LAYOUT_JOIN,
         "layoutFill": r.LAYOUT_FILL,
-        "layoutFileSize": [r.LAYOUT_FILE_SIZE["least"], r.LAYOUT_FILE_SIZE["max"]],
+        "layoutFileSize": [r.LAYOUT_FILE_SIZE["least"], r.LAYOUT_FILE_SIZE["slider"], r.LAYOUT_FILE_SIZE["max"]],
         "partHold": r.PART_HOLD,
         "partGlide": r.PART_GLIDE,
         "pop": [list(k) for k in r.POP],
@@ -272,13 +272,14 @@ def layout_file(cases):
         grow = re.search(r"scale=w='ceil\(iw\*(.+?)/2\)\*2'", text).group(1)
         factor = ffmpeg_value(grow, iw=iw, ih=ih)
         sw, sh = math.ceil(iw * factor / 2) * 2, math.ceil(ih * factor / 2) * 2
+        laid = re.search(r"overlay=x='([^']+)':y='([^']+)':shortest=1", text)
+        if laid:
+            # fileSize: laid on a canvas of the part's colour, its corner where overlay puts it.
+            out.append([ffmpeg_value(laid.group(1), overlay_w=sw, overlay_h=sh), ffmpeg_value(laid.group(2), overlay_w=sw, overlay_h=sh), sw, sh])
+            continue
         found = re.search(r"crop=(\d+):(\d+):x='([^']+)':y='([^']+)'", text)
-        # fileSize: padded by `side` all round first, so the cut's x / y count from the pad's corner.
-        pad = re.search(r"pad=iw\+(\d+):ih\+\d+:(\d+):", text)
-        side = int(pad.group(2)) if pad else 0
-        pw, ph = sw + 2 * side, sh + 2 * side
-        x = ffmpeg_value(found.group(3), iw=pw, ih=ph) - side
-        y = ffmpeg_value(found.group(4), iw=pw, ih=ph) - side
+        x = ffmpeg_value(found.group(3), iw=sw, ih=sh)
+        y = ffmpeg_value(found.group(4), iw=sw, ih=sh)
         out.append([-x, -y, sw, sh])
     return out
 

@@ -2899,7 +2899,7 @@ def layout_ease_expr(l: dict, layouts: list[dict], t: str = "t") -> str:
 
 
 LAYOUT_FILE_BLUR = (0, 40)  # LAYOUT.fileBlur in layout.ts: px of the video
-LAYOUT_FILE_SIZE = {"least": 0.01, "max": 6.0}  # LAYOUT.fileSize in layout.ts: drawn at least this much of it, saved at most max
+LAYOUT_FILE_SIZE = {"least": 0.01, "slider": 2.2, "max": 8.0}  # LAYOUT.fileSize in layout.ts: drawn at least `least` of it; at most `slider`, or filling its part when more; saved at most max
 LAYOUT_FILE_DARK = (0.0, 0.9)  # LAYOUT.fileDark
 
 
@@ -2974,17 +2974,26 @@ def layout_filters(parts: list[str], base: str, size: tuple[int, int], layouts: 
             turn = float(l.get("fileRotate") or 0)
             if l.get("fileSize") is not None:
                 # fileSize (coach 4 Dec): times as big as it takes to show all of it, the point (fileX, fileY) in the part's middle
-                # with nothing holding it there (layoutFilePlace). Padded with the layout's colour by `side` all round (wider than
-                # the part, and than its turned square), so the cut never runs off it however small or far it is.
+                # with nothing holding it there (layoutFilePlace). At most LAYOUT_FILE_SIZE's slider, or as big as filling the part
+                # takes when that is more (a wide picture in a tall part), so it is never scaled bigger than it needs.
+                # Laid on a canvas of the layout's colour the part's size (its turned square when turned): no padded copy of the
+                # whole picture (agent review 4 Dec: that was about 61 MB a frame).
                 k = max(LAYOUT_FILE_SIZE["least"], min(LAYOUT_FILE_SIZE["max"], float(l.get("fileSize"))))
-                grow = f"min({ow}/iw,{oh}/ih)*{k:g}"
+                fit, fill = f"min({ow}/iw,{oh}/ih)", f"max({ow}/iw,{oh}/ih)"
+                grow = f"{fit}*min({k:g},max({LAYOUT_FILE_SIZE['slider']:g},{fill}/{fit}))"
                 side = math.ceil(math.hypot(ow, oh) / 2) * 2 + 2
                 colour = str(l.get("color") or "#000000").lstrip("#")
                 cw, ch = (side, side) if turn else (ow, oh)
-                cut = (
-                    f"format=rgba,pad=iw+{2 * side}:ih+{2 * side}:{side}:{side}:color=0x{colour},"
-                    f"crop={cw}:{ch}:x='{side}+(iw-{2 * side})*{fx:g}-{cw / 2:g}':y='{side}+(ih-{2 * side})*{fy:g}-{ch / 2:g}':exact=1"
-                    + (f",rotate={turn}*PI/180:ow={ow}:oh={oh}:c=0x{colour}" if turn else "")
+                parts.append(
+                    f"[{inputs[j]}:v]{to_video_rate(l, l.get('media') == 'video')},{hold}trim=duration={d:.3f},setpts=PTS-STARTPTS,"
+                    f"scale=w='ceil(iw*{grow}/2)*2':h='ceil(ih*{grow}/2)*2',setsar=1[lyi{j}]"
+                )
+                parts.append(f"color=c=0x{colour}:s={cw}x{ch}:r={FPS}:d={d:.3f}[lyg{j}]")
+                parts.append(
+                    f"[lyg{j}][lyi{j}]overlay=x='{cw / 2:g}-{fx:g}*overlay_w':y='{ch / 2:g}-{fy:g}*overlay_h':shortest=1,setsar=1,"
+                    + (f"format=rgba,rotate={turn}*PI/180:ow={ow}:oh={oh}:c=0x{colour}," if turn else "")
+                    + f"{layout_file_backdrop(blur, dark, ow, oh)}"
+                    f"{layout_file_zoom(l, d, (ow, oh))}format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[lyf{j}]"
                 )
             elif turn:
                 # Turned around its part's middle (fileRotate, as the preview): a square big enough for any angle is cut
@@ -2997,12 +3006,13 @@ def layout_filters(parts: list[str], base: str, size: tuple[int, int], layouts: 
                     f"format=rgba,pad=iw+{2 * side}:ih+{2 * side}:{side}:{side}:color=0x{colour},"
                     f"crop={side}:{side}:x='{x}':y='{y}':exact=1,rotate={turn}*PI/180:ow={ow}:oh={oh}:c=0x{colour}"
                 )
-            parts.append(
-                f"[{inputs[j]}:v]{to_video_rate(l, l.get('media') == 'video')},{hold}trim=duration={d:.3f},scale=w='ceil(iw*{grow}/2)*2':h='ceil(ih*{grow}/2)*2',"
-                f"{cut},setsar=1,"
-                f"{layout_file_backdrop(blur, dark, ow, oh)}"
-                f"{layout_file_zoom(l, d, (ow, oh))}format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[lyf{j}]"
-            )
+            if l.get("fileSize") is None:
+                parts.append(
+                    f"[{inputs[j]}:v]{to_video_rate(l, l.get('media') == 'video')},{hold}trim=duration={d:.3f},scale=w='ceil(iw*{grow}/2)*2':h='ceil(ih*{grow}/2)*2',"
+                    f"{cut},setsar=1,"
+                    f"{layout_file_backdrop(blur, dark, ow, oh)}"
+                    f"{layout_file_zoom(l, d, (ow, oh))}format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[lyf{j}]"
+                )
         else:
             colour = str(l.get("color") or "#000000").lstrip("#")
             parts.append(f"[lyc{j}]crop={ow}:{oh}:0:0,drawbox=c=0x{colour}:t=fill[lyf{j}]")

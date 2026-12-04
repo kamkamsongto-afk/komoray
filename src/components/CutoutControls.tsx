@@ -4,7 +4,8 @@ import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowUp, Chev
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BACKDROP, BEHIND, BEHIND_BAR, BEHIND_FX, type BehindFront, type BehindFx, type BehindSpeed, type BehindText, canBeInsert, cleanBehindText, cleanInsertName, covered, type CutoutLayers, FRONT, INSERT, type Insert, insertName, keptWindows } from "@/lib/behind";
 import { clock, CUTOUT_ON, type CutoutTier, newSeconds, slowSeconds, type Window } from "@/lib/cutout";
-import { EDGE_COLORS, FONTS, type FontId, TEXT_COLORS } from "@/lib/subtitle-style";
+import { EDGE_COLORS, FONTS, type FontId, type Format, outputSize, TEXT_COLORS } from "@/lib/subtitle-style";
+import { useMediaRatio } from "@/lib/use-media-ratio";
 import type { Segment } from "@/lib/timeline";
 import { type useCutout, waitLabel } from "@/lib/use-cutout";
 import { Confirm, ConfirmDelete } from "./ConfirmDelete";
@@ -42,6 +43,7 @@ type Props = {
 	onPickImported?: (item: LibraryItem) => void; // a file already in Import, into Pic/Clip without uploading it again (coach 15 Nov)
 	onUploading?: (busy: boolean, added?: boolean) => void; // the Import button's dot (ScriptView), as the Import box's uploads
 	subtitles?: SubtitlesHere; // the subtitles' height while a text or picture shows (SubtitlesCard)
+	format?: Format; // the video's shape: a picture's Size goes up to just filling the screen
 };
 
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -88,7 +90,7 @@ const SPEEDS: [BehindSpeed, string][] = [
 // A text with no words: a Topics list's Make room, the speaker made smaller while the list shows (TopicsControls).
 const ROOM_NAME = "You smaller for a Topics list";
 
-export function CutoutControls({ layers, onChange, cutout, segments, now, total, videoUrl, thai, focus, fresh, onReveal, onPickImported, onUploading, ruler = FINAL_CLOCK, subtitles }: Props) {
+export function CutoutControls({ layers, onChange, cutout, segments, now, total, videoUrl, thai, focus, fresh, onReveal, onPickImported, onUploading, ruler = FINAL_CLOCK, subtitles, format }: Props) {
 	const [open, setOpen] = useState<string | null>(focus);
 	// A new layer clicked on the timeline opens here (set while drawing, not in an effect).
 	const [focused, setFocused] = useState(focus);
@@ -277,6 +279,11 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 	};
 	const openText = layers.texts.find((t) => t.id === open && tab === "text");
 	const openInsert = layers.inserts.find((i) => i.id === open && tab === "inserts");
+	// Its shape: Size then goes up to just filling the screen when that is past +120% (agent review 4 Dec: a 16:9 picture on a
+	// 9:16 video needs about +216%, and Fill is gone).
+	const openRatio = useMediaRatio(openInsert?.file, openInsert?.kind);
+	const screen = outputSize({ format });
+	const fillTop = openRatio ? Math.min(INSERT.picture.fit.max, Math.max(INSERT.picture.fit.slider, Math.max(openRatio / (screen.width / screen.height), screen.width / screen.height / openRatio))) : INSERT.picture.fit.slider;
 	const byTime = <T extends { start: number }>(list: T[]) => [...list].sort((a, b) => a.start - b.start);
 
 	const row = (label: React.ReactNode, control: React.ReactNode, middle?: () => void) => (
@@ -839,7 +846,7 @@ export function CutoutControls({ layers, onChange, cutout, segments, now, total,
 								range(
 									i.picFit ? (i.picScale ?? 1) - 1 : 0,
 									INSERT.picture.fit.min - 1,
-									Math.max(INSERT.picture.fit.slider, i.picFit ? (i.picScale ?? 1) : 0) - 1,
+									Math.max(fillTop, i.picFit ? (i.picScale ?? 1) : 0) - 1,
 									0.01,
 									i.picFit ? `${(i.picScale ?? 1) - 1 > 0.004 ? "+" : ""}${Math.round(((i.picScale ?? 1) - 1) * 100)}%` : "Fill",
 									(v) => updateInsert(i.id, { picFit: true, picScale: Math.round((1 + v) * 100) / 100 }),

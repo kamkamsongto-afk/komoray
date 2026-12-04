@@ -2,8 +2,9 @@
 
 import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ChevronRight, Copy, Image as ImageIcon, Trash2, User } from "lucide-react";
 import { useCallback, useState } from "react";
-import { LIMITS } from "@/lib/subtitle-style";
-import { LAYOUT, LAYOUT_COLORS, LAYOUT_DRAG, LAYOUT_ENTERS, LAYOUT_KINDS, type LayoutKind, layoutName, NEW_LAYOUT, type VideoLayout } from "@/lib/layout";
+import { type Format, LIMITS, outputSize } from "@/lib/subtitle-style";
+import { useMediaRatio } from "@/lib/use-media-ratio";
+import { LAYOUT, LAYOUT_COLORS, LAYOUT_DRAG, LAYOUT_ENTERS, LAYOUT_KINDS, layoutBoxes, layoutFileMost, type LayoutKind, layoutName, NEW_LAYOUT, type VideoLayout } from "@/lib/layout";
 import { duplicateOf, layerPlace, moveLayer } from "@/lib/layers";
 import { LIBRARY_ACCEPT, type LibraryItem } from "@/lib/media-library";
 import { FilePicker, PickedFile, useLibrary } from "./FilePicker";
@@ -34,6 +35,7 @@ type Props = {
 	onImportFile?: (file: File, id: string) => void; // a file from the computer: into Import, then into this layout's other part
 	// Subtitles while it shows (coach 20 Nov, placeStretch in lib/timeline.ts): their own height, or null = the rest's.
 	subtitles?: SubtitlesHere;
+	format?: Format; // the video's shape: Size goes up to just filling the other part (layoutFileMost)
 };
 
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -57,7 +59,7 @@ const APPEARS = ["slide", "flash", "cut"] as const;
 // The editor's Layout box (coach, 14 Nov): for a stretch of the video, the screen is split, you in one part and a
 // picture or clip from Import in the other, top / bottom or side by side, sliding in or with a flash.
 // Drawn by PlayerFrame, made by layout_filters (render.py).
-export function LayoutControls({ layouts, onChange, now, total, focus, fresh, onReveal, note, libraryVersion = 0, onImportFile, ruler = FINAL_CLOCK, subtitles }: Props) {
+export function LayoutControls({ layouts, onChange, now, total, focus, fresh, onReveal, note, libraryVersion = 0, onImportFile, ruler = FINAL_CLOCK, subtitles, format }: Props) {
 	const [open, setOpen] = useState<string | null>(focus);
 	const [focused, setFocused] = useState(focus);
 	if (focus !== focused) {
@@ -150,6 +152,13 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 	);
 
 	const openLayout = layouts.find((l) => l.id === open);
+	// Its picture's shape: the Size slider then goes up to just filling the part when that is past +120% (agent review 4 Dec).
+	const openRatio = useMediaRatio(openLayout?.file, openLayout?.media);
+	const screen = outputSize({ format });
+	const sizeTop = (l: VideoLayout) => {
+		const part = layoutBoxes(l, screen.width, screen.height).other;
+		return openRatio && l.id === openLayout?.id ? layoutFileMost(part.w, part.h, openRatio) : LAYOUT.fileSize.slider;
+	};
 
 	return (
 		<div className="flex flex-col gap-2 p-3 pt-1">
@@ -355,13 +364,14 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 										range(
 											(l.fileSize ?? 1) - 1,
 											LAYOUT.fileSize.min - 1,
-											Math.max(LAYOUT.fileSize.slider, l.fileSize ?? 1) - 1,
+											Math.max(sizeTop(l), l.fileSize ?? 1) - 1,
 											0.01,
 											l.fileSize === undefined ? "Fill" : signed(l.fileSize - 1),
-											(v) => update(l.id, { fileSize: Math.round((1 + v) * 100) / 100, fileZoom: undefined }),
+											// A layout filling its part (saved before): its point starts in the middle, as fileX / fileY mean another thing now (agent review 4 Dec).
+											(v) => update(l.id, { fileSize: Math.round((1 + v) * 100) / 100, fileZoom: undefined, ...(l.fileSize === undefined && { fileX: undefined, fileY: undefined }) }),
 											0,
 										),
-										() => update(l.id, { fileSize: 1, fileZoom: undefined }),
+										() => update(l.id, { fileSize: 1, fileZoom: undefined, fileX: undefined, fileY: undefined }),
 									)}
 									/>
 									<span className="text-[11px] text-foreground/55">{l.fileSize === undefined ? "Pause, then drag it. Bigger than the part to move it." : "Pause, then drag it to move it."}</span>

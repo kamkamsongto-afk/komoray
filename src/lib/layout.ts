@@ -80,9 +80,11 @@ export const LAYOUT = {
 	maxItems: 10,
 	seconds: 5,
 	fileZoom: { min: 1, max: 3 },
-	// fileSize: the Size slider runs -100% .. +120% of all of it just fitting (coach 4 Dec); Fill may take it further, up to
-	// max. Drawn at least `least` of it, so -100% leaves a dot, never a picture of no size (FFmpeg can't scale to 0 px).
-	fileSize: { min: 0, slider: 2.2, max: 6, least: 0.01 },
+	// fileSize: the Size slider runs -100% .. +120% of all of it just fitting (coach 4 Dec), or further, to just filling the part,
+	// when that takes more (a wide picture in a tall part: agent review 4 Dec). Drawn at least `least` of it, so -100% leaves a
+	// dot, never a picture of no size (FFmpeg can't scale to 0 px), and never bigger than that top (layoutFileMost), whatever is
+	// saved, so a picture is never scaled past what is needed. LAYOUT_FILE_SIZE in render.py.
+	fileSize: { min: 0, slider: 2.2, max: 8, least: 0.01 },
 	fileRotate: 180,
 	fileBlur: { min: 0, max: 40 }, // px of the video: the blur's width. LAYOUT_FILE_BLUR in render.py
 	fileDark: { min: 0, max: 0.9 }, // black over the picture
@@ -217,8 +219,8 @@ export function layoutPose(l: VideoLayout, p: number, W: number, H: number) {
 // px from the part's corner. Same as the scale and crop in layout_filters (render.py).
 export function layoutFilePlace(l: VideoLayout, w: number, h: number, ratio: number) {
 	if (l.fileSize !== undefined) {
-		// All of it at 1, the point in the middle, the layout's colour round it (layout_filters pads it with that colour).
-		const size = Math.min(w / ratio, h) * Math.max(LAYOUT.fileSize.least, l.fileSize);
+		// All of it at 1, the point in the middle, the layout's colour round it (layout_filters lays it on that colour).
+		const size = Math.min(w / ratio, h) * Math.max(LAYOUT.fileSize.least, Math.min(l.fileSize, layoutFileMost(w, h, ratio)));
 		const [fw, fh] = [size * ratio, size];
 		return { x: w / 2 - (l.fileX ?? 0.5) * fw, y: h / 2 - (l.fileY ?? 0.5) * fh, w: fw, h: fh };
 	}
@@ -228,8 +230,9 @@ export function layoutFilePlace(l: VideoLayout, w: number, h: number, ratio: num
 	return { x: along(w, fw, l.fileX ?? 0.5), y: along(h, fh, l.fileY ?? 0.5), w: fw, h: fh };
 }
 
-// The fileSize that just fills the part (Fill): how much bigger than all of it just fitting.
-export const layoutFillSize = (w: number, h: number, ratio: number) => Math.min(LAYOUT.fileSize.max, Math.ceil((Math.max(w / ratio, h) / Math.min(w / ratio, h)) * 1000) / 1000);
+// The biggest fileSize drawn in a w x h part: the slider's top, or just filling the part when that is more. Same as the min / max
+// in layout_filters (render.py).
+export const layoutFileMost = (w: number, h: number, ratio: number) => Math.min(LAYOUT.fileSize.max, Math.max(LAYOUT.fileSize.slider, Math.max(w / ratio, h) / Math.min(w / ratio, h)));
 
 // The window the picture or clip is looked through at final-video second t (zoom, pan, tilt), over its part.
 // Same as layout_file_zoom in render.py.

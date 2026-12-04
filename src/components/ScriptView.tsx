@@ -1726,6 +1726,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 					{panel === "cutout" && (
 						<CutoutControls
 							subtitles={subtitlesHere}
+							format={subtitle.format}
 							layers={cutoutLayers}
 							onChange={onCutoutChange}
 							cutout={{ ...cutout, files: cutoutFiles }}
@@ -1773,6 +1774,7 @@ className="flex items-center justify-between px-3 pt-2 text-sm font-medium selec
 							libraryVersion={libraryVersion}
 							onImportFile={(file, id) => void dropOnLayout({ file }, id)}
 							subtitles={subtitlesHere}
+							format={subtitle.format}
 						/>
 					)}
 					{panel === "import" && (
