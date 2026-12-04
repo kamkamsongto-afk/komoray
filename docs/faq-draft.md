@@ -24,7 +24,7 @@ Pick the language you speak when you upload. Komoray turns your speech into subt
 - **Top row:** Undo and Redo · **Add media** (your pictures and clips) · **Use Brand Kit** · **Templates** (save a look, use it on another video) · **Make video** (the gear beside it: what to make, quality, subtitle file) · **History** (everything you made, to watch or download again).
 - **Under it:** **Find bad takes** · **Cut Vibe** · the video shape **9:16 / 1:1 / 16:9**.
 - **Tools on the right of the video:** **Subtitles · Zoom · Banners · Point Out · Topics · Cutout · Frame Me · Layout**. Click one and its box opens; click it again or press **Esc** to close it.
-- **Under the script:** the **Timeline**: play, **Show cuts**, **Split**, **Fit**, and a small film icon to see the **Original** video before any cut.
+- **Under the script:** the **Timeline**: play, **Show cuts**, **Fit**, and a small film icon to see the **Original** video before any cut.
 
 **What does each tool do?**
 - **Subtitles:** the look of your words: style, font, colour, size, where they sit, how they move.
@@ -101,7 +101,8 @@ No. Your videos stay yours; we never sell your data and never use your videos to
 | **Shift+S** or **←** | Move the blue line 3 seconds before the strip you are working on, so Space plays it at once. *(← works when you are not in a slider or a box.)* |
 | **Delete** or **Backspace** | Delete the words you dragged across, or the strip you picked on the timeline |
 | **Ctrl+D** | Duplicate the picked strip |
-| **Ctrl+C**, then **Ctrl+V** | Copy the picked strip, then paste it where the blue line is |
+| **Ctrl+C**, then **Ctrl+V** | Copy the picked strip (or strips), then paste it where the blue line is |
+| **Ctrl+X**, then **Ctrl+V** | Move the picked strip (or strips): cut it, then put it where the blue line is (Ctrl+Z brings it back) |
 | **Esc** | Close the open tool box, let go of a strip, or clear a picked stretch |
 
-Mouse tricks: **click** a word to jump there · **double-click** a word to fix it · **drag across** words to pick them · on the timeline, **drag across** to pick a stretch and **double-click** a Split line to remove it.
+Mouse tricks: **click** a word to jump there · **double-click** a word to fix it · **drag across** words to pick them · on the timeline, **drag across** to pick a stretch.
