@@ -431,35 +431,46 @@ export function Timeline({
 			(kind === "banner" ? banners : kind === "graphic" ? graphics : kind === "text" ? cutoutLayers.texts : kind === "insert" ? cutoutLayers.inserts : kind === "frame" ? frames : layouts).find((x) => x.id === id),
 		[banners, graphics, cutoutLayers, frames, layouts],
 	);
-	// A copy added last in its list (on top), and picked. Not past the most its kind can have: a copy over it would be
-	// dropped when saved (the read* checks). false: there was no room.
-	const addThing = useCallback(
-		(kind: LaneKind, thing: Thing) => {
-			const room = (list: Thing[], most: number) => list.length < most;
-			const full =
-				kind === "banner"
-					? !room(banners, BANNER.maxBanners)
-					: kind === "graphic"
-						? !room(graphics, MAX_GRAPHICS)
-						: kind === "text"
-						? !room(cutoutLayers.texts, BEHIND.maxItems)
-						: kind === "insert"
-							? !room(cutoutLayers.inserts, BEHIND.maxItems)
-							: kind === "frame"
-								? !room(frames, FRAME.maxItems)
-								: !room(layouts, LAYOUT.maxItems);
-			if (full) return false;
-			if (kind === "banner") onBannersChange([...banners, thing as Banner]);
-			else if (kind === "graphic") onGraphicsChange([...graphics, thing as Graphic]);
-			else if (kind === "text") onCutoutChange({ ...cutoutLayers, texts: [...cutoutLayers.texts, thing as CutoutLayers["texts"][number]] });
-			else if (kind === "insert") onCutoutChange({ ...cutoutLayers, inserts: [...cutoutLayers.inserts, thing as CutoutLayers["inserts"][number]] });
-			else if (kind === "frame") onFramesChange([...frames, thing as FrameMe]);
-			else onLayoutsChange([...layouts, thing as VideoLayout]);
-			setPickedItem(thing.id);
+	// Copies added last in their lists (on top), and picked: one alone, or ringed as a group. Not past the most each kind
+	// can have: a copy over it would be dropped when saved (the read* checks), so then none is added. Every list is
+	// rewritten once, from what it is now (one call per list: several calls would each start from the old list).
+	// false: there was no room.
+	const addThings = useCallback(
+		(entries: { kind: LaneKind; thing: Thing }[]) => {
+			if (!entries.length) return false;
+			const of = (kind: LaneKind) => entries.filter((e) => e.kind === kind).map((e) => e.thing);
+			const room = (kind: LaneKind, list: Thing[], most: number) => list.length + of(kind).length <= most;
+			const fits =
+				room("banner", banners, BANNER.maxBanners) &&
+				room("graphic", graphics, MAX_GRAPHICS) &&
+				room("text", cutoutLayers.texts, BEHIND.maxItems) &&
+				room("insert", cutoutLayers.inserts, BEHIND.maxItems) &&
+				room("frame", frames, FRAME.maxItems) &&
+				room("layout", layouts, LAYOUT.maxItems);
+			if (!fits) return false;
+			const kinds = new Set(entries.map((e) => e.kind));
+			if (kinds.has("banner")) onBannersChange([...banners, ...(of("banner") as Banner[])]);
+			if (kinds.has("graphic")) onGraphicsChange([...graphics, ...(of("graphic") as Graphic[])]);
+			if (kinds.has("text") || kinds.has("insert"))
+				onCutoutChange({
+					...cutoutLayers,
+					texts: [...cutoutLayers.texts, ...(of("text") as CutoutLayers["texts"])],
+					inserts: [...cutoutLayers.inserts, ...(of("insert") as CutoutLayers["inserts"])],
+				});
+			if (kinds.has("frame")) onFramesChange([...frames, ...(of("frame") as FrameMe[])]);
+			if (kinds.has("layout")) onLayoutsChange([...layouts, ...(of("layout") as VideoLayout[])]);
+			if (entries.length > 1) {
+				setMulti(entries.map((e) => e.thing.id));
+				setPickedItem(null);
+			} else {
+				setMulti([]);
+				setPickedItem(entries[0].thing.id);
+			}
 			return true;
 		},
 		[banners, graphics, cutoutLayers, frames, layouts, onBannersChange, onGraphicsChange, onCutoutChange, onFramesChange, onLayoutsChange],
 	);
+	const addThing = useCallback((kind: LaneKind, thing: Thing) => addThings([{ kind, thing }]), [addThings]);
 	// Duplicate (the strip's button, Ctrl+D): right after it (lib/layers.ts).
 	const duplicateItem = useCallback(
 		(item: LaneItem) => {
@@ -470,27 +481,44 @@ export function Timeline({
 	);
 	// Ctrl+C on a picked strip, then Ctrl+V where the playhead is, as often as wanted (coach, 14 Nov). What was copied
 	// is kept as it was then, so it can be pasted even after the original is changed or deleted.
-	const [copied, setCopied] = useState<{ kind: LaneKind; thing: Thing; label: string } | null>(null);
+	// Ctrl+X (coach 4 Dec): the same, and the strips go at once, no question: Ctrl+Z brings them back, and they stay
+	// ready to paste anywhere. A ringed group goes as one: pasted, the earliest starts at the playhead and the rest
+	// keep their gaps to it.
+	type Copied = { kind: LaneKind; thing: Thing; label: string };
+	const [copied, setCopied] = useState<Copied[] | null>(null);
 	const [copyNote, setCopyNote] = useState("");
 	useEffect(() => {
 		if (!copyNote) return;
 		const timer = setTimeout(() => setCopyNote(""), 2500);
 		return () => clearTimeout(timer);
 	}, [copyNote]);
-	const copyItem = useCallback(
-		(item: LaneItem) => {
-			const thing = thingOf(item.kind, item.id);
-			if (!thing) return;
-			setCopied({ kind: item.kind, thing, label: item.label });
-			setCopyNote(`Copied. Move the playhead and press ${navigator.platform.startsWith("Mac") ? "⌘V" : "Ctrl+V"} to paste.`);
+	const copyItems = useCallback(
+		(items: LaneItem[], cut = false) => {
+			const list = items.flatMap((item): Copied[] => {
+				const thing = thingOf(item.kind, item.id);
+				return thing ? [{ kind: item.kind, thing, label: item.label }] : [];
+			});
+			if (!list.length) return;
+			setCopied(list);
+			if (cut) {
+				changeMany(items.map((item): [LaneItem, null] => [item, null]));
+				setPickedItem(null);
+				setMulti([]);
+			}
+			const v = navigator.platform.startsWith("Mac") ? "⌘V" : "Ctrl+V";
+			setCopyNote(cut ? `Cut. Move the playhead and press ${v} to put it there.` : `Copied. Move the playhead and press ${v} to paste.`);
 		},
-		[thingOf],
+		[thingOf, changeMany],
 	);
+	const copyItem = useCallback((item: LaneItem) => copyItems([item]), [copyItems]);
 	const pasteCopied = useCallback(() => {
-		if (!copied) return;
-		const ok = addThing(copied.kind, pasteOf(copied.thing, toOutSeconds(timeRef.current ?? 0, segments), total));
-		setCopyNote(ok ? `Pasted ${copied.label}.` : `That's the most of these one video can have.`);
-	}, [copied, addThing, segments, timeRef, total]);
+		if (!copied?.length) return;
+		const from = Math.min(...copied.map((c) => c.thing.start));
+		const span = Math.max(...copied.map((c) => c.thing.end)) - from;
+		const at = Math.max(0, Math.min(toOutSeconds(timeRef.current ?? 0, segments), total - span));
+		const ok = addThings(copied.map((c) => ({ kind: c.kind, thing: pasteOf(c.thing, at + (c.thing.start - from), total) })));
+		setCopyNote(ok ? (copied.length > 1 ? `Pasted ${copied.length} strips.` : `Pasted ${copied[0].label}.`) : `That's the most of these one video can have.`);
+	}, [copied, addThings, segments, timeRef, total]);
 	// Every layer asks first: text behind you, pictures and clips (coach, 9 Nov), and banners too (coach, 11 Nov).
 	const [removing, setRemoving] = useState<LaneItem | null>(null);
 	const closeRemoving = useCallback(() => setRemoving(null), []);
@@ -1087,7 +1115,8 @@ export function Timeline({
 		setSelection(null);
 	};
 
-	// Delete / Backspace removes the picked strip, Ctrl+D (⌘D) duplicates it, Ctrl+C (⌘C) copies it, Esc lets it go.
+	// Delete / Backspace removes the picked strip, Ctrl+D (⌘D) duplicates it, Ctrl+C (⌘C) copies it, Ctrl+X (⌘X) cuts
+	// it, Esc lets it go.
 	useEffect(() => {
 		if (!pickedItem) return;
 		const onKey = (e: KeyboardEvent) => {
@@ -1104,12 +1133,15 @@ export function Timeline({
 				// Not while words are highlighted: then Ctrl+C copies the words, as always.
 				e.preventDefault();
 				copyItem(item);
+			} else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "x" && window.getSelection()?.isCollapsed !== false) {
+				e.preventDefault();
+				copyItems([item], true);
 			}
 		};
 		document.addEventListener("keydown", onKey);
 		return () => document.removeEventListener("keydown", onKey);
-	}, [pickedItem, lane, removeItem, duplicateItem, copyItem]);
-	// With a group ringed: Delete asks once for all of them, Esc lets them go.
+	}, [pickedItem, lane, removeItem, duplicateItem, copyItem, copyItems]);
+	// With a group ringed: Delete asks once for all of them, Ctrl+C / Ctrl+X copy or cut them all, Esc lets them go.
 	useEffect(() => {
 		if (multi.length < 2) return;
 		const onKey = (e: KeyboardEvent) => {
@@ -1118,11 +1150,14 @@ export function Timeline({
 			else if ((e.key === "Delete" || e.key === "Backspace") && window.getSelection()?.isCollapsed !== false) {
 				e.preventDefault();
 				setRemovingMany(lane.placed.map((p) => p.item).filter((i) => multi.includes(i.id)));
+			} else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key.toLowerCase() === "c" || e.key.toLowerCase() === "x") && window.getSelection()?.isCollapsed !== false) {
+				e.preventDefault();
+				copyItems(lane.placed.map((p) => p.item).filter((i) => multi.includes(i.id)), e.key.toLowerCase() === "x");
 			}
 		};
 		document.addEventListener("keydown", onKey);
 		return () => document.removeEventListener("keydown", onKey);
-	}, [multi, lane]);
+	}, [multi, lane, copyItems]);
 	// Ctrl+V (⌘V): what was copied, where the playhead is. Not while typing in a box: there it pastes text, as always.
 	useEffect(() => {
 		if (!copied) return;
@@ -1232,7 +1267,7 @@ export function Timeline({
 				)}
 				{multi.length > 1 && (
 					<span role="status" className="rounded-md bg-blue-600/10 px-2 py-0.5 text-xs text-foreground/80">
-						{multi.length} strips picked: drag one to move them all, Delete removes them, Esc lets go.
+						{multi.length} strips picked: drag one to move them all, Ctrl+X / Ctrl+C then Ctrl+V to move or copy them, Delete removes them, Esc lets go.
 					</span>
 				)}
 				{selection && picked ? (
