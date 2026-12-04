@@ -1,6 +1,7 @@
 // Old bugs that must not come back (docs/bugs.md), and saved settings that must survive saving. Web code only.
 import { isDeepStrictEqual } from "node:util";
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { lib, repo, ts } from "./lib.mjs";
 
@@ -675,6 +676,34 @@ await checkAsync("OAuth: a code gives its key only with the right verifier, app 
 	if (late) return "a code older than 5 minutes still opened";
 	globalThis[Symbol.for("__cloudflare-context__")] = { env: { RENDER_TOKEN: "another-secret" } };
 	if (await oauth.openCode(code)) return "a code opened with another server secret";
+	return null;
+});
+
+// Thai letters with two marks (ที่, นี้) lost their tone mark in the final video when letter spacing was on: a spacing tag
+// sat between the vowel and the tone mark, so libass shaped the mark alone (coach 4 Dec, docs/bugs.md). The preview was
+// right. Asked of render.py's own spaced_marks, through Python.
+check("Final video: letter spacing never puts a tag inside a Thai letter's marks (ที่, นี้; 4 Dec)", () => {
+	const code = [
+		"import sys, types, json",
+		"from unittest.mock import MagicMock",
+		"sys.modules.setdefault('modal', MagicMock())",
+		"r = types.ModuleType('render')",
+		"exec(compile(open(sys.argv[1], encoding='utf-8').read(), sys.argv[1], 'exec'), r.__dict__)",
+		"text = 'ที่จะแก้ปัญหานี้ค่ะ ก็ได้'",
+		"print(json.dumps({'spaced': r.spaced_marks(text, 3), 'none': r.spaced_marks(text, 0), 'text': text}))",
+	].join("\n");
+	let run = null;
+	for (const command of ["python", "python3", "py"]) {
+		run = spawnSync(command, ["-c", code, join(repo, "modal_app/render.py")], { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", PYTHONIOENCODING: "utf-8" } });
+		if (run.status === 0) break;
+	}
+	if (!run || run.status !== 0) return `Python couldn't run render.py: ${run?.stderr?.slice(-300)}`;
+	const { spaced, none, text } = JSON.parse(run.stdout);
+	if (none !== text) return "no letter spacing changed the text";
+	const split = spaced.match(/\}[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/u);
+	if (split) return `a tag sits right before a Thai mark ("${split[0]}"): the mark is shaped alone and lost in the final video`;
+	if (spaced.replace(/\{[^}]*\}/g, "").replace(/\u2060/g, "") !== text) return "letter spacing changed the letters themselves";
+	if (!spaced.includes(String.raw`\fsp3`)) return "the spacing itself is gone";
 	return null;
 });
 
