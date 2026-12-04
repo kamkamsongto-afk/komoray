@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { NewVersion } from "@/components/NewVersion";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL, shareCard } from "@/lib/page-meta";
 import { IS_STAGING } from "@/lib/supabase/config";
@@ -46,6 +47,7 @@ export default function RootLayout({
 					<ThemeToggle />
 				</div>
 				{children}
+				<NewVersion />
 			</body>
 		</html>
 	);

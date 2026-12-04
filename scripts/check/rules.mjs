@@ -559,6 +559,18 @@ check("AI changes: cues follow their point, undo and the 409 guard cover Make ro
 	if (!/frames:\s*rooms\.edit\.frames/.test(edit) || !/last\.after\?\.frames/.test(edit)) bad.push("undo no longer compares the Make room frames and texts");
 	if (!/graphics !== undefined \|\| frames !== undefined \|\| cutout !== undefined\) && edit\.aiStamp/.test(route)) bad.push("PUT /api/edit: the 409 guard no longer covers frames and cutout");
 	return bad.length ? bad.join("; ") : null;
+// A tab left open across a release ran old code and broke ("Failed to load chunk", staging 4 Dec): every page carries the
+// NewVersion bar, the build is stamped, and the crash page sends a missing file to Reload, not to Try again. docs/bugs.md.
+check("New version: open pages learn of a release and offer Reload (4 Dec)", () => {
+	const read = (f) => readFileSync(join(repo, f), "utf8");
+	if (!/<NewVersion\s*\/>/.test(read("src/app/layout.tsx"))) return "the root layout doesn't show <NewVersion />";
+	if (!/KOMORAY_BUILD/.test(read("next.config.ts"))) return "next.config.ts doesn't stamp KOMORAY_BUILD";
+	if (!/isChunkError/.test(read("src/components/PageCrash.tsx"))) return "PageCrash doesn't tell a missing file (new version) from a crash";
+	const nv = lib("src/lib/new-version");
+	for (const m of ["Failed to load chunk /_next/static/chunks/x.js from module 1", "Failed to fetch dynamically imported module: https://komoray.com/_next/static/chunks/x.js", "Importing a module script failed.", "Loading chunk 12 failed."])
+		if (!nv.isChunkError(new Error(m))) return `a missing file isn't noticed: "${m}"`;
+	if (nv.isChunkError(new Error("Cannot read properties of undefined"))) return "an ordinary crash is taken for a new version";
+	return null;
 });
 
 console.log(failed ? `\n${failed} rule check(s) failed.` : "\nAll rule checks pass.");
