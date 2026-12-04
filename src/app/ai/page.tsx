@@ -58,8 +58,9 @@ export default function AiPage() {
 			<h1 className="flex items-center gap-2 text-3xl font-bold tracking-tight">
 				<Bot className="h-7 w-7" aria-hidden /> Connect your AI
 			</h1>
-			{/* One line on top, the keys next, the tips at the bottom (coach 4 Dec: the long text first was too much). */}
-			<p className="text-sm text-foreground/70">Let the Claude or ChatGPT you already have put banners and Topics lists on your videos. You check and finish them in the AI studio.</p>
+			{/* One line on top, the keys next, the tips at the bottom after How to connect (coach 4 Dec: the long text first was too much;
+			    the top line in his words). */}
+			<p className="text-sm text-foreground/70">You can control Komoray using AI like Claude or ChatGPT.</p>
 
 			{data && data.allowed === false && (
 				<p className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm">Connecting your own AI comes with a paid plan. See the Pricing page.</p>
