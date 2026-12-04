@@ -108,7 +108,8 @@ async function putOnce(body: unknown): Promise<Response | null> {
 	if (!edit) return Response.json({ error: "Find silences first" }, { status: 400 });
 	// An AI changed the banners or graphics after this page loaded them: saving the page's would take the AI's away. Refused
 	// as a whole (nothing of this save is written), and the page asks to load the video again (docs/bugs.md).
-	if ((banners !== undefined || graphics !== undefined) && edit.aiStamp && aiSeen !== edit.aiStamp)
+	// frames and cutout too: the AI's Make room moves Frame Me items and Cutout texts along with a Topics list.
+	if ((banners !== undefined || graphics !== undefined || frames !== undefined || cutout !== undefined) && edit.aiStamp && aiSeen !== edit.aiStamp)
 		return Response.json({ error: "Your AI changed this video. Load it again to see its changes.", aiChanged: true }, { status: 409 });
 
 	if (deleted !== undefined) {

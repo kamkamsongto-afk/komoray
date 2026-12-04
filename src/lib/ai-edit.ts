@@ -34,7 +34,7 @@ type Room = { id: string; start: number; end: number };
 // before: the banners and graphics just before the change; after: just after it (undo only puts "before" back while
 // they are still "after", so it never takes away what the person changed by hand since). frames / texts: the Make room
 // items before, kept only when the change moved or took one away, so undo puts them back too.
-type Undo = { at: string; what: string; banners: Banner[]; graphics: Graphic[]; frames?: Room[]; texts?: Room[]; after?: { banners: Banner[]; graphics: Graphic[] } };
+type Undo = { at: string; what: string; banners: Banner[]; graphics: Graphic[]; frames?: Room[]; texts?: Room[]; after?: { banners: Banner[]; graphics: Graphic[]; frames?: Room[]; texts?: Room[] } };
 
 // A Topics list's Make room keeps to its list's strip and goes with it, as when the person changes the list in the AI
 // studio (changeGraphics in app/edit/page.tsx): else a list the AI moved or took away left the speaker shrunk.
@@ -87,7 +87,9 @@ async function change(videoKey: string, what: string, apply: (edit: AiEdit, tota
 			graphics: edit.graphics ?? [],
 			...(rooms.frames && { frames: rooms.frames }),
 			...(rooms.texts && { texts: rooms.texts }),
-			after: { banners: out.edit.banners ?? [], graphics: out.edit.graphics ?? [] },
+			// frames / texts too: undo puts the Make room items back, so it must know they are still as this change left them
+			// (else it wiped a Frame Me item or Cutout text the person added by hand since: agent review 4 Dec, docs/bugs.md).
+			after: { banners: out.edit.banners ?? [], graphics: out.edit.graphics ?? [], frames: rooms.edit.frames ?? [], texts: rooms.edit.cutout?.texts ?? [] },
 		};
 		return { next: { ...rooms.edit, aiStamp: at }, result: { done: out.done, undo } };
 	});
@@ -175,7 +177,7 @@ export function changeBanner(videoKey: string, args: Record<string, unknown>) {
 }
 
 // Change a Topics list already on the video: its look (with that look's own colours and movement, as picking it in the
-// AI studio does), its points, its times, how points come in. Typed cues stay with the points they belong to.
+// AI studio does), its points, its times, how points come in. Typed cues stay with a point of the same text.
 export function changeTopics(videoKey: string, args: Record<string, unknown>) {
 	return change(videoKey, "change_topics", (edit, total) => {
 		const id = typeof args.id === "string" ? args.id : "";
@@ -197,6 +199,13 @@ export function changeTopics(videoKey: string, args: Record<string, unknown>) {
 			const topics = Array.isArray(args.topics) ? args.topics.filter((t): t is string => typeof t === "string" && t.trim() !== "").map((t) => t.trim()) : [];
 			if (topics.length < 2 || topics.length > TOPICS.max) return `topics: 2 to ${TOPICS.max} short points.`;
 			next.topics = topics;
+			// Typed cues belong to a point's words, not to its place in the list: a cue goes on with a point of the same text,
+			// the others get none (else a reordered or shorter list had cues on the wrong points, and topicHeard, which with
+			// any cue ignores the numbers said, brought them in at the wrong time: agent review 4 Dec).
+			const oldCues = old.cues;
+			const carried = oldCues ? topics.map((t) => { const at = old.topics.indexOf(t); return at >= 0 ? (oldCues[at] ?? "") : ""; }) : [];
+			if (carried.some((c) => c.trim())) next.cues = carried;
+			else delete next.cues;
 		}
 		if (args.motion !== undefined) {
 			if (typeof args.motion !== "string" || !(args.motion in TOPIC_MOTIONS)) return `motion must be one of: ${Object.keys(TOPIC_MOTIONS).join(", ")}.`;
@@ -232,8 +241,10 @@ export async function undoAiChange(videoKey: string) {
 	const same = (a: unknown, b: unknown) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
 	const res = await updateJson<AiEdit, string | null>(siblingKey(videoKey, "edit.json"), (edit) => {
 		if (!edit) return { result: "This video's script isn't ready yet." };
-		if (!last.after || !same(edit.banners, last.after.banners) || !same(edit.graphics, last.after.graphics))
-			return { result: "The banners or lists were changed by hand (or by another change) after the AI's last change, so undoing it here could take those away. Remove what you added one by one (remove_item), or the person can use the AI studio." };
+		// An entry made before frames / texts were kept has none to compare: those are then judged as before.
+		const roomsSame = (!last.after?.frames || same(edit.frames, last.after.frames)) && (!last.after?.texts || same(edit.cutout?.texts, last.after.texts));
+		if (!last.after || !same(edit.banners, last.after.banners) || !same(edit.graphics, last.after.graphics) || !roomsSame)
+			return { result: "The banners, lists, Frame Me items or Cutout texts were changed by hand (or by another change) after the AI's last change, so undoing it here could take those away. Remove what you added one by one (remove_item), or the person can use the AI studio." };
 		const back: AiEdit = { ...edit, banners: last.banners, graphics: last.graphics };
 		if (last.frames) back.frames = last.frames;
 		if (last.texts && edit.cutout) back.cutout = { ...edit.cutout, texts: last.texts };
