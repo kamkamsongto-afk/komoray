@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ChevronRight, Copy, Image as ImageIcon, Trash2, User } from "lucide-react";
 import { useCallback, useState } from "react";
-import { type Format, LIMITS, outputSize } from "@/lib/subtitle-style";
+import { type Format, outputSize } from "@/lib/subtitle-style";
 import { useMediaRatio } from "@/lib/use-media-ratio";
 import { LAYOUT, LAYOUT_COLORS, LAYOUT_DRAG, LAYOUT_ENTERS, LAYOUT_KINDS, layoutBoxes, layoutFileMost, type LayoutKind, layoutName, NEW_LAYOUT, type VideoLayout } from "@/lib/layout";
 import { duplicateOf, layerPlace, moveLayer } from "@/lib/layers";
@@ -406,16 +406,8 @@ export function LayoutControls({ layouts, onChange, now, total, focus, fresh, on
 							</div>
 						</ToolGroup>
 
-						{subtitles && (
-							<SubtitlesCard item={l} subtitles={subtitles} tone={2}>
-								{l.kind === "stack" && (
-									// The line between the two parts, from the bottom.
-									<button onClick={() => subtitles.set(l, Math.min(LIMITS.position.max, Math.max(LIMITS.position.min, Math.round(((l.meFirst ? 1 - l.split : l.split) - 0.03) * 1000) / 1000)))} className={PLAIN_BUTTON}>
-										On the line between
-									</button>
-								)}
-							</SubtitlesCard>
-						)}
+						{/* A new Stack's subtitles start on the line between its parts and follow it (seamSubAt, followSeam). */}
+						{subtitles && <SubtitlesCard item={l} subtitles={subtitles} tone={2} />}
 						<ToolGroup tone={1} title="When">
 							{row(ON_TIMELINE, <TimeRange id={l.id} start={l.start} end={l.end} total={total} clock={ruler} onChange={(patch) => update(l.id, patch)} />)}
 						</ToolGroup>

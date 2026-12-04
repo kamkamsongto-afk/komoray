@@ -420,6 +420,28 @@ check("Subtitles: no line shows past a Split, not even by its last word or the h
 	return over.length ? `${over.length} line(s) run over the edge at 12.2 s or 17.2 s: ${over.map((l) => `${(l.from / 30).toFixed(2)}–${(l.to / 30).toFixed(2)} s`).join(", ")}` : null;
 });
 
+// The Split is gone, old ones too (coach 4 Dec, choice C): a style's splits / spots are not kept on reading nor laid by
+// withItemSpots (so the preview and the video agree), the timeline has no Split button, and a new Stack's subtitles sit on
+// its line and follow it while nobody moved them (followSeam). docs/bugs.md.
+check("Subtitles: no Split by hand; a Stack's subtitles start on its line and follow it (4 Dec)", () => {
+	const t = lib("src/lib/timeline");
+	const L = lib("src/lib/layout");
+	const read = style.readStyle({ ...style.DEFAULT_STYLE, splits: [3], spots: [{ start: 3, end: 9, position: 0.6 }] });
+	if (read.splits || read.spots) return "readStyle still keeps splits / spots";
+	const laid = t.withItemSpots({ splits: [3], spots: [{ start: 3, end: 9, position: 0.6 }] }, [], t.keepSegments(20, []));
+	if (laid.splits?.length || laid.spots?.length) return "withItemSpots still lays the style's own splits / spots";
+	if (/>\s*Split\s*</.test(readFileSync(join(repo, "src/components/Timeline.tsx"), "utf8"))) return "the timeline still has a Split button";
+	const stack = L.NEW_LAYOUT(1, 5, "stack");
+	if (stack.subAt !== L.seamSubAt(stack)) return `a new Stack's subtitles are at ${stack.subAt}, not on its line ${L.seamSubAt(stack)}`;
+	if (L.NEW_LAYOUT(1, 5, "side").subAt !== undefined) return "a new Side by side got a subtitle height";
+	const resized = L.followSeam([stack], [{ ...stack, split: 0.6 }])[0];
+	if (resized.subAt !== L.seamSubAt(resized)) return "the subtitles didn't follow the line when the parts were resized";
+	const moved = { ...stack, subAt: 0.2 };
+	if (L.followSeam([moved], [{ ...moved, split: 0.6 }])[0].subAt !== 0.2) return "a height the person set was moved";
+	if (L.followSeam([stack], [{ ...stack, kind: "side" }])[0].subAt !== undefined) return "a Stack turned Side by side kept the line's height";
+	return null;
+});
+
 if (bugs.includes("`withItemSpots`")) {
 	check("Subtitle heights: kept on the item, they move and go with it (2 Dec)", () => {
 		const t = lib("src/lib/timeline");
@@ -444,7 +466,8 @@ if (bugs.includes("`withItemSpots`")) {
 		const both = ["src/app/api/render/route.ts", "src/app/edit/page.tsx", "src/components/ScriptView.tsx"].every((f) => source(f).includes("withItemSpots("));
 		return same(
 			[first.spots.map((s) => [s.start, s.end]), moved.spots.map((s) => [s.start, s.end]), gone, inside, owner, saved, both],
-			[[[30, 40], [5, 10]], [[30, 40], [12, 17]], base, true, "b", [0.7, 0.7, 0.7, 0.7], true],
+			// The style's own Splits and spots (base) count no more (coach 4 Dec, the Split taken away): only the item's are laid.
+			[[[5, 10]], [[12, 17]], {}, true, "b", [0.7, 0.7, 0.7, 0.7], true],
 		);
 	});
 }

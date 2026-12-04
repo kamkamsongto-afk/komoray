@@ -12,8 +12,7 @@ import { fitInRow, type LaneGroup, packRows, rowIsFree, type RowMemo, saveRows }
 import { LAYOUT, layoutName, type VideoLayout } from "@/lib/layout";
 import type { TakeGroup } from "@/lib/takes";
 import { roomFrames } from "@/lib/topics";
-import { addSplits, FPS, pieceAt, type Segment, toOutSeconds, totalFrames } from "@/lib/timeline";
-import type { SubtitleSpot } from "@/lib/subtitle-style";
+import { FPS, type Segment, toOutSeconds, totalFrames } from "@/lib/timeline";
 import { loadPeaks, PEAKS_PER_SECOND } from "@/lib/waveform";
 import { PART_ZOOMS, type PartZoom, ZOOM_NAMES, type ZoomPart, type ZoomStyle, zoomTrack } from "@/lib/zoom";
 import { ConfirmDelete } from "./ConfirmDelete";
@@ -68,10 +67,6 @@ type Props = {
 	onOpenLayout: (id: string) => void;
 	onMakePart?: (start: number, end: number) => void; // Make video for only the picked stretch (source seconds). Left out: not now
 	revealed: { id: string; n: number } | null; // picked in a box: pick its strip here and scroll to it (n: each ask)
-	splits: number[]; // where Split divided the sound and the words, seconds of the original video
-	onSplitsChange: (splits: number[], spots?: SubtitleSpot[]) => void; // spots: when a dragged Split took a piece's own height along
-	spots?: SubtitleSpot[]; // pieces whose subtitles have their own height (shown on each piece)
-	subtitlePosition?: number; // the subtitles' height everywhere else
 	onShowCutsChange?: (on: boolean) => void; // Show cuts switched: the boxes show their times on the same clock as the ruler
 	rowMemo: RowMemo; // each strip's row, shared with the boxes so a typed time can't overlap the next strip (lib/lane-rows.ts)
 	rowsKey: string | null; // the video: rows are kept for it in this browser
@@ -220,10 +215,6 @@ export function Timeline({
 	onLeaveItem,
 	onMakePart,
 	revealed,
-	splits,
-	onSplitsChange,
-	spots = [],
-	subtitlePosition,
 	onShowCutsChange,
 	rowMemo,
 	rowsKey,
@@ -688,52 +679,6 @@ export function Timeline({
 			showAt(t);
 		},
 	};
-	// One press divides the sound and the words here. Inside a word it moves to that word's nearer edge, so no
-	// word is cut in two. Pressed again on the same spot, the split goes away.
-	// With a stretch picked (a sentence double-clicked, a drag, Shift+click), one press splits at both its ends, so it is a
-	// piece of its own at once (coach 20 Nov: it took several presses). Never takes a Split away then.
-	const wordEdge = (t: number) => {
-		const word = words.find((w) => t > w.start && t < w.end);
-		return Math.round((word ? (t - word.start < word.end - t ? word.start : word.end) : t) * 1000) / 1000;
-	};
-	// A Split dragged sideways (coach 20 Nov): shown where it goes while held, then put on the nearest word edge. A piece's
-	// own subtitle height (spot) that ended or started at it moves with it. Never past the Splits beside it.
-	const [splitDrag, setSplitDrag] = useState<{ from: number; to: number } | null>(null);
-	const dropSplit = () => {
-		const d = splitDrag;
-		setSplitDrag(null);
-		// Only pressed, not dragged (a double-click removes it): it stays where it is.
-		if (!d || Math.abs(d.to - d.from) < 0.005) return;
-		const to = wordEdge(d.to);
-		if (Math.abs(to - d.from) < 0.005 || splits.some((s) => s !== d.from && Math.abs(s - to) < MIN_PICK)) return;
-		const near = (a: number) => Math.abs(a - d.from) < 0.002;
-		const moved = spots.map((sp) => ({ ...sp, start: near(sp.start) ? to : sp.start, end: near(sp.end) ? to : sp.end })).filter((sp) => sp.end > sp.start);
-		onSplitsChange(splits.map((s) => (s === d.from ? to : s)).sort((a, b) => a - b), moved);
-	};
-	// A Split taken away (double-click it, or Split again on the same spot). A subtitle height that ended or began there
-	// goes with it, or it would read as running on over what comes after (coach 2 Dec); with one on each side, the two
-	// become one, as the first.
-	const removeSplit = (at: number) => {
-		const ends = spots.find((sp) => Math.abs(sp.end - at) < MIN_PICK);
-		const begins = spots.find((sp) => Math.abs(sp.start - at) < MIN_PICK);
-		const rest = spots.filter((sp) => sp !== ends && sp !== begins);
-		onSplitsChange(splits.filter((x) => x !== at), ends && begins ? [...rest, { ...ends, end: begins.end }] : rest);
-	};
-	const split = () => {
-		// A whole piece picked (a click, once Split) adds nothing: then it splits at the playhead, as before.
-		const both = selection && addSplits(splits, [wordEdge(selection.start), selection.end < duration - MIN_PICK ? wordEdge(selection.end) : 0], MIN_PICK);
-		if (both && both.length > splits.length) {
-			setSelection(null);
-			return onSplitsChange(both);
-		}
-		const t = timeRef.current ?? 0;
-		const at = wordEdge(t);
-		setSelection(null);
-		const near = splits.find((s) => Math.abs(s - at) < MIN_PICK);
-		if (near !== undefined) return removeSplit(near);
-		onSplitsChange([...splits, at].sort((a, b) => a - b));
-	};
-
 	const chips = useMemo(() => makeChips(words, scriptWords, gone), [words, scriptWords, gone]);
 	const zoomOn = zoomEditing; // parts can zoom even when the whole video doesn't
 	const zoomAmount = zoomStyle.zoomAmount;
@@ -922,17 +867,11 @@ export function Timeline({
 		return () => el.removeEventListener("wheel", onWheel);
 	}, [scale, zoomTo, height]);
 
-	// The piece the playhead is in, once the video is Split: outlined, as the one a subtitle drag moves (coach 20 Nov).
-	const [headPiece, setHeadPiece] = useState(0);
 	// The playhead and the clock follow the player every frame, without redrawing React (follow: declared at the top).
 	useEffect(() => {
 		let frame = 0;
 		const tick = () => {
 			const t = timeRef.current ?? 0;
-			if (splits.length) {
-				const n = splits.filter((s) => s <= t).length;
-				setHeadPiece((was) => (was === n ? was : n));
-			}
 			const x = xOf(t);
 			if (headRef.current) headRef.current.style.transform = `translateX(${x}px)`;
 			if (headLaneRef.current) headLaneRef.current.style.transform = `translateX(${x}px)`;
@@ -943,7 +882,7 @@ export function Timeline({
 		};
 		frame = requestAnimationFrame(tick);
 		return () => cancelAnimationFrame(frame);
-	}, [xOf, showCuts, segments, playing, timeRef, splits]);
+	}, [xOf, showCuts, segments, playing, timeRef]);
 
 	// A strip picked in a box: scrolled into view when it is off the screen (only once per ask, so the timeline
 	// can be scrolled away again).
@@ -1107,9 +1046,7 @@ export function Timeline({
 		const cut = showCuts ? cutSpans.find(([a, b]) => p.at >= a && p.at < b) : undefined;
 		if (cut) setSelection({ start: cut[0], end: cut[1] });
 		else {
-			// Once there are Splits, a click picks the whole piece, ready to Cut.
-			const piece = splits.length ? pieceAt(splits, p.at, duration) : null;
-			setSelection(piece ? { start: piece[0], end: piece[1] } : null);
+			setSelection(null);
 			onSeek(p.at);
 		}
 	};
@@ -1288,14 +1225,6 @@ export function Timeline({
 					</span>
 					Show cuts
 				</label>
-				<button
-					onClick={split}
-					title="Divide the sound and words here (or at both ends of what is picked: double-click a sentence first). The outlined piece is the one whose subtitles move when you drag them."
-					className="inline-flex items-center gap-1 rounded-md border border-foreground/25 px-2 py-0.5 text-xs font-medium hover:bg-foreground/5"
-				>
-					<Scissors className="h-3 w-3 shrink-0" aria-hidden />
-					Split
-				</button>
 				{copyNote && (
 					<span role="status" className="rounded-md bg-blue-600/10 px-2 py-0.5 text-xs text-foreground/80">
 						{copyNote}
@@ -1567,67 +1496,6 @@ It is always a video, to check how this part looks. It takes a little while. You
 									</div>
 								);
 							})}
-						{/* Once Split: each piece a block over its sentences and its sound, together (coach 20 Nov), the playhead's one
-						    outlined: dragging the subtitles moves that piece's only. Its subtitles' height at its foot. */}
-						{splits.length > 0 &&
-							[0, ...splits].map((a, i) => {
-								const b = splits[i] ?? duration;
-								const [x0, x1] = [xOf(a), xOf(b)];
-								if (x1 - x0 < 2) return null;
-								const own = spots.find((s) => a + 0.01 >= s.start && a + 0.01 < s.end)?.position;
-								// Only while nothing else is picked or being edited (coach 20 Nov: a zoom part picked and the piece outlined too).
-								const here = i === headPiece && !selection && !pickedItem && !zoomEditing;
-								return (
-									<div
-										key={`piece${a}`}
-										aria-hidden
-										className={`pointer-events-none absolute top-0 rounded-sm ${here ? "z-[1] border-2 border-amber-500 bg-amber-400/10" : `border border-foreground/20 ${i % 2 ? "bg-foreground/[0.05]" : ""}`}`}
-										style={{ left: x0, width: x1 - x0, height }}
-									>
-										{x1 - x0 > 60 && (
-											<span className={`absolute bottom-0.5 left-1 truncate rounded px-1 text-[10px] leading-[14px] ${own !== undefined ? "bg-amber-500 font-medium text-black" : "bg-background/80 text-foreground/60"}`} style={{ maxWidth: x1 - x0 - 8 }}>
-												Subtitles {own !== undefined ? `${Math.round(own * 100)}%` : subtitlePosition !== undefined ? `${Math.round(subtitlePosition * 100)}% (as the rest)` : "as the rest"}
-											</span>
-										)}
-									</div>
-								);
-							})}
-						{splits.map((s, i) => (
-							<div key={s} className="pointer-events-none absolute top-0 z-[1] w-0.5 bg-amber-500" style={{ left: xOf(splitDrag?.from === s ? splitDrag.to : s), height }}>
-								{/* Grab the line to move the Split (dropSplit); double-click it to remove it. No × on it (coach 2 Dec:
-								    pressed by mistake, and a height then seemed to run on to the end). */}
-								<div
-									title="A Split: drag to move it, double-click to remove it"
-									className="group pointer-events-auto absolute top-0 bottom-0 -left-2 flex w-[18px] cursor-ew-resize touch-none justify-center"
-									onPointerDown={(e) => {
-										e.stopPropagation();
-										e.currentTarget.setPointerCapture(e.pointerId);
-										follow.current = false;
-										setSplitDrag({ from: s, to: s });
-									}}
-									onPointerMove={(e) => {
-										e.stopPropagation();
-										if (splitDrag?.from !== s) return;
-										const [lo, hi] = [(splits[i - 1] ?? 0) + MIN_PICK, (splits[i + 1] ?? duration) - MIN_PICK];
-										setSplitDrag({ from: s, to: Math.min(hi, Math.max(lo, timeAt(xAt(e.clientX)))) });
-									}}
-									onPointerUp={(e) => {
-										e.stopPropagation();
-										follow.current = true;
-										dropSplit();
-									}}
-									onPointerCancel={() => setSplitDrag(null)}
-									onDoubleClick={(e) => {
-										e.stopPropagation();
-										removeSplit(s);
-									}}
-								>
-									<span aria-hidden className="mt-px flex h-4 w-3.5 items-center justify-center rounded-sm bg-amber-500 text-black group-hover:bg-amber-400">
-										<GripVertical className="h-3 w-3" />
-									</span>
-								</div>
-							</div>
-						))}
 						{/* The strip being worked on, over the sentences and the sound as well (coach 2 Dec: easier to see, hold and
 						    move): its stretch tinted, a wide grip at each end, and a tab at the top that moves it. */}
 						{held &&
