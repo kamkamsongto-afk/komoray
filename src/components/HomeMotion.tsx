@@ -2,14 +2,19 @@
 
 import { useEffect } from "react";
 
-// The home page's moving touches (4 Dec, coach: make it "wow"). Nothing is hidden for people without JavaScript:
-// the page only hides what comes in on scroll after this has run and added f-ready.
-//  · .f-reveal fades up the first time it is on screen, and its doodles draw themselves.
-//  · [data-scramble] letters shuffle into place the first time they are on screen.
+// The home page's moving touches (coach 4 Dec: things move as you scroll, and react to the mouse).
+// Nothing is hidden for people without JavaScript: CSS reads --p with a resting default, and the page only hides
+// what comes in on scroll after this has run and added f-ready. Nothing moves for people who asked for less motion.
+//  · [data-scroll] parts get --p: 0 as they come in at the bottom of the screen, 1 when they leave at the top
+//    (the pinned Effects row and the hero use their own measure, below).
+//  · .f-reveal fades up the first time it is on screen; [data-scramble] letters shuffle into place.
 //  · [data-ticker] steps through the studio's real first-cut steps, with a bar made of characters.
+//  · With a mouse: the grid lights up under the cursor, a teal ring follows it, the big letters lift near it,
+//    the hero clips lean with it, and the main buttons lean toward it.
 const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=-/";
 const STEPS = ["Finding silences", "Marking repeated takes", "Writing your script", "Placing subtitles", "First cut ready"];
 const BAR = 16;
+const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
 function scramble(el: HTMLElement) {
 	const text = el.dataset.scramble || el.textContent || "";
@@ -31,7 +36,10 @@ export function HomeMotion() {
 		const root = document.querySelector<HTMLElement>(".k-root");
 		if (!root || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 		root.classList.add("f-ready");
+		const mouse = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+		if (mouse) root.classList.add("f-mouse");
 
+		// Fade-ups and shuffled letters, once each
 		const seen = new IntersectionObserver(
 			(entries) => {
 				for (const entry of entries) {
@@ -49,6 +57,7 @@ export function HomeMotion() {
 			seen.observe(el);
 		});
 
+		// The first-cut ticker
 		const tickers = [...root.querySelectorAll<HTMLElement>("[data-ticker]")];
 		let step = 0;
 		let fill = 0;
@@ -57,22 +66,141 @@ export function HomeMotion() {
 			for (const el of tickers) el.textContent = `[${bar}] ${STEPS[step]}`;
 		};
 		draw();
-		const timer = setInterval(() => {
+		const ticker = setInterval(() => {
 			fill = Math.min(BAR, fill + 2);
-			if (fill === BAR && step < STEPS.length - 1) {
-				step++;
-				fill = 0;
-			} else if (fill === BAR) {
-				step = 0;
+			if (fill === BAR) {
+				step = (step + 1) % STEPS.length;
 				fill = 0;
 			}
 			draw();
 		}, 160);
 
+		// Scroll: every [data-scroll] part, measured each frame something changed
+		const parts = [...root.querySelectorAll<HTMLElement>("[data-scroll]")];
+		const studioCards = [...root.querySelectorAll<HTMLElement>("#studio .k-card")];
+		studioCards.forEach((card, i) => card.style.setProperty("--i", String(i % 3)));
+		const pin = root.querySelector<HTMLElement>("[data-scroll='pin']");
+		const pinTrack = pin?.querySelector<HTMLElement>(".f-pintrack");
+		const pinStage = pin?.querySelector<HTMLElement>(".f-pinstage");
+		const fitPin = () => {
+			if (!pin || !pinTrack || !pinStage) return;
+			const pinned = getComputedStyle(pinStage).position === "sticky";
+			const distance = pinned ? Math.max(0, pinTrack.scrollWidth - pinTrack.clientWidth) : 0;
+			pin.style.setProperty("--dist", `${distance}px`);
+		};
+		fitPin();
+
+		const update = () => {
+			const h = window.innerHeight;
+			const rects = parts.map((el) => el.getBoundingClientRect());
+			parts.forEach((el, i) => {
+				const r = rects[i];
+				let p: number;
+				if (el.dataset.scroll === "hero") p = clamp(-r.top / Math.max(1, r.height));
+				else if (el.dataset.scroll === "pin") p = clamp(-r.top / Math.max(1, r.height - h));
+				else if (el.dataset.scroll === "word") p = clamp((h - r.top) / Math.max(1, r.height));
+				else p = clamp((h - r.top) / (h + r.height));
+				el.style.setProperty("--p", p.toFixed(4));
+			});
+		};
+
+		// Mouse: smoothed cursor position
+		let cx = -999;
+		let cy = -999;
+		let tx = -999;
+		let ty = -999;
+		let hot = false;
+		const ring = mouse ? document.createElement("div") : null;
+		if (ring) {
+			ring.className = "f-cursor";
+			ring.setAttribute("aria-hidden", "true");
+			root.appendChild(ring);
+		}
+		const bigLetters = [...root.querySelectorAll<HTMLElement>(".f-big .f-ch")];
+		const magnets = [...root.querySelectorAll<HTMLElement>(".k-pill, .k-cta")];
+		const hero = root.querySelector<HTMLElement>(".f-hero");
+
+		const follow = () => {
+			cx += (tx - cx) * 0.2;
+			cy += (ty - cy) * 0.2;
+			root.style.setProperty("--cx", `${cx.toFixed(1)}px`);
+			root.style.setProperty("--cy", `${cy.toFixed(1)}px`);
+			root.style.setProperty("--mx", ((tx / window.innerWidth) * 2 - 1).toFixed(3));
+			root.style.setProperty("--my", ((ty / window.innerHeight) * 2 - 1).toFixed(3));
+			if (ring) {
+				ring.style.transform = `translate(${cx}px, ${cy}px)`;
+				ring.classList.toggle("f-cursor-hot", hot);
+			}
+			if (hero) {
+				const r = hero.getBoundingClientRect();
+				hero.style.setProperty("--sx", `${(tx - r.left).toFixed(0)}px`);
+				hero.style.setProperty("--sy", `${(ty - r.top).toFixed(0)}px`);
+			}
+			for (const el of bigLetters) {
+				const r = el.getBoundingClientRect();
+				const d = Math.hypot(tx - (r.left + r.width / 2), ty - (r.top + r.height / 2));
+				el.style.setProperty("--near", clamp(1 - d / 220).toFixed(3));
+			}
+			for (const el of magnets) {
+				const r = el.getBoundingClientRect();
+				const dx = tx - (r.left + r.width / 2);
+				const dy = ty - (r.top + r.height / 2);
+				const reach = Math.max(r.width, r.height) / 2 + 70;
+				const pull = clamp(1 - Math.hypot(dx, dy) / reach);
+				el.style.transform = pull ? `translate(${(dx * pull * 0.25).toFixed(1)}px, ${(dy * pull * 0.25).toFixed(1)}px)` : "";
+			}
+			return Math.abs(tx - cx) + Math.abs(ty - cy) > 0.5;
+		};
+
+		let frame = 0;
+		let scrolled = true;
+		let moved = false;
+		const loop = () => {
+			frame = 0;
+			if (scrolled) update();
+			const again = moved && follow();
+			scrolled = false;
+			moved = again;
+			if (again) frame = requestAnimationFrame(loop);
+		};
+		const wake = () => {
+			if (!frame) frame = requestAnimationFrame(loop);
+		};
+		const onScroll = () => {
+			scrolled = true;
+			if (mouse) moved = true;
+			wake();
+		};
+		const onMove = (e: PointerEvent) => {
+			if (e.pointerType !== "mouse") return;
+			if (cx < -900) {
+				cx = e.clientX;
+				cy = e.clientY;
+			}
+			tx = e.clientX;
+			ty = e.clientY;
+			hot = !!(e.target as Element | null)?.closest?.("a, button, label, input, [role='button']");
+			moved = true;
+			wake();
+		};
+		const onResize = () => {
+			fitPin();
+			onScroll();
+		};
+		window.addEventListener("scroll", onScroll, { passive: true });
+		window.addEventListener("resize", onResize);
+		if (mouse) window.addEventListener("pointermove", onMove, { passive: true });
+		wake();
+
 		return () => {
 			seen.disconnect();
-			clearInterval(timer);
-			root.classList.remove("f-ready");
+			clearInterval(ticker);
+			cancelAnimationFrame(frame);
+			window.removeEventListener("scroll", onScroll);
+			window.removeEventListener("resize", onResize);
+			window.removeEventListener("pointermove", onMove);
+			ring?.remove();
+			root.classList.remove("f-ready", "f-mouse");
 		};
 	}, []);
 	return null;

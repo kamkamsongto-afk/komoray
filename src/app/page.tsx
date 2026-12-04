@@ -4,7 +4,7 @@ import Link from "next/link";
 import { AfterVideo, HeroDrop, LoopVideo } from "@/components/HomeMedia";
 import { CutoutCard, FrameCard, HelloWord, LayoutCard, LooksCard, PaceCard, ScriptDemo, ShapeCard, WordsDemo } from "@/components/LandingDemos";
 import { Doodle, HomeMotion } from "@/components/HomeMotion";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { SITE_DESCRIPTION, SITE_TITLE, shareCard } from "@/lib/page-meta";
 import "./landing.css";
 import "./landing-frame.css";
@@ -23,10 +23,31 @@ const MANIFESTO: [string, string][] = [
 	["You make the final call.", "final call"],
 ];
 
+const BAND = "Silences cut · Repeats marked · Script · Subtitles · Zoom · Banners · Frame Me · Cutout · Layout · ";
+
+// Big words split into letters, so each letter can move on its own (the cursor near them, or the scroll).
+// The letters are hidden from screen readers; the real words sit next to them.
+const SCATTER = [[-60, -14], [40, 10], [-90, 8], [70, -12], [-40, 16], [90, -8], [-70, 12]];
+function Letters({ text, className, scatter = false }: { text: string; className: string; scatter?: boolean }) {
+	return (
+		<span className={className} aria-hidden>
+			{[...text].map((c, i) => (
+				<span
+					key={i}
+					className="f-ch"
+					style={scatter ? ({ "--dy": `${SCATTER[i % SCATTER.length][0]}%`, "--rot": `${SCATTER[i % SCATTER.length][1]}deg` } as CSSProperties) : undefined}
+				>
+					{c === " " ? "\u00a0" : c}
+				</span>
+			))}
+		</span>
+	);
+}
+
 // A section's head: its number, its name and the big headline, each in its own cell of the grid.
 function Pillar({ n, name, children, light = false }: { n: string; name: string; children: ReactNode; light?: boolean }) {
 	return (
-		<div className={`f-pillar ${light ? "f-pillar-light" : ""}`}>
+		<div className={`f-pillar ${light ? "f-pillar-light" : ""}`} data-scroll="pillar">
 			<div className="f-cell f-num">
 				<span className="k-mono" data-scramble="">{`${n} / 04`}</span>
 				<b>{n}</b>
@@ -66,7 +87,8 @@ export default function Home() {
 					</div>
 				</nav>
 				{/* Left: drop a video to try it. Right: the coach's raw take, and the same take cut with Komoray (20 Nov). */}
-				<section className="k-hero f-hero">
+				<section className="k-hero f-hero" data-scroll="hero">
+					<div className="f-spot" aria-hidden />
 					<div className="f-side" aria-hidden>
 						<span className="k-mono">AI studio · for people who talk to camera</span>
 					</div>
@@ -75,7 +97,8 @@ export default function Home() {
 							[----------------] Finding silences
 						</p>
 						<h1 className="k-herohead">
-							<span className="f-big">You shoot.</span>
+							<span className="f-sr">You shoot.</span>
+							<Letters text="You shoot." className="f-big" />
 							<span className="f-mid">
 								Komoray makes you <span className="f-mark">shine.<Doodle kind="underline" /></span>
 							</span>
@@ -89,7 +112,7 @@ export default function Home() {
 							See pricing
 						</Link>
 					</div>
-					<div className="f-cell k-heroclips">
+					<div className="f-cell k-heroclips" data-par="1">
 						<figure className="k-clip k-clip-before">
 							<div className="k-clipbox">
 								<LoopVideo name="before" />
@@ -107,7 +130,7 @@ export default function Home() {
 				</section>
 			</div>
 
-			<section className="f-manifesto" aria-label="What Komoray does">
+			<section className="f-manifesto" aria-label="What Komoray does" data-scroll="lines">
 				{MANIFESTO.map(([line, word], i) => {
 					const at = line.indexOf(word);
 					return (
@@ -122,6 +145,11 @@ export default function Home() {
 					);
 				})}
 			</section>
+
+			<div className="f-marquee" aria-hidden data-scroll="band">
+				<div className="f-track">{BAND}</div>
+				<div className="f-track f-track-back">{BAND}</div>
+			</div>
 
 			<section className="k-sec k-light f-sec" id="script">
 				<Pillar n="01" name="Script" light>
@@ -150,7 +178,8 @@ export default function Home() {
 				</div>
 			</section>
 
-			<section className="k-sec f-sec" id="effects">
+			<section className="k-sec f-sec f-pin" id="effects" data-scroll="pin">
+				<div className="f-pinstage">
 				<Pillar n="03" name="Effects">
 					<p className="k-mono k-eyebrow">New in the studio</p>
 					<h2 className="k-h2">
@@ -160,15 +189,24 @@ export default function Home() {
 					</h2>
 				</Pillar>
 				<div className="k-wrap">
-					<div className="k-grid">
+					<div className="k-grid f-pintrack">
 						<FrameCard />
 						<CutoutCard />
 						<LayoutCard />
+						{/* Counts as the cards above say them: FRAME_SHAPES, the three Cutout motions, the two Layout kinds. */}
+						<div className="f-pinend">
+							<b>7</b> shapes
+							<br />
+							<b>3</b> motions
+							<br />
+							<b>2</b> layouts
+						</div>
 					</div>
+				</div>
 				</div>
 			</section>
 
-			<section className="k-sec f-sec" id="studio">
+			<section className="k-sec f-sec" id="studio" data-scroll="studio">
 				<Pillar n="04" name="Studio">
 					<p className="k-mono k-eyebrow">The studio</p>
 					<h2 className="k-h2">
@@ -213,7 +251,7 @@ export default function Home() {
 				</div>
 			</section>
 
-			<section className="k-sec k-light f-steps">
+			<section className="k-sec k-light f-steps" data-scroll="steps">
 				<div className="k-wrap">
 					<h2 className="k-h2 f-reveal">
 						From raw take
@@ -247,8 +285,8 @@ export default function Home() {
 						</Link>
 					</div>
 				</div>
-				<div className="f-word" aria-hidden>
-					<span>Komoray</span>
+				<div className="f-word" aria-hidden data-scroll="word">
+					<Letters text="Komoray" className="f-wordtext" scatter />
 					<Doodle kind="loop" className="f-loop" />
 				</div>
 				<div className="k-wrap">
