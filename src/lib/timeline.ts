@@ -425,6 +425,10 @@ export function subtitleLines(words: Word[], segments: Segment[], look = "clean"
 		// Hold each line until the next one starts (if close), so subtitles don't flicker.
 		const next = done[i + 1];
 		if (next && next[0].start - to < gapFrames) to = next[0].start;
+		// ...but never past a Split (a Layout's edge, Subtitles here): neither the hold nor a last word spoken across it may
+		// carry the line, at its part's height, into the next scene (coach 4 Dec). Same in build_subtitles (render.py).
+		const edges = breaks.filter((b) => b > line[0].start + 0.01 && b < to);
+		if (edges.length) to = Math.min(...edges);
 		const { texts, row2 } = shown(line);
 		// Only a single word too wide for a row is left by now: it is drawn as much smaller as it needs.
 		const wide = widest(line);
