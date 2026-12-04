@@ -30,7 +30,7 @@ import { FrameControls } from "./FrameControls";
 import type { FrameMe } from "@/lib/frame-me";
 import { LayoutControls } from "./LayoutControls";
 import type { SubtitlesHere } from "./SubtitlesCard";
-import { followSeam, LAYOUT, type LayoutDrop, NEW_LAYOUT, type VideoLayout } from "@/lib/layout";
+import { followSeam, LAYOUT, type LayoutDrop, layoutSubItems, NEW_LAYOUT, type VideoLayout } from "@/lib/layout";
 import type { RenderPart } from "@/lib/render-part";
 import { newClipSound } from "@/lib/clip-sound";
 import { ImportControls } from "./ImportControls";
@@ -474,7 +474,7 @@ export function ScriptView({
 	// Banners, frames, layouts and Cutout layers can keep a subtitle height of their own (subAt): laid over the Splits and
 	// spots as they are now (withItemSpots). Make video does the same (api/render).
 	const placedItems = useMemo(
-		() => [...banners, ...frames, ...layouts, ...(cutout.on ? [...cutoutLayers.texts, ...cutoutLayers.inserts] : [])],
+		() => [...banners, ...frames, ...layoutSubItems(layouts), ...(cutout.on ? [...cutoutLayers.texts, ...cutoutLayers.inserts] : [])],
 		[banners, frames, layouts, cutout.on, cutoutLayers],
 	);
 	// Dragging a subtitle moves the height kept on that thing: through a ref, as the lists change while it is dragged.

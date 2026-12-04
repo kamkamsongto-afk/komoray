@@ -442,6 +442,28 @@ check("Subtitles: no Split by hand; a Stack's subtitles start on its line and fo
 	return null;
 });
 
+// A Layout's subtitle height ends when it starts to go (its slide or fade out), not at its very end (coach 4 Dec, choice ข:
+// the picture slid away while the subtitles stayed up). The preview, Make this part and api/render all use layoutSubItems.
+check("Subtitles: a Layout's own height ends as it starts to slide or fade out (4 Dec)", () => {
+	const L = lib("src/lib/layout");
+	if (typeof L.layoutSubItems !== "function") return "no layoutSubItems: a Layout's height lasts to its very end";
+	const base = { ...L.NEW_LAYOUT(10, 20, "stack"), enter: "slide" };
+	const got = (l, all = [l]) => L.layoutSubItems(all).find((x) => x.id === l.id).end;
+	const fade = { ...base, enter: "fade" };
+	const cut = { ...base, enter: "cut" };
+	const next = { ...base, id: "next", start: 20, end: 25 };
+	const short = { ...base, end: 10.6 };
+	const bad = [];
+	if (got(base) !== 20 - L.LAYOUT.slide) bad.push(`Slide: ${got(base)}`);
+	if (got(fade) !== 20 - L.LAYOUT.fade) bad.push(`Fade: ${got(fade)}`);
+	if (got(cut) !== 20) bad.push(`Cut: ${got(cut)}`);
+	if (got(base, [base, next]) !== 20) bad.push("an end another layout covers moved");
+	if (Math.abs(got(short) - 10.3) > 0.001) bad.push(`short layout: ${got(short)}`);
+	const read = (f) => readFileSync(join(repo, f), "utf8");
+	for (const f of ["src/app/api/render/route.ts", "src/app/edit/page.tsx", "src/components/ScriptView.tsx"]) if (!read(f).includes("layoutSubItems(")) bad.push(`${f} doesn't use layoutSubItems`);
+	return bad.length ? bad.join("; ") : null;
+});
+
 if (bugs.includes("`withItemSpots`")) {
 	check("Subtitle heights: kept on the item, they move and go with it (2 Dec)", () => {
 		const t = lib("src/lib/timeline");

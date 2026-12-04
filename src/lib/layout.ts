@@ -166,6 +166,21 @@ export const layoutEdges = (l: Pick<VideoLayout, "enter" | "inFade" | "outFade">
 	end: l.outFade ? "fade" : l.enter,
 });
 
+// Layouts as their subtitle heights see them (withItemSpots): a layout's own height ends when it starts to go, at the
+// start of its slide or fade out, not at its very end (coach 4 Dec: the picture slid away 0.5 s before the subtitles
+// came back down, and they seemed to hang on). Flash and Cut switch at the end itself; an end another layout covers
+// doesn't go. The preview, Make this part and api/render all pass their layouts through here.
+export function layoutSubItems(layouts: VideoLayout[] | undefined): VideoLayout[] {
+	return (layouts ?? []).map((l) => {
+		const end = layoutEdges(l).end;
+		const join = layoutJoins(l, layouts);
+		if (join.end || (end !== "slide" && end !== "fade")) return l;
+		const slides = end === "slide" ? 1 + (!join.start && layoutEdges(l).start === "slide" ? 1 : 0) : 2;
+		const leaving = end === "slide" ? Math.min(LAYOUT.slide, (l.end - l.start) / slides) : Math.min(LAYOUT.fade, (l.end - l.start) / slides);
+		return { ...l, end: Math.round((l.end - leaving) * 1000) / 1000 };
+	});
+}
+
 // How far it is split at final-video second t: 0 = the whole screen is the speaker, 1 = split. Only Slide moves, and
 // not at an edge another layout covers (layoutJoins); a layout shorter than its slides slides over its time shared
 // between them. layouts: all of them, l among them. Same as layout_ease_expr in render.py.
