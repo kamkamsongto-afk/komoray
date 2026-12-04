@@ -3,6 +3,7 @@
 import { Bot, KeyRound, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AccountBar, FeedbackLink, SignInCard, useUser } from "@/components/Account";
+import { AiRelay } from "@/components/AiRelay";
 import { ConnectSteps, CopyButton } from "./ConnectSteps";
 
 // Connect your AI (coach 3 Dec): a paying user makes a key, puts Komoray into their own Claude or ChatGPT, and asks it to
@@ -46,6 +47,7 @@ export default function AiPage() {
 	if (user === null)
 		return (
 			<main className="font-sans mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 p-4">
+				<AiRelay />
 				<SignInCard title="Sign in to connect your AI" />
 			</main>
 		);
@@ -55,6 +57,8 @@ export default function AiPage() {
 	return (
 		<main className="glass-ui g-page font-sans mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-4 sm:p-8">
 			<AccountBar user={user} />
+			{/* The picture of how it works (coach 5 Dec: the page was dry, and the AIs' own logos can't be used yet). */}
+			<AiRelay />
 			<h1 className="flex items-center gap-2 text-3xl font-bold tracking-tight">
 				<Bot className="h-7 w-7" aria-hidden /> Connect your AI
 			</h1>
