@@ -376,7 +376,7 @@ export default function UploadPage() {
 	return (
 		// The studio's look (coach 2 Dec: "ช่วยปรับ UI หน้า upload ด้วย"), as My projects and the other pages (glass.css).
 		<main className="glass-ui g-page font-sans mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-6 p-4 sm:p-8">
-			<AccountBar user={user} short />
+			<AccountBar user={user} />
 			<h1 className="text-3xl font-bold tracking-tight">Upload a video</h1>
 			<p className="rounded-2xl border border-foreground/15 px-4 py-3 text-sm text-foreground/70">
 				MP4 or MOV, up to {access?.maxGb ?? MAX_FILE_GB} GB{access && !access.unlimited && ` and ${access.perVideo} minutes`}.

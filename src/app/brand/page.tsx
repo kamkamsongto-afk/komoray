@@ -141,7 +141,7 @@ export default function BrandPage() {
 		<main className="glass-ui g-page font-sans mx-auto flex min-h-screen max-w-4xl flex-col gap-6 p-4 sm:p-8">
 			<AccountBar user={user} />
 			<div className="flex flex-col gap-2">
-				<h1 className="text-3xl font-bold tracking-tight">Logos</h1>
+				<h1 className="text-3xl font-bold tracking-tight">My Logo</h1>
 				<p className="text-sm text-foreground/70">
 					Set your channel&apos;s logo once, one per channel if you like: where it shows, how big, how clear, and how it comes and goes. New videos
 					start with the starred one ⭐, or the one you pick when uploading. The look of your subtitles, banners and the rest is a Template.
