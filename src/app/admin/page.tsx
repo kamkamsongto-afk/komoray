@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { BadgeCheck, Clapperboard, Download, Globe, RefreshCw, ShieldCheck, Trash2, Users, type LucideIcon } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { SignInCard, useUser } from "@/components/Account";
 import { ActivityTable } from "@/components/ActivityTable";
@@ -28,6 +28,19 @@ type Person = { email: string; at: string; used: number; features: Features };
 type Waiting = { email: string; at: string };
 type Answer = { email: string; at: string; easy: number | null; result: number | null; pay?: string | null; improve?: string[]; note: string; file: string };
 type Tab = "people" | "activity" | "videos" | "feedback" | "logs" | "words" | "accuracy" | "faq";
+// The sections, in groups (coach 4 Dec): the top row is the group, the row under it is that group's pages, as in My projects.
+const GROUPS: { name: string; Icon: LucideIcon; tabs: Tab[] }[] = [
+	{ name: "People", Icon: Users, tabs: ["people", "activity", "feedback"] },
+	{ name: "Videos", Icon: Clapperboard, tabs: ["videos", "logs"] },
+	{ name: "Quality", Icon: BadgeCheck, tabs: ["words", "accuracy"] },
+	{ name: "Site", Icon: Globe, tabs: ["faq"] },
+];
+// One line on what each page is for, for the ones that don't say so themselves.
+const TAB_HELP: Partial<Record<Tab, string>> = {
+	people: "Who can use Komoray, and who asked for early access.",
+	activity: "What each person has done lately.",
+	feedback: "Answers people sent from the Feedback page.",
+};
 type ActivityData = { people?: Activity[]; used?: Record<string, number>; shown?: number; total?: number };
 
 const BADGE: Record<Step["status"], string> = {
@@ -180,33 +193,56 @@ export default function AdminPage() {
 	];
 
 	return (
-		<main className={`font-sans mx-auto flex flex-col gap-6 p-4 sm:p-8 ${tab === "activity" ? "max-w-6xl" : "max-w-4xl"}`}>
+		<main className={`glass-ui g-page font-sans mx-auto flex min-h-screen flex-col gap-6 p-4 sm:p-8 ${tab === "activity" ? "max-w-6xl" : "max-w-4xl"}`}>
 			<div className="flex flex-wrap items-center justify-between gap-3">
-				<h1 className="text-2xl font-bold">Komoray admin</h1>
-				<button onClick={() => load()} disabled={loading} className="rounded-lg border border-foreground/20 px-3 py-1.5 text-sm disabled:opacity-50">
+				<h1 className="flex flex-wrap items-center gap-3 text-3xl font-bold tracking-tight">
+					Komoray admin
+					<span className="inline-flex items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold tracking-wide text-amber-700 dark:text-amber-400" title="This page is for the Komoray team only">
+						<ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Team only
+					</span>
+				</h1>
+				<button onClick={() => load()} disabled={loading} className="inline-flex items-center gap-1.5 rounded-md border border-foreground/20 px-3 py-1 text-sm hover:bg-foreground/5 disabled:opacity-50">
+					<RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden />
 					{loading ? "Loading…" : "Refresh"}
 				</button>
 			</div>
 
-			<nav aria-label="Admin sections" className="flex flex-wrap gap-1 border-b border-foreground/15">
-				{tabs.map(([id, name, count]) => (
-					<button
-						key={id}
-						onClick={() => setTab(id)}
-						aria-current={tab === id ? "page" : undefined}
-						className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === id ? "border-foreground" : "border-transparent text-foreground/60 hover:text-foreground"}`}
-					>
-						{name} {count >= 0 && <span className="text-foreground/50">{count}</span>}
-						{id === "videos" && problemCount > 0 && <span className="ml-1 text-red-600">· {problemCount} with problems</span>}
-					</button>
-				))}
+			{/* Groups on top, the group's pages under it (coach 4 Dec); the same pills as the top bar of the other pages. */}
+			<nav aria-label="Admin sections" className="flex flex-col gap-2">
+				<div className="g-nav flex flex-wrap items-center gap-2 text-sm text-foreground/70">
+					{GROUPS.map(({ name, Icon, tabs: inGroup }) => {
+						const here = inGroup.includes(tab);
+						const alert = inGroup.includes("videos") && problemCount > 0;
+						return (
+							<button key={name} onClick={() => setTab(inGroup[0])} aria-current={here ? "page" : undefined} className={`g-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 hover:text-foreground ${here ? "font-semibold text-foreground" : ""}`}>
+								<Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+								{name}
+								{alert && <span className="rounded-full bg-red-600/15 px-1.5 text-xs text-red-600">{problemCount}</span>}
+							</button>
+						);
+					})}
+				</div>
+				{(GROUPS.find((g) => g.tabs.includes(tab))?.tabs.length ?? 0) > 1 && (
+					<div className="flex flex-wrap items-center gap-2 pl-1 text-sm text-foreground/70">
+						{GROUPS.find((g) => g.tabs.includes(tab))?.tabs.map((id) => {
+							const [, name, count] = tabs.find(([t]) => t === id)!;
+							return (
+								<button key={id} onClick={() => setTab(id)} aria-current={tab === id ? "page" : undefined} className={`g-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] hover:text-foreground ${tab === id ? "font-semibold text-foreground" : ""}`}>
+									{name} {count >= 0 && <span className="text-foreground/50">{count}</span>}
+									{id === "videos" && problemCount > 0 && <span className="text-red-600">· {problemCount} with problems</span>}
+								</button>
+							);
+						})}
+					</div>
+				)}
 			</nav>
+			{TAB_HELP[tab] && <p className="text-sm text-foreground/70">{TAB_HELP[tab]}</p>}
 
 			{notice && <p className="text-sm text-red-600">{notice}</p>}
 
 			{tab === "people" && (
-				<div className="flex flex-col gap-8">
-					<section className="flex flex-col gap-3">
+				<div className="flex flex-col gap-6">
+					<section className="flex flex-col gap-3 rounded-2xl border border-foreground/15 p-5">
 						<h2 className="text-lg font-semibold">Can use Komoray ({people.length})</h2>
 						<form onSubmit={addEmail} className="flex flex-wrap gap-2">
 							<input
@@ -216,9 +252,9 @@ export default function AdminPage() {
 								onChange={(e) => setNewEmail(e.target.value)}
 								placeholder="creator@email.com"
 								aria-label="Email to invite"
-								className="min-w-0 flex-1 rounded-lg border border-foreground/20 bg-background px-3 py-2 text-sm"
+								className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm"
 							/>
-							<button type="submit" className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background">
+							<button type="submit" className="rounded-md bg-blue-600 px-3 py-1 text-sm font-medium text-white hover:bg-blue-700">
 								Add email
 							</button>
 						</form>
@@ -258,11 +294,12 @@ export default function AdminPage() {
 						</ul>
 					</section>
 
-					<section className="flex flex-col gap-3">
+					<section className="flex flex-col gap-3 rounded-2xl border border-foreground/15 p-5">
 						<div className="flex flex-wrap items-center justify-between gap-2">
 							<h2 className="text-lg font-semibold">Early access list ({waitlist.length})</h2>
 							{waitlist.length > 0 && (
-								<button onClick={downloadWaitlist} className="text-sm underline">
+								<button onClick={downloadWaitlist} className="inline-flex items-center gap-1.5 rounded-md border border-foreground/20 px-3 py-1 text-sm hover:bg-foreground/5">
+									<Download className="h-3.5 w-3.5" aria-hidden />
 									Download (CSV)
 								</button>
 							)}
@@ -278,7 +315,7 @@ export default function AdminPage() {
 										{invited.has(p.email) ? (
 											<span className="text-xs text-green-600">Invited</span>
 										) : (
-											<button onClick={() => void invite(p.email)} className="rounded-lg border border-foreground/20 px-3 py-1.5 text-xs font-medium hover:bg-foreground/5">
+											<button onClick={() => void invite(p.email)} className="rounded-md border border-foreground/20 px-3 py-1 text-xs font-medium hover:bg-foreground/5">
 												Give access
 											</button>
 										)}
