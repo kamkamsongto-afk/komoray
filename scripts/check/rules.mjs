@@ -522,6 +522,16 @@ if (bugs.includes("`ALL_JOBS`")) {
 		if (!/drawImage\(/.test(move) || !/getContext\("2d"\)/.test(move)) bad.push("BgMove.tsx no longer draws on a canvas");
 		return bad.length ? bad.join("; ") : null;
 	});
+	// A picture with a size or place of its own (Whole picture, moved, turned) is drawn on the canvas too, from `placed`: coach 4 Dec,
+	// whole pictures (the start for every new one) went the CSS way and zoomed unevenly again, as before 3 Dec. docs/bugs.md.
+	check("Preview: a resized or moved picture's zoom is drawn on the canvas too (placed, 4 Dec)", () => {
+		const frame = readFileSync(join(repo, "src/components/PlayerFrame.tsx"), "utf8");
+		const tags = frame.match(/<BgMove\b.*$/gm) ?? [];
+		const bare = tags.filter((t) => !/\bplaced=\{/.test(t)).length;
+		if (bare) return `${bare} <BgMove> in PlayerFrame.tsx without placed=: a resized or moved picture there zooms the CSS way (uneven)`;
+		if (!/\bplaced\b/.test(readFileSync(join(repo, "src/components/BgMove.tsx"), "utf8"))) return "BgMove.tsx doesn't draw a placed picture";
+		return null;
+	});
 
 console.log(failed ? `\n${failed} rule check(s) failed.` : "\nAll rule checks pass.");
 process.exit(failed ? 1 : 0);
