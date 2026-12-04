@@ -548,5 +548,18 @@ check("FAQ: readFaq refuses empty questions or answers, drafts stay drafts, and 
 	return null;
 });
 
+// The AI's own writes (docs/bugs.md, 4 Dec): its Topics change keeps typed cues only with a point of the same text, undo
+// compares the Make room items too, and the 409 guard of PUT /api/edit covers frames and cutout. Read from the source.
+check("AI changes: cues follow their point, undo and the 409 guard cover Make room items", () => {
+	const read = (file) => readFileSync(join(repo, file), "utf8");
+	const edit = read("src/lib/ai-edit.ts");
+	const route = read("src/app/api/edit/route.ts");
+	const bad = [];
+	if (!/delete next\.cues/.test(edit) || !/old\.topics\.indexOf\(/.test(edit)) bad.push("changeTopics no longer maps typed cues to points of the same text");
+	if (!/frames:\s*rooms\.edit\.frames/.test(edit) || !/last\.after\?\.frames/.test(edit)) bad.push("undo no longer compares the Make room frames and texts");
+	if (!/graphics !== undefined \|\| frames !== undefined \|\| cutout !== undefined\) && edit\.aiStamp/.test(route)) bad.push("PUT /api/edit: the 409 guard no longer covers frames and cutout");
+	return bad.length ? bad.join("; ") : null;
+});
+
 console.log(failed ? `\n${failed} rule check(s) failed.` : "\nAll rule checks pass.");
 process.exit(failed ? 1 : 0);

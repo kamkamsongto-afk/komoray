@@ -8,7 +8,7 @@ import { TOPIC_LAYOUTS, TOPIC_MOTIONS } from "./topics";
 // the same lists the AI studio shows, so a new look or tool is in it the moment it ships: the AI asks for it each time it
 // connects (komoray_guide), and the Skill file people install only says to read it first. GUIDE_VERSION goes up when
 // the rules below change in a way an AI should notice (the lists need no bump: they are always read fresh).
-export const GUIDE_VERSION = "2026-12-03.3";
+export const GUIDE_VERSION = "2026-12-04.1";
 
 const list = <T extends string>(items: Record<T, { name: string; note?: string }>) =>
 	(Object.keys(items) as T[]).map((id) => `- \`${id}\`: ${items[id].name}${items[id].note ? ` — ${items[id].note}` : ""}`).join("\n");
@@ -34,7 +34,8 @@ make it look great by choosing from Komoray's ready-made looks. They check the r
 
 ## What you can do now
 - \`list_videos\`, \`read_video\`: read. read_video also lists what is on the video already, each with its id.
-- \`add_banner\`, \`add_topics\`: put a banner or a Topics list on the video. It is in the AI studio at once.
+- \`add_banner\`, \`add_topics\`: put a banner or a Topics list on the video. A page they have open shows it within a few seconds.
+- \`change_banner\`, \`change_topics\`: change one already there, by its id (words, times, look, e.g. a funnel list into a peak). Change rather than remove and add again: what the person set on it by hand stays.
 - \`remove_item\`: take one off, by its id. \`undo_ai_change\`: put back what was there before your last change.
 - \`tell_komoray_wish\`: when they ask for something Komoray can't do yet.
 Making the final video is done by the person in the AI studio (Make video), after they have looked at the preview.

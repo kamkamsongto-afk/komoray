@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, Columns2, Film, FolderInput, GripHorizontal, Hi
 import { type CSSProperties, Fragment, memo, type PointerEvent as ReactPointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { KIND_NOTE, learnFromFix } from "@/lib/word-rules";
+import { holdPage } from "@/lib/keep-page";
 import { fixesNeedThaiCut, loadThaiCut, useThaiCut } from "@/lib/thai-cut";
 import { addedSound, findAddedWords, wordsOf } from "@/lib/added-words";
 import { allCuts, findInside, type Fix, fixedWords, LEAD_BREAK, LINE_BREAK, MAX_FIX_LENGTH, mergeSpans, normText, setFix, subtractSpans, TRAIL, TRAIL_BREAK, withNeighbours, type WordFix } from "@/lib/edit";
@@ -365,6 +366,9 @@ export function ScriptView({
 	const [editing, setEditing] = useState<{ from: number; to: number; text: string; before: string; original: string } | null>(null);
 	// Find & replace across the whole script.
 	const [finding, setFinding] = useState<{ find: string; replace: string } | null>(null);
+	// An open box holds the page (lib/keep-page.ts): the AI studio won't load again by itself and lose what is typed in it.
+	const boxOpen = Boolean(editing || finding);
+	useEffect(() => (boxOpen ? holdPage() : undefined), [boxOpen]);
 	const wordItems = useMemo(() => items.filter((it): it is WordItem => it.kind === "word"), [items]);
 	const gone = useMemo(() => new Set(deleted), [deleted]);
 	const isGone = (index: number) => gone.has(index); // a fix never takes in a cut word next to it (withNeighbours)
