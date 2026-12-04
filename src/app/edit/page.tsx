@@ -20,6 +20,7 @@ import { VideoReady } from "@/components/VideoReady";
 import { WatermarkSeed } from "@/components/WatermarkContext";
 import type { StudioMedia } from "@/components/StudioPlayer";
 import type { Banner } from "@/lib/banners";
+import { pageHeld } from "@/lib/keep-page";
 import type { Graphic } from "@/lib/graphics";
 import { type CutoutLayers, keptWindows, NO_LAYERS } from "@/lib/behind";
 import type { FrameMe } from "@/lib/frame-me";
@@ -103,10 +104,11 @@ const BURST_MS = 1000;
 const SAVE_TRIES = 3;
 const TRANSLATE_TRIES = 3; // tries for one batch of lines; each batch that works starts the count again
 const PAGE_TITLE = "Komoray — AI Studio for Talking Heads";
-// Seeing an AI's change (lib/ai-edit.ts): asked every 4 s while the tab shows but the person is in another window (one
-// small read of edit.json), and on coming back; the page
-// loads again by itself at most once a minute (storage: when it last did, in this tab).
-const AI_RELOAD = { every: 4000, gap: 60_000, storage: "komoray.aiReloadAt" };
+// Seeing an AI's change (lib/ai-edit.ts): asked every 4 s while the tab shows but the person is in another window, for
+// the first 10 minutes after they left it (`away`: each ask reads edit.json, agent review 4 Dec: a tab left open all
+// day asked 7,200 times), and on coming back; the page loads again by itself at most once a minute (storage: when it
+// last did, in this tab).
+const AI_RELOAD = { every: 4000, away: 10 * 60_000, gap: 60_000, storage: "komoray.aiReloadAt" };
 const NOTIFY_PREF = "komoray.desktopNotify"; // remembers the checkbox in this browser
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
@@ -384,8 +386,10 @@ export default function EditPage() {
 	// lost (mayReload): then the notice asks. One reload a minute at most, so a fault can never make it loop.
 	useEffect(() => {
 		if (!key) return;
+		let left = Date.now(); // when the person last went to another window
+		let noticed = false; // a change was seen: nothing more to learn until the page loads again
 		const check = () => {
-			if (document.hidden) return;
+			if (document.hidden || noticed) return;
 			void fetch(`/api/edit?key=${encodeURIComponent(key)}`)
 				.then((r) => (r.ok ? (r.json() as Promise<{ aiStamp?: string | null }>) : null))
 				.then((d) => {
@@ -394,21 +398,27 @@ export default function EditPage() {
 					if (mayReload.current() && Date.now() - last > AI_RELOAD.gap) {
 						sessionStorage.setItem(AI_RELOAD.storage, String(Date.now()));
 						window.location.reload();
-					} else setAiChanged(true);
+					} else {
+						noticed = true;
+						setAiChanged(true);
+					}
 				})
 				.catch(() => {});
 		};
 		// Only while the person is elsewhere (the AI's chat in another window) with this tab still showing: working here,
 		// coming back (focus) is enough, so a page in use asks nothing every few seconds.
 		const timer = setInterval(() => {
-			if (!document.hasFocus()) check();
+			if (!document.hasFocus() && Date.now() - left < AI_RELOAD.away) check();
 		}, AI_RELOAD.every);
+		const leave = () => (left = Date.now());
 		document.addEventListener("visibilitychange", check);
 		window.addEventListener("focus", check);
+		window.addEventListener("blur", leave);
 		return () => {
 			clearInterval(timer);
 			document.removeEventListener("visibilitychange", check);
 			window.removeEventListener("focus", check);
+			window.removeEventListener("blur", leave);
 		};
 	}, [key]);
 
@@ -524,7 +534,8 @@ export default function EditPage() {
 	});
 	// Loading again by itself is safe only with nothing of the person's in the air: a change waiting for its delay, a save
 	// on its way or refused, an error shown, a video being made or stopped, a Cutout being made on this computer (lost on a
-	// reload), lines being translated.
+	// reload), lines being translated, an upload or an open word-fix box (pageHeld). Each timer is set back to null when it
+	// fires, else one change would keep the page from ever loading again by itself (agent review 4 Dec).
 	useEffect(() => {
 		mayReload.current = () =>
 			savesOpen.current === 0 &&
@@ -534,7 +545,8 @@ export default function EditPage() {
 			render.status !== "processing" &&
 			!stopping &&
 			!cutout.local &&
-			!translating;
+			!translating &&
+			!pageHeld();
 	});
 	const history = useRef<{ past: Snapshot[]; future: Snapshot[] }>({ past: [], future: [] });
 	const [historySize, setHistorySize] = useState({ past: 0, future: 0 });
@@ -768,7 +780,10 @@ export default function EditPage() {
 		(style: SubtitleStyle) => {
 			setSubtitle(style);
 			if (styleTimer.current) clearTimeout(styleTimer.current);
-			styleTimer.current = setTimeout(() => save({ style }), STYLE_SAVE_DELAY_MS);
+			styleTimer.current = setTimeout(() => {
+				styleTimer.current = null;
+				save({ style });
+			}, STYLE_SAVE_DELAY_MS);
 		},
 		[save],
 	);
@@ -810,6 +825,7 @@ export default function EditPage() {
 			setAnalysis((a) => (a ? { ...a, cutout: layers } : a));
 			if (cutoutTimer.current) clearTimeout(cutoutTimer.current);
 			cutoutTimer.current = setTimeout(() => {
+				cutoutTimer.current = null;
 				save({ cutout: layers });
 				void savingRef.current?.then(() => refreshCutout());
 			}, STYLE_SAVE_DELAY_MS);
@@ -823,7 +839,10 @@ export default function EditPage() {
 			remember("banners");
 			setAnalysis((a) => (a ? { ...a, banners } : a));
 			if (bannersTimer.current) clearTimeout(bannersTimer.current);
-			bannersTimer.current = setTimeout(() => save({ banners }), STYLE_SAVE_DELAY_MS);
+			bannersTimer.current = setTimeout(() => {
+				bannersTimer.current = null;
+				save({ banners });
+			}, STYLE_SAVE_DELAY_MS);
 		},
 		[save, remember],
 	);
@@ -843,7 +862,10 @@ export default function EditPage() {
 				return { ...a, graphics, ...(frames && { frames }), ...(cutout && { cutout }) };
 			});
 			if (graphicsTimer.current) clearTimeout(graphicsTimer.current);
-			graphicsTimer.current = setTimeout(() => save({ graphics, ...(frames && { frames }), ...(cutout && { cutout }) }), STYLE_SAVE_DELAY_MS);
+			graphicsTimer.current = setTimeout(() => {
+				graphicsTimer.current = null;
+				save({ graphics, ...(frames && { frames }), ...(cutout && { cutout }) });
+			}, STYLE_SAVE_DELAY_MS);
 		},
 		[save, remember],
 	);
@@ -854,7 +876,10 @@ export default function EditPage() {
 			remember("frames");
 			setAnalysis((a) => (a ? { ...a, frames } : a));
 			if (framesTimer.current) clearTimeout(framesTimer.current);
-			framesTimer.current = setTimeout(() => save({ frames }), STYLE_SAVE_DELAY_MS);
+			framesTimer.current = setTimeout(() => {
+				framesTimer.current = null;
+				save({ frames });
+			}, STYLE_SAVE_DELAY_MS);
 		},
 		[save, remember],
 	);
@@ -865,7 +890,10 @@ export default function EditPage() {
 			remember("layouts");
 			setAnalysis((a) => (a ? { ...a, layouts } : a));
 			if (layoutsTimer.current) clearTimeout(layoutsTimer.current);
-			layoutsTimer.current = setTimeout(() => save({ layouts }), STYLE_SAVE_DELAY_MS);
+			layoutsTimer.current = setTimeout(() => {
+				layoutsTimer.current = null;
+				save({ layouts });
+			}, STYLE_SAVE_DELAY_MS);
 		},
 		[save, remember],
 	);

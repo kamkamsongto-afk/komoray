@@ -28,6 +28,7 @@ import {
 	ZOOM_SPEEDS,
 } from "@/lib/subtitle-style";
 import { ZOOM_NAMES } from "@/lib/zoom";
+import { holdingPage } from "@/lib/keep-page";
 
 type Props = {
 	style: SubtitleStyle;
@@ -82,7 +83,7 @@ export function SubtitleControls({ style, onChange, thai, footer, top, section, 
 		setLogoError("");
 		setLogoClash(null);
 		const query = new URLSearchParams({ kind: "logo", name: file.name, ...(then && { then }) });
-		const res = await fetch(`/api/files?${query}`, { method: "POST", body: file }).catch(() => null);
+		const res = await holdingPage(() => fetch(`/api/files?${query}`, { method: "POST", body: file })).catch(() => null);
 		const data = (await res?.json().catch(() => ({}))) as { file?: MyFile; conflict?: MyFile; error?: string };
 		setLogoBusy(false);
 		if (res?.status === 409 && data.conflict) return setLogoClash({ file, conflict: data.conflict });

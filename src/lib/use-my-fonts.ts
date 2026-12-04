@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { OwnFont } from "./font-info";
+import { holdingPage } from "./keep-page";
 import { asOwnFont, type MyFile } from "./my-files";
 
 // The own fonts a person can pick (subtitles and banners; SubtitleControls, BannerControls): those in My files (from
@@ -55,7 +56,7 @@ export function useMyFonts() {
 		setError("");
 		setClash(null);
 		const query = new URLSearchParams({ kind: "font", name: file.name, ...(then && { then }) });
-		const res = await fetch(`/api/files?${query}`, { method: "POST", body: file }).catch(() => null);
+		const res = await holdingPage(() => fetch(`/api/files?${query}`, { method: "POST", body: file })).catch(() => null);
 		const data = (await res?.json().catch(() => ({}))) as { file?: MyFile; conflict?: MyFile; error?: string };
 		setBusy(false);
 		if (res?.status === 409 && data.conflict) {

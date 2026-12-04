@@ -1,6 +1,7 @@
 // Uploading into My files from the browser (coach 21 Nov): the person only picks files; each goes where it belongs by
 // itself (a picture, a clip or a font, never asked). The server checks the bytes again (api/files).
 import { clipLength, hasClearParts } from "./media-library";
+import { holdingPage } from "./keep-page";
 import { MY_FILE_KINDS, type MyFile, type MyFileKind } from "./my-files";
 
 export type UploadResult = { file: MyFile; same?: boolean } | { conflict: MyFile } | { error: string };
@@ -43,7 +44,12 @@ function putWithProgress(url: string, file: File, type: string, onProgress?: (pe
 }
 
 // One file into My files. then: the answer to "a file with this name is already there" (use that one / keep both).
-export async function uploadToMyFiles(file: File, then?: "use" | "keep", only?: MyFileKind[], onProgress?: (percent: number) => void): Promise<UploadResult> {
+// Held while it goes (lib/keep-page.ts): the AI studio must not load again by itself under an upload.
+export function uploadToMyFiles(file: File, then?: "use" | "keep", only?: MyFileKind[], onProgress?: (percent: number) => void): Promise<UploadResult> {
+	return holdingPage(() => uploadNow(file, then, only, onProgress));
+}
+
+async function uploadNow(file: File, then?: "use" | "keep", only?: MyFileKind[], onProgress?: (percent: number) => void): Promise<UploadResult> {
 	const kind = kindForUpload(file);
 	if (!kind || (only && !only.includes(kind))) return { error: `${file.name}: use a JPG, PNG, WebP or GIF picture, an MP4 or MOV clip${only && !only.includes("font") ? "" : ", or a TTF or OTF font"}` };
 	const { maxBytes, label } = MY_FILE_KINDS[kind];
