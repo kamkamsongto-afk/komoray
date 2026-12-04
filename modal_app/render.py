@@ -3609,12 +3609,19 @@ def pop_tags(motion: str, since: float) -> str:
     return f"{{{scale_tags(POP, since)}}}" if motion == "pop" and since < POP_END else ""
 
 
+# Zero-width, never a line break: carries the letter spacing after a Thai letter with marks (spaced_marks).
+SPACING_CARRIER = "⁠"
+
+
 def spaced_marks(text: str, spacing: int) -> str:
     """Letter spacing for Thai: libass adds the space after every mark and vowel on top too, which pulls
-    them off their letter. So the space goes after the last mark, and none before it."""
+    them off their letter. So a letter and its marks are drawn with no spacing, and the space comes after
+    them on an invisible word joiner (U+2060): as wide as the preview's, which spaces whole letters.
+    Never a tag between two marks (coach 4 Dec, docs/bugs.md): libass then shapes the second one alone,
+    and a tone mark over a vowel (ที่, นี้) lands on the vowel and is lost."""
     if not spacing:
         return text
-    return re.sub(f"(.)({THAI_MARKS.pattern}+)", lambda m: f"{{\\fsp0}}{m[1]}{m[2][:-1]}{{\\fsp{spacing}}}{m[2][-1]}", text)
+    return re.sub(f"(.)({THAI_MARKS.pattern}+)", lambda m: f"{{\\fsp0}}{m[1]}{m[2]}{{\\fsp{spacing}}}{SPACING_CARRIER}", text)
 
 
 def ass_text(text: str) -> str:

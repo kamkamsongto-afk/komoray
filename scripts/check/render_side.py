@@ -75,7 +75,7 @@ def subtitles(cases):
             fields = row.split(",", 9)
             if fields[3] == "Banner" or "\\p1" in fields[9]:
                 continue
-            text = re.sub(r"\{[^}]*\}", "", fields[9]).replace("\\N", " ").replace("\\h", " ")
+            text = re.sub(r"\{[^}]*\}", "", fields[9]).replace(r.SPACING_CARRIER, "").replace("\\N", " ").replace("\\h", " ")
             h = lambda t: sum(float(x) * m for x, m in zip(t.split(":"), (3600, 60, 1)))
             start, end = h(fields[1]), h(fields[2])
             # A look that lights one word at a time writes several events per line, end to end with the same words, the
@@ -83,7 +83,7 @@ def subtitles(cases):
             lit = None
             if c["look"] == "highlight":
                 before = fields[9].split("{\\1c", 1)[0]
-                lit = len(re.sub(r"\{[^}]*\}", "", before))
+                lit = len(re.sub(r"\{[^}]*\}", "", before).replace(r.SPACING_CARRIER, ""))
             last = lines[-1] if lines else None
             if last and lit is not None and last["text"] == text and abs(last["to"] - start) < 0.02 and lit > last["lit"]:
                 last["to"], last["lit"] = end, lit
@@ -107,7 +107,7 @@ def plan(cases):
         lines = None
         if c["motion"] == "none":
             h = lambda t: sum(float(x) * m for x, m in zip(t.split(":"), (3600, 60, 1)))
-            lines = [{"from": h(f[1]), "to": h(f[2]), "text": re.sub(r"\{[^}]*\}", "", f[9]).replace("\\N", " ").replace("\\h", " ")} for f in rows]
+            lines = [{"from": h(f[1]), "to": h(f[2]), "text": re.sub(r"\{[^}]*\}", "", f[9]).replace(r.SPACING_CARRIER, "").replace("\\N", " ").replace("\\h", " ")} for f in rows]
         out.append({"lines": lines, "mayWrap": may})
     return out
 
