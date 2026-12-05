@@ -580,6 +580,21 @@ if (bugs.includes("`ALL_JOBS`")) {
 		if (!/drawImage\(/.test(move) || !/getContext\("2d"\)/.test(move)) bad.push("BgMove.tsx no longer draws on a canvas");
 		return bad.length ? bad.join("; ") : null;
 	});
+	// An inserted clip that is playing never jumps again while its last jump is still going on, and keeps up with the preview's
+	// speed: coach 5 Dec, a Frame Me clip with a keyframe every 5 s jumped 8 times in 4.5 s (each jump cut the last one short),
+	// played 59-63% of the time and the preview stuck on "Getting the video ready". docs/bugs.md.
+	check("Preview: an inserted clip doesn't jump again while it is jumping, and follows the preview's speed (5 Dec)", () => {
+		const frame = readFileSync(join(repo, "src/components/PlayerFrame.tsx"), "utf8");
+		const body = frame.slice(frame.indexOf("function InsertClip("), frame.indexOf("function FrameEdge("));
+		const bad = [];
+		if (!/!video\.seeking/.test(body)) bad.push("InsertClip jumps (currentTime =) without waiting for the last jump (video.seeking)");
+		if (!/playbackRate\s*=/.test(body)) bad.push("InsertClip no longer closes small gaps by its speed (playbackRate)");
+		const tags = frame.match(/<InsertClip\b.*$/gm) ?? [];
+		const slow = tags.filter((t) => !/\brate=\{speed\}/.test(t)).length;
+		if (!tags.length) bad.push("no <InsertClip> found in PlayerFrame.tsx");
+		if (slow) bad.push(`${slow} <InsertClip> without rate={speed}: at 1.5x the clip falls behind and jumps all the time`);
+		return bad.length ? bad.join("; ") : null;
+	});
 	// A picture with a size or place of its own (Whole picture, moved, turned) is drawn on the canvas too, from `placed`: coach 4 Dec,
 	// whole pictures (the start for every new one) went the CSS way and zoomed unevenly again, as before 3 Dec. docs/bugs.md.
 	check("Preview: a resized or moved picture's zoom is drawn on the canvas too (placed, 4 Dec)", () => {
