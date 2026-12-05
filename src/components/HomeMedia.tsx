@@ -19,11 +19,7 @@ const still = (name: HomeClip) => `/landing/${name}-poster.webp`;
 // A clip that was replaced gets a new number here as well as its new file name (api/home-video): browsers keep what
 // an address gave them for a week.
 const CLIP_REV: Partial<Record<HomeClip, number>> = { after: 4, zoom: 2 };
-const WITHOUT_WRITING: Partial<Record<HomeClip, HomeClip>> = { fframe: "frame", flayout: "fside" }; // TEMPORARY ?fx=write (lib/home-fx.ts)
-const clipSrc = (asked: HomeClip) => {
-	const name = (fxOff("write") && WITHOUT_WRITING[asked]) || asked;
-	return `/api/home-video?name=${name}${CLIP_REV[name] ? `&v=${CLIP_REV[name]}` : ""}`;
-};
+const clipSrc = (name: HomeClip) => `/api/home-video?name=${name}${CLIP_REV[name] ? `&v=${CLIP_REV[name]}` : ""}`;
 
 const WHOLE = 0.9; // share of a clip that must be on the screen for it to play
 // At most this many clips play at once, those nearest the middle of the screen; the others wait on their picture (coach 5 Dec:
