@@ -10,7 +10,9 @@ import { supabaseBrowser } from "@/lib/supabase/browser";
 // The home page's own clips, all filmed by the coach (20 Nov: no AI-made pictures). They come through /api/home-video
 // because iPhones and iPads need HTTP Range, which static files here don't answer. Each loads only when it comes
 // near the screen and stops when it leaves, so the page stays light; reduced motion keeps the still picture.
-export type HomeClip = "before" | "after" | "words" | "frame" | "cutout" | "layout" | "zoo" | "zoom" | "banner";
+export type HomeClip = "before" | "after" | "words" | "frame" | "cutout" | "layout" | "zoo" | "zoom" | "banner" | FeatureClip;
+// The coach's finished clips of each feature, as Komoray made them (5 Dec).
+type FeatureClip = "fframe" | "fcutout" | "fcutwide" | "flayout" | "fside" | "fdrop" | "fbanner" | "fhighlight" | "fpointer" | "ftopics";
 
 const still = (name: HomeClip) => `/landing/${name}-poster.webp`;
 // A clip that was replaced gets a new number here as well as its new file name (api/home-video): browsers keep what

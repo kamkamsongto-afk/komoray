@@ -14,6 +14,17 @@ const FILES: Record<string, string> = {
 	zoo: "site/home-zoo-v1.mp4",
 	zoom: "site/home-zoom-v2.mp4",
 	banner: "site/home-banner-v1.mp4",
+	// The features as Komoray made them (coach 5 Dec): 540 px wide, no sound (HomeMedia's FeatureClip).
+	fframe: "site/home-fframe-v1.mp4",
+	fcutout: "site/home-fcutout-v1.mp4",
+	fcutwide: "site/home-fcutwide-v1.mp4",
+	flayout: "site/home-flayout-v1.mp4",
+	fside: "site/home-fside-v1.mp4",
+	fdrop: "site/home-fdrop-v1.mp4",
+	fbanner: "site/home-fbanner-v1.mp4",
+	fhighlight: "site/home-fhighlight-v1.mp4",
+	fpointer: "site/home-fpointer-v1.mp4",
+	ftopics: "site/home-ftopics-v1.mp4",
 };
 
 export async function GET(request: Request) {

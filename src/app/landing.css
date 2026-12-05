@@ -132,6 +132,10 @@ body:has(.k-root) > div:has(> button[role="switch"]) { display: none; }
 .k-shape img, .k-frame img, .k-shape video, .k-frame video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 24%; }
 .k-shape img, .k-shape video { object-position: 50% 30%; }
 .k-frame { position: relative; width: 62%; aspect-ratio: 9 / 13; overflow: hidden; border-radius: 14px; }
+/* The features as Komoray made them (5 Dec): the whole 9:16 picture, nothing cut off; a 16:9 clip as wide as the card. */
+.k-frame.k-frame-full { width: 58%; aspect-ratio: 9 / 16; }
+.k-frame.k-frame-wide { width: 100%; aspect-ratio: 16 / 9; }
+.k-frame-full video, .k-frame-wide video { object-position: 50% 50%; }
 .k-zoom video { transform-origin: 50% 28%; transition: transform 1.2s cubic-bezier(.2,.8,.2,1); animation: k-breath 8s ease-in-out infinite alternate; }
 .k-card:hover .k-zoom video { animation: none; transform: scale(1.3); }
 @keyframes k-breath { from { transform: scale(1); } to { transform: scale(1.1); } }

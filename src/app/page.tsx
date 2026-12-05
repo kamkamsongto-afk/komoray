@@ -27,6 +27,12 @@ const MANIFESTO: [string, string][] = [
 ];
 
 const BAND = "Silences cut · Repeats marked · Script · Subtitles · Zoom · Banners · Frame Me · Cutout · Layout · ";
+// The Focus tools as cards in The studio, each with the coach's own clip (5 Dec).
+const FOCUS: ["ftopics" | "fpointer" | "fhighlight", string, string][] = [
+	["ftopics", "Topics", "Your points as a list, a pyramid or a funnel. Each one lights up as you say it."],
+	["fpointer", "Pointer", "Hand-drawn arrows that point at what you hold up."],
+	["fhighlight", "Highlight line", "Mark the line that matters, as if you drew it yourself."],
+];
 
 // Big words split into letters, so each letter can move on its own (the cursor near them, or the scroll).
 // The letters are hidden from screen readers; the real words sit next to them.
@@ -255,9 +261,8 @@ export default function Home() {
 						</article>
 						<article className="k-card">
 							<div className="k-vis">
-								<div className="k-frame">
-									<LoopVideo name="banner" />
-									<div className="k-bannerpop">Link in bio</div>
+								<div className="k-frame k-frame-full">
+									<LoopVideo name="fbanner" />
 								</div>
 							</div>
 							<h3>Banners with motion</h3>
@@ -271,6 +276,18 @@ export default function Home() {
 							<h3>Subtitles from your own voice</h3>
 							<p>Made from what you say, in 16 languages. Download them as .srt too.</p>
 						</article>
+						{/* Topics, Pointer and Highlight line, as Komoray made them (coach 5 Dec). */}
+						{FOCUS.map(([clip, title, text]) => (
+							<article key={clip} className="k-card">
+								<div className="k-vis">
+									<div className="k-frame k-frame-full">
+										<LoopVideo name={clip} />
+									</div>
+								</div>
+								<h3>{title}</h3>
+								<p>{text}</p>
+							</article>
+						))}
 					</div>
 				</div>
 			</section>
