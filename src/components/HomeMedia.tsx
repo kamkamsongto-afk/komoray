@@ -21,7 +21,29 @@ const CLIP_REV: Partial<Record<HomeClip, number>> = { after: 4, zoom: 2 };
 const clipSrc = (name: HomeClip) => `/api/home-video?name=${name}${CLIP_REV[name] ? `&v=${CLIP_REV[name]}` : ""}`;
 
 const WHOLE = 0.9; // share of a clip that must be on the screen for it to play
-// Plays while whole on screen. play: what to do once it is on screen (the After clip starts with sound).
+// At most this many clips play at once, those nearest the middle of the screen; the others wait on their picture (coach 5 Dec:
+// the page still stuttered, a short freeze every second or two while three clips played together in a window 824px tall;
+// the coach's computer also slowed in the AI studio as soon as two videos played at once).
+const MAX_PLAYING = 2;
+const wanting = new Map<HTMLVideoElement, (v: HTMLVideoElement) => void>(); // whole on screen, with how to start it
+let sharing = 0;
+function share() {
+	sharing = 0;
+	const middle = window.innerHeight / 2;
+	const near = [...wanting.keys()]
+		.map((v) => ({ v, d: Math.abs(v.getBoundingClientRect().top + v.getBoundingClientRect().height / 2 - middle) }))
+		.sort((a, b) => a.d - b.d);
+	near.forEach(({ v }, i) => {
+		if (i >= MAX_PLAYING) v.pause();
+		else if (v.paused) wanting.get(v)?.(v);
+	});
+}
+const shareSoon = () => {
+	if (!sharing) sharing = requestAnimationFrame(share);
+};
+if (typeof window !== "undefined") window.addEventListener("scroll", () => wanting.size > MAX_PLAYING && shareSoon(), { passive: true });
+
+// Plays while whole on screen (and among the MAX_PLAYING nearest the middle). play: how to start it (the After clip starts with sound).
 function useOnScreen(ref: React.RefObject<HTMLVideoElement | null>, name: HomeClip, play: (v: HTMLVideoElement) => void) {
 	useEffect(() => {
 		const v = ref.current;
@@ -40,8 +62,12 @@ function useOnScreen(ref: React.RefObject<HTMLVideoElement | null>, name: HomeCl
 				const screen = entry.rootBounds?.height ?? window.innerHeight;
 				if (entry.intersectionRatio >= WHOLE || entry.intersectionRect.height >= WHOLE * screen) {
 					if (!v.src) v.src = clipSrc(name);
-					play(v);
-				} else v.pause();
+					wanting.set(v, play);
+				} else {
+					wanting.delete(v);
+					v.pause();
+				}
+				shareSoon();
 			},
 			{ threshold: [0, 0.25, 0.5, 0.75, WHOLE, 1] },
 		);
@@ -50,6 +76,7 @@ function useOnScreen(ref: React.RefObject<HTMLVideoElement | null>, name: HomeCl
 		return () => {
 			near.disconnect();
 			whole.disconnect();
+			wanting.delete(v);
 		};
 	}, [ref, name, play]);
 }
