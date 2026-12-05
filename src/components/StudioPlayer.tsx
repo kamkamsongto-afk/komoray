@@ -124,12 +124,14 @@ export const StudioPlayer = forwardRef<PreviewHandle, Props>(function StudioPlay
 		const smooth = debug.on
 			? setInterval(() => {
 					const clips = [...document.querySelectorAll<HTMLVideoElement>("video")]
-						.filter((v) => !v.paused && v.readyState > 1)
+						// Playing, or meant to and still waiting for its picture (ready < 2) or jumping (seeking): the 5 Dec log left out
+						// a clip that was jumping all the time, so it looked as if none was playing.
+						.filter((v) => !v.paused)
 						.map((v) => {
 							const q = v.getVideoPlaybackQuality();
 							const before = clipDrops.get(v) ?? 0;
 							clipDrops.set(v, q.droppedVideoFrames);
-							return { file: v.currentSrc.split("?")[0].slice(-24), at: Math.round(v.currentTime * 100) / 100, dropped: q.droppedVideoFrames - before, size: `${v.videoWidth}x${v.videoHeight}` };
+							return { file: v.currentSrc.split("?")[0].slice(-24), at: Math.round(v.currentTime * 100) / 100, dropped: q.droppedVideoFrames - before, size: `${v.videoWidth}x${v.videoHeight}`, ready: v.readyState, seeking: v.seeking, speed: v.playbackRate };
 						});
 					debug.log("smooth", { refreshes: gaps.count, slow: gaps.slow, longest: Math.round(gaps.max), clips });
 					gaps = { last: gaps.last, max: 0, slow: 0, count: 0 };

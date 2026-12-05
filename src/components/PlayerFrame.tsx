@@ -352,13 +352,35 @@ function ClipWarmup({ src, from = 0 }: { src: string; from?: number }) {
 
 // from: Trim, the second of the clip it starts at (clipFrom, lib/clip-sound.ts; clip_seek in render.py). A trim dragged on
 // the timeline moves its start and from together, so `at + from` stays put and the clip isn't asked to jump while dragging.
-function InsertClip({ src, at, from = 0, playing, style, onRatio, volume, length }: { src: string; at: number; from?: number; playing: boolean; style: CSSProperties; onRatio: (ratio: number) => void; volume?: number; length: number }) {
+// rate: the preview's speed (1.5 = one and a half times as fast), so the clip keeps up with it instead of jumping.
+//
+// WHY IT DOESN'T JUMP AT ONCE WHILE PLAYING (coach 5 Dec: the preview stuck on "Getting the video ready" over a Frame Me
+// clip). Measured on that clip (1080x1920, a keyframe only every 5 s): a jump took up to 0.8 s, so the old rule (jump
+// whenever 0.25 s off) jumped again before the last one was done, 8 jumps in 4.5 s, only 2 of them finished, the clip
+// still 59-63% of the time, and the coach's log showed it never playing while the main picture fell behind. Now: no
+// new jump while one is going on; up to FOLLOW_JUMP off, it plays a little faster or slower till it is back (83% playing,
+// 1 jump); further off, it jumps to where the preview will be once the jump is done (the last jump's time). Paused: as before.
+const FOLLOW_JUMP = 1; // seconds off before a playing clip jumps
+const FOLLOW_CLOSE = 0.04; // seconds off that count as in step
+function InsertClip({ src, at, from = 0, playing, rate = 1, style, onRatio, volume, length }: { src: string; at: number; from?: number; playing: boolean; rate?: number; style: CSSProperties; onRatio: (ratio: number) => void; volume?: number; length: number }) {
 	const ref = useRef<HTMLVideoElement>(null);
+	const jump = useRef({ started: 0, took: 0.15 }); // the last jump: when it started (performance.now) and how long it took (s)
 	useEffect(() => {
 		const video = ref.current;
 		if (!video) return;
-		const want = Math.min(at + from, Math.max(0, (video.duration || at + from + 1) - 0.05)); // past its end: its last picture
-		if (Math.abs(video.currentTime - want) > 0.25) video.currentTime = want;
+		const last = Math.max(0, (video.duration || at + from + 1) - 0.05); // past its end: its last picture
+		const want = Math.min(at + from, last);
+		const off = video.currentTime - want; // ahead > 0, behind < 0
+		if (!playing) {
+			video.playbackRate = 1;
+			if (Math.abs(off) > 0.25) video.currentTime = want;
+		} else if (!video.seeking) {
+			if (Math.abs(off) > FOLLOW_JUMP) {
+				video.playbackRate = rate;
+				jump.current.started = performance.now();
+				video.currentTime = Math.min(last, want + jump.current.took * rate);
+			} else video.playbackRate = Math.abs(off) < FOLLOW_CLOSE ? rate : rate * Math.min(1.5, Math.max(0.5, 1 - off * 1.5));
+		}
 		const gain = clipGain(volume, at, length);
 		video.muted = gain <= 0;
 		video.volume = Math.min(1, gain); // iPhone and iPad ignore this: there a clip with sound plays at full volume
@@ -369,8 +391,21 @@ function InsertClip({ src, at, from = 0, playing, style, onRatio, volume, length
 				void video.play().catch(() => {});
 			});
 		else video.pause();
-	}, [at, from, playing, volume, length]);
-	return <video ref={ref} src={src} muted playsInline preload="auto" style={style} onLoadedMetadata={(e) => e.currentTarget.videoHeight && onRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight)} />;
+	}, [at, from, playing, rate, volume, length]);
+	return (
+		<video
+			ref={ref}
+			src={src}
+			muted
+			playsInline
+			preload="auto"
+			style={style}
+			onLoadedMetadata={(e) => e.currentTarget.videoHeight && onRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight)}
+			onSeeked={() => {
+				if (jump.current.started) jump.current = { started: 0, took: Math.min(1, (performance.now() - jump.current.started) / 1000) };
+			}}
+		/>
+	);
 }
 
 // Frame Me's border, as thick on both sides of the shape's edge as frame_filters draws it (render.py), and, while paused
@@ -870,7 +905,7 @@ mode === "move"
 						<div key={i.id} className="absolute inset-0 overflow-hidden" style={{ opacity: show, zIndex: 1, background: moved && !i.seeThrough ? "#000" : undefined }}>
 							<BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => pictureWindow(i, t)} start={i.start} end={i.end} outTime={outTime} playing={playing} rate={speed} canvas={!moved || Boolean(ratio)} placed={moved && ratio ? placedOf(picturePlace(i, ratio, W / H), i.picRotate) : undefined}>
 								{i.kind === "video" ? (
-									<InsertClip src={src} at={Math.max(0, outTime - i.start)} from={i.clipFrom} playing={playing && outTime >= i.start} style={fill} onRatio={seen} volume={soundOf(i)} length={i.end - i.start} />
+									<InsertClip src={src} at={Math.max(0, outTime - i.start)} from={i.clipFrom} playing={playing && outTime >= i.start} rate={speed} style={fill} onRatio={seen} volume={soundOf(i)} length={i.end - i.start} />
 								) : (
 									// eslint-disable-next-line @next/next/no-img-element
 									<img src={src} alt="" style={fill} onLoad={(e) => e.currentTarget.naturalHeight && seen(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
@@ -976,7 +1011,7 @@ mode === "move"
 				{src && (
 <BgMove className="absolute inset-0 overflow-hidden" windowAt={(t) => frameBackWindow(f, t)} start={f.start} end={f.end} outTime={outTime} playing={playing} rate={speed} canvas={!moved || Boolean(ratio)} placed={moved && ratio ? placedOf(frameBackPlace(f, ratio, W / H), f.backRotate) : undefined} follow={f.media === "video" ? (f.clipFrom ?? 0) : undefined}>
 {f.media === "video" ? (
-<InsertClip src={src} at={outTime - f.start} from={f.clipFrom} playing={playing} style={fill} onRatio={seen} volume={soundOf(f)} length={f.end - f.start} />
+<InsertClip src={src} at={outTime - f.start} from={f.clipFrom} playing={playing} rate={speed} style={fill} onRatio={seen} volume={soundOf(f)} length={f.end - f.start} />
 ) : (
 // eslint-disable-next-line @next/next/no-img-element -- a private link to the customer's own upload
 <img src={src} alt="" style={fill} onLoad={(e) => e.currentTarget.naturalHeight && seen(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
@@ -1051,7 +1086,7 @@ mode === "move"
 					<div className="absolute inset-0" style={blur > 0 ? { filter: `blur(${blur}px)`, transform: `scale(${grow})` } : undefined}>
 					{src &&
 						(l.media === "video" ? (
-							<InsertClip src={src} at={outTime - l.start} from={l.clipFrom} playing={playing} style={fill} onRatio={seen} volume={soundOf(l)} length={l.end - l.start} />
+							<InsertClip src={src} at={outTime - l.start} from={l.clipFrom} playing={playing} rate={speed} style={fill} onRatio={seen} volume={soundOf(l)} length={l.end - l.start} />
 						) : (
 							// eslint-disable-next-line @next/next/no-img-element -- a private link to the customer's own upload
 							<img src={src} alt="" style={fill} onLoad={(e) => e.currentTarget.naturalHeight && seen(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
@@ -1143,7 +1178,7 @@ mode === "move"
 									title={movable ? "Drag to move. Drag the corner to make it bigger or smaller." : undefined}
 								>
 									{b.media === "video" ? (
-										<InsertClip src={src} at={Math.max(0, outTime - b.start)} from={b.clipFrom} playing={playing && outTime >= b.start} style={fit} onRatio={() => {}} volume={soundOf(b)} length={b.end - b.start} />
+										<InsertClip src={src} at={Math.max(0, outTime - b.start)} from={b.clipFrom} playing={playing && outTime >= b.start} rate={speed} style={fit} onRatio={() => {}} volume={soundOf(b)} length={b.end - b.start} />
 									) : (
 										// eslint-disable-next-line @next/next/no-img-element -- a private link to the customer's own upload
 										<img src={src} alt="" draggable={false} style={fit} />
