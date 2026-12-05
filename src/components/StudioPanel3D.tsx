@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { fxOff } from "@/lib/home-fx";
 
 // The AI studio as a 3D panel on the home page (coach 5 Dec: drag it and it turns, catching the brand teal light).
 // The picture is the real studio (Dark, teal, 5 Dec) with the coach's own clip; its parts float at their own depths,
@@ -35,7 +36,7 @@ export function StudioPanel3D() {
 			el.style.setProperty("--ly", `${ly.toFixed(1)}%`);
 		};
 		put(REST.x, REST.y, 30, 20);
-		if (still) return;
+		if (still || fxOff("panel")) return; // fxOff: TEMPORARY, lib/home-fx.ts
 
 		let rx = REST.x;
 		let ry = REST.y;
