@@ -4,7 +4,6 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { signInWithGoogle } from "@/components/Account";
-import { fxOff } from "@/lib/home-fx";
 import { keepPending } from "@/lib/pending-upload";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
@@ -48,7 +47,7 @@ if (typeof window !== "undefined") window.addEventListener("scroll", () => wanti
 function useOnScreen(ref: React.RefObject<HTMLVideoElement | null>, name: HomeClip, play: (v: HTMLVideoElement) => void) {
 	useEffect(() => {
 		const v = ref.current;
-		if (!v || window.matchMedia("(prefers-reduced-motion: reduce)").matches || fxOff("clips")) return; // fxOff: TEMPORARY, lib/home-fx.ts
+		if (!v || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 		// Loaded once it comes near the screen, so it is ready; played only once it is (nearly) whole on the screen, and
 		// paused as soon as part of it leaves (coach 5 Dec: the page lagged, every clip at the screen's edges playing at once).
 		// A clip taller than the screen counts as whole when it fills most of the screen's height.

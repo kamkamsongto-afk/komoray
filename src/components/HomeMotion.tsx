@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import { fxOff, fxOffList } from "@/lib/home-fx";
 
 // The home page's moving touches (coach 4 Dec: things move as you scroll, and react to the mouse).
 // Nothing is hidden for people without JavaScript: CSS reads --p with a resting default, and the page only hides
@@ -37,16 +36,7 @@ export function HomeMotion() {
 		const root = document.querySelector<HTMLElement>(".k-root");
 		if (!root || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 		root.classList.add("f-ready");
-		// TEMPORARY (lib/home-fx.ts): the effects turned off by ?fx=, as classes for the CSS ones, and a note on the screen.
-		const offList = fxOffList();
-		for (const n of offList) root.classList.add(`fx-no-${n}`);
-		const note = offList.length ? document.createElement("div") : null;
-		if (note) {
-			note.className = "fx-note";
-			note.textContent = `Effects off: ${offList.join(", ")}`;
-			root.appendChild(note);
-		}
-		const mouse = window.matchMedia("(hover: hover) and (pointer: fine)").matches && !fxOff("mouse");
+		const mouse = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 		if (mouse) root.classList.add("f-mouse");
 
 		// Fade-ups and shuffled letters, once each
@@ -76,7 +66,7 @@ export function HomeMotion() {
 			for (const el of tickers) el.textContent = `[${bar}] ${STEPS[step]}`;
 		};
 		draw();
-		const ticker = fxOff("ticker") ? undefined : setInterval(() => {
+		const ticker = setInterval(() => {
 			fill = Math.min(BAR, fill + 2);
 			if (fill === BAR) {
 				step = (step + 1) % STEPS.length;
@@ -105,7 +95,6 @@ export function HomeMotion() {
 			const rects = parts.map((el) => el.getBoundingClientRect());
 			parts.forEach((el, i) => {
 				const r = rects[i];
-				if (fxOff(el.dataset.scroll === "pin" ? "pin" : "scroll")) return;
 				let p: number;
 				if (el.dataset.scroll === "hero") p = clamp(-r.top / Math.max(1, r.height));
 				else if (el.dataset.scroll === "pin") p = clamp(-r.top / Math.max(1, r.height - h));
@@ -121,14 +110,14 @@ export function HomeMotion() {
 		let tx = -999;
 		let ty = -999;
 		let hot = false;
-		const ring = mouse && !fxOff("ring") ? document.createElement("div") : null;
+		const ring = mouse ? document.createElement("div") : null;
 		if (ring) {
 			ring.className = "f-cursor";
 			ring.setAttribute("aria-hidden", "true");
 			root.appendChild(ring);
 		}
 		// The column lines' glow: a layer of its own that alone gets the cursor's place.
-		const glow = mouse && !fxOff("glow") ? document.createElement("div") : null;
+		const glow = mouse ? document.createElement("div") : null;
 		if (glow) {
 			glow.className = "f-glow";
 			glow.setAttribute("aria-hidden", "true");
@@ -236,7 +225,6 @@ export function HomeMotion() {
 			window.removeEventListener("resize", onResize);
 			window.removeEventListener("pointermove", onMove);
 			ring?.remove();
-			note?.remove();
 			glow?.remove();
 			root.classList.remove("f-ready", "f-mouse");
 		};
