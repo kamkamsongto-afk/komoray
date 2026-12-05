@@ -14,6 +14,19 @@ const FILES: Record<string, string> = {
 	zoo: "site/home-zoo-v1.mp4",
 	zoom: "site/home-zoom-v2.mp4",
 	banner: "site/home-banner-v1.mp4",
+	// The features as Komoray made them (coach 5 Dec): 540 px wide, no sound (HomeMedia's FeatureClip).
+	// v2 (coach 5 Dec): the sped-up writing in these two had each frame blended with the one before (FFmpeg tmix=frames=2);
+	// as filmed, the pen jumped so far each frame that the coach's computer stuttered on the whole page. Same for a new cut.
+	fframe: "site/home-fframe-v2.mp4",
+	fcutout: "site/home-fcutout-v1.mp4",
+	fcutwide: "site/home-fcutwide-v1.mp4",
+	flayout: "site/home-flayout-v2.mp4",
+	fside: "site/home-fside-v1.mp4",
+	fdrop: "site/home-fdrop-v1.mp4",
+	fbanner: "site/home-fbanner-v1.mp4",
+	fhighlight: "site/home-fhighlight-v1.mp4",
+	fpointer: "site/home-fpointer-v1.mp4",
+	ftopics: "site/home-ftopics-v1.mp4",
 };
 
 export async function GET(request: Request) {

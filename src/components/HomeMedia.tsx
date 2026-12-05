@@ -10,30 +10,74 @@ import { supabaseBrowser } from "@/lib/supabase/browser";
 // The home page's own clips, all filmed by the coach (20 Nov: no AI-made pictures). They come through /api/home-video
 // because iPhones and iPads need HTTP Range, which static files here don't answer. Each loads only when it comes
 // near the screen and stops when it leaves, so the page stays light; reduced motion keeps the still picture.
-export type HomeClip = "before" | "after" | "words" | "frame" | "cutout" | "layout" | "zoo" | "zoom" | "banner";
+export type HomeClip = "before" | "after" | "words" | "frame" | "cutout" | "layout" | "zoo" | "zoom" | "banner" | FeatureClip;
+// The coach's finished clips of each feature, as Komoray made them (5 Dec).
+type FeatureClip = "fframe" | "fcutout" | "fcutwide" | "flayout" | "fside" | "fdrop" | "fbanner" | "fhighlight" | "fpointer" | "ftopics";
 
 const still = (name: HomeClip) => `/landing/${name}-poster.webp`;
 // A clip that was replaced gets a new number here as well as its new file name (api/home-video): browsers keep what
 // an address gave them for a week.
-const CLIP_REV: Partial<Record<HomeClip, number>> = { after: 4, zoom: 2 };
+const CLIP_REV: Partial<Record<HomeClip, number>> = { after: 4, zoom: 2, fframe: 2, flayout: 2 };
 const clipSrc = (name: HomeClip) => `/api/home-video?name=${name}${CLIP_REV[name] ? `&v=${CLIP_REV[name]}` : ""}`;
 
-// Plays while on screen. play: what to do once it is on screen (the After clip starts with sound).
+const WHOLE = 0.9; // share of a clip that must be on the screen for it to play
+// At most this many clips play at once, those nearest the middle of the screen; the others wait on their picture (coach 5 Dec:
+// the page still stuttered, a short freeze every second or two while three clips played together in a window 824px tall;
+// the coach's computer also slowed in the AI studio as soon as two videos played at once).
+const MAX_PLAYING = 2;
+const wanting = new Map<HTMLVideoElement, (v: HTMLVideoElement) => void>(); // whole on screen, with how to start it
+let sharing = 0;
+function share() {
+	sharing = 0;
+	const middle = window.innerHeight / 2;
+	const near = [...wanting.keys()]
+		.map((v) => ({ v, d: Math.abs(v.getBoundingClientRect().top + v.getBoundingClientRect().height / 2 - middle) }))
+		.sort((a, b) => a.d - b.d);
+	near.forEach(({ v }, i) => {
+		if (i >= MAX_PLAYING) v.pause();
+		else if (v.paused) wanting.get(v)?.(v);
+	});
+}
+const shareSoon = () => {
+	if (!sharing) sharing = requestAnimationFrame(share);
+};
+if (typeof window !== "undefined") window.addEventListener("scroll", () => wanting.size > MAX_PLAYING && shareSoon(), { passive: true });
+
+// Plays while whole on screen (and among the MAX_PLAYING nearest the middle). play: how to start it (the After clip starts with sound).
 function useOnScreen(ref: React.RefObject<HTMLVideoElement | null>, name: HomeClip, play: (v: HTMLVideoElement) => void) {
 	useEffect(() => {
 		const v = ref.current;
 		if (!v || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-		const seen = new IntersectionObserver(
+		// Loaded once it comes near the screen, so it is ready; played only once it is (nearly) whole on the screen, and
+		// paused as soon as part of it leaves (coach 5 Dec: the page lagged, every clip at the screen's edges playing at once).
+		// A clip taller than the screen counts as whole when it fills most of the screen's height.
+		const near = new IntersectionObserver(
 			([entry]) => {
-				if (entry.isIntersecting) {
-					if (!v.src) v.src = clipSrc(name);
-					play(v);
-				} else v.pause();
+				if (entry.isIntersecting && !v.src) v.src = clipSrc(name);
 			},
-			{ rootMargin: "200px" },
+			{ rootMargin: "300px" },
 		);
-		seen.observe(v);
-		return () => seen.disconnect();
+		const whole = new IntersectionObserver(
+			([entry]) => {
+				const screen = entry.rootBounds?.height ?? window.innerHeight;
+				if (entry.intersectionRatio >= WHOLE || entry.intersectionRect.height >= WHOLE * screen) {
+					if (!v.src) v.src = clipSrc(name);
+					wanting.set(v, play);
+				} else {
+					wanting.delete(v);
+					v.pause();
+				}
+				shareSoon();
+			},
+			{ threshold: [0, 0.25, 0.5, 0.75, WHOLE, 1] },
+		);
+		near.observe(v);
+		whole.observe(v);
+		return () => {
+			near.disconnect();
+			whole.disconnect();
+			wanting.delete(v);
+		};
 	}, [ref, name, play]);
 }
 

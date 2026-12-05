@@ -128,7 +128,7 @@ export function FilePicker({ items, current, onPick, upload, floating, disabled,
 			title={item.name}
 			aria-label={item.name}
 			aria-pressed={current === item.file}
-			className={`${className} border-2 disabled:opacity-40 ${current === item.file ? "border-[#4D8DBA]" : "border-transparent hover:border-foreground/30"}`}
+			className={`${className} border-2 disabled:opacity-40 ${current === item.file ? "border-[#0ABAB5]" : "border-transparent hover:border-foreground/30"}`}
 		>
 			{children}
 		</button>

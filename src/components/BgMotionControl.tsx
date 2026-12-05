@@ -27,7 +27,7 @@ type Props = {
 // tilt keep one size and an Extra zoom (Amount: blown up so there is room to slide). Still: Size alone. Same numbers as before.
 const signed = (n: number) => `${n > 0.004 ? "+" : ""}${Math.round(n * 100)}%`;
 
-export function BgMotionControl({ motion, amount, speed, onMotion, onAmount, onSpeed, tone = "#4D8DBA", sizeRow, size = null }: Props) {
+export function BgMotionControl({ motion, amount, speed, onMotion, onAmount, onSpeed, tone = "#0ABAB5", sizeRow, size = null }: Props) {
 	const a = amount ?? BG_MOTION.amount.start;
 	const s = speed ?? BG_SPEED_LEGACY;
 	const entire = Math.abs(s - 1) < 0.001;

@@ -1,10 +1,7 @@
 "use client";
 
-import Image from "next/image";
-import { type PointerEvent, type ReactNode, useEffect, useId, useState } from "react";
-import { CutoutVideo, LoopVideo } from "@/components/HomeMedia";
-import { FRAME_SHAPES, type FrameShape, framePoints, shapePolygon } from "@/lib/frame-me";
-import { LAYOUT_KINDS, type LayoutKind } from "@/lib/layout";
+import { type PointerEvent, type ReactNode, useEffect, useState } from "react";
+import { type HomeClip, LoopVideo } from "@/components/HomeMedia";
 
 // The small things people can try on the home page. Nothing here touches a real video.
 
@@ -245,95 +242,57 @@ function TiltCard({ children }: { children: ReactNode }) {
 	);
 }
 
-// Plays through the choices by itself until someone picks one.
-function useAuto<T>(options: T[], ms: number): [T, (value: T) => void] {
-	const [picked, setPicked] = useState<T | null>(null);
-	const tick = useTick(ms);
-	return [picked ?? options[tick % options.length], setPicked];
-}
-
-const FRAME_DEMO: FrameShape[] = ["circle", "heart", "star", "rounded"];
-const FRAME_CHIPS = FRAME_DEMO.map((id): [FrameShape, string] => [id, FRAME_SHAPES.find((s) => s.id === id)?.name ?? id]);
+// Frame Me, Cutout and Layout as they come out of Komoray: the coach's own finished clips (5 Dec, 601205_Show Feature),
+// in place of the drawn samples. A chip picks one of a card's clips; each starts from its beginning (key). wide: a 16:9 clip.
+type Shown = { clip: Exclude<HomeClip, "cutout">; wide?: boolean };
 
 export function FrameCard() {
-	const [shape, setShape] = useAuto(FRAME_DEMO, 2400);
-	const clip = useId();
-	const w = 100;
-	const h = w * (FRAME_SHAPES.find((s) => s.id === shape)?.ratio ?? 1);
-	const points = shapePolygon(shape, w, h);
-	// The coach's clip inside the shape (20 Nov), its still picture blurred behind, as Frame Me's blur does.
-	const shapeClip = `polygon(${framePoints(shape).map(([x, y]) => `${((x + 0.5) * 100).toFixed(2)}% ${((y + 0.5) * 100).toFixed(2)}%`).join(", ")})`;
 	return (
 		<TiltCard>
 			<div className="k-vis">
-				<div className="k-frame k-stage">
-					<Image className="k-frameback" src="/landing/frame-poster.webp" alt="" width={480} height={854} unoptimized />
-					<div className="k-frameme" style={{ aspectRatio: `${w} / ${h}` }}>
-						<div className="k-frameclip" style={{ clipPath: shapeClip }}>
-							<LoopVideo name="frame" />
-						</div>
-						<svg key={shape} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
-							<polygon id={clip} points={points} fill="none" stroke="#B9F36A" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-						</svg>
-					</div>
+				<div className="k-frame k-frame-full">
+					<LoopVideo name="fframe" />
 				</div>
 			</div>
 			<h3>Frame Me</h3>
 			<p>Step into a circle, a heart, a star. Seven shapes, your color on the edge, a blur, a picture or a clip behind.</p>
-			<Chips options={FRAME_CHIPS} value={shape} onPick={setShape} />
 		</TiltCard>
 	);
 }
 
-type Behind = "run" | "slam" | "heartbeat";
-const BEHINDS: [Behind, string][] = [["run", "Run"], ["slam", "Drop and slam"], ["heartbeat", "Heartbeat"]];
-const BEHIND_DEMO: Behind[] = ["run", "slam", "heartbeat"];
-
+type CutoutShow = "behind" | "wide";
+const CUTOUT_CLIPS: Record<CutoutShow, Shown> = { behind: { clip: "fcutout" }, wide: { clip: "fcutwide", wide: true } };
 export function CutoutCard() {
-	const [motion, setMotion] = useAuto(BEHIND_DEMO, 4200);
+	const [picked, setPicked] = useState<CutoutShow>("behind");
+	const { clip, wide } = CUTOUT_CLIPS[picked];
 	return (
 		<TiltCard>
 			<div className="k-vis">
-				<div className="k-frame k-stage">
-					{/* The clip's own room, dimmed and blurred (coach 26 Nov; the star picture before it looked AI-made). */}
-					<Image className="k-cutroom" src="/landing/cutout-room.webp" alt="" width={480} height={854} unoptimized />
-					<div key={motion} className={`k-behind k-behind-${motion}`} aria-hidden>
-						{motion === "run" ? "KOMORAY · WOW · ".repeat(3) : "WOW"}
-					</div>
-					<CutoutVideo className="k-cutme" />
+				<div className={`k-frame ${wide ? "k-frame-wide" : "k-frame-full"}`}>
+					<LoopVideo key={clip} name={clip} />
 				</div>
 			</div>
 			<h3>Cutout</h3>
 			<p>Words, a picture or a clip that sit behind you. No green screen.</p>
-			<Chips options={BEHINDS} value={motion} onPick={setMotion} />
+			<Chips options={[["behind", "Behind you"], ["wide", "Wide video"]]} value={picked} onPick={setPicked} />
 		</TiltCard>
 	);
 }
 
-const LAYOUT_CHIPS = LAYOUT_KINDS.map((k): [LayoutKind, string] => [k.id, k.name]);
-const LAYOUT_DEMO: LayoutKind[] = ["stack", "side"];
-
+type LayoutShow = "stack" | "side" | "drop";
+const LAYOUT_CLIPS: Record<LayoutShow, Shown> = { stack: { clip: "flayout" }, side: { clip: "fside" }, drop: { clip: "fdrop" } };
 export function LayoutCard() {
-	const [kind, setKind] = useAuto(LAYOUT_DEMO, 6400);
-	// Split for most of each turn, whole again for a moment, so the slide shows both ways.
-	const split = useTick(1600) % 4 !== 3;
+	const [picked, setPicked] = useState<LayoutShow>("stack");
 	return (
 		<TiltCard>
 			<div className="k-vis">
-				<div className={`k-frame k-stage k-layout k-layout-${kind} ${split ? "k-layout-on" : ""}`}>
-					<div className="k-layme">
-						<LoopVideo name="layout" />
-					</div>
-					<div className="k-layother">
-						{/* Each split has its own (coach 25 Nov), landing.css shows the one: the zoo clip top / bottom, the picture side by side. */}
-						<LoopVideo name="zoo" />
-						<Image src="/landing/layout-twins.webp" alt="" width={720} height={960} unoptimized />
-					</div>
+				<div className="k-frame k-frame-full">
+					<LoopVideo key={picked} name={LAYOUT_CLIPS[picked].clip} />
 				</div>
 			</div>
 			<h3>Layout</h3>
 			<p>Split the screen with a picture or a clip. It slides in, flashes in, or cuts.</p>
-			<Chips options={LAYOUT_CHIPS} value={kind} onPick={setKind} />
+			<Chips options={[["stack", "Top / bottom"], ["side", "Side by side"], ["drop", "Drop a file in"]]} value={picked} onPick={setPicked} />
 		</TiltCard>
 	);
 }
