@@ -1,7 +1,8 @@
 // TEMPORARY (coach 5 Dec, staging only): switches to turn the home page's effects off one at a time, to find on the coach's
 // own computer which one makes the page stutter. ?fx=glow,clips turns those two off; ?fx=all turns them all off.
 // Remove this file and its uses once the culprit is found.
-export const HOME_FX = ["glow", "ring", "mouse", "scroll", "pin", "tilt", "panel", "anim", "clips", "ticker", "write"] as const;
+export const HOME_FX = ["glow", "ring", "mouse", "scroll", "pin", "tilt", "panel", "anim", "clips", "ticker", "write", "smooth2", "smooth3"] as const;
+// smooth2 / smooth3: the same two writing clips with each frame blended with the 1 or 2 before it (softer pen jumps).
 // write: the two clips with the sped-up writing (Frame Me, Layout Top / bottom) shown as clips without it (coach 5 Dec).
 export type HomeFx = (typeof HOME_FX)[number];
 

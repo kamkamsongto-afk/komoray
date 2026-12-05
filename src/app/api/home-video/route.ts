@@ -25,6 +25,11 @@ const FILES: Record<string, string> = {
 	fhighlight: "site/home-fhighlight-v1.mp4",
 	fpointer: "site/home-fpointer-v1.mp4",
 	ftopics: "site/home-ftopics-v1.mp4",
+	// TEMPORARY (?fx=smooth2 / smooth3, lib/home-fx.ts): the writing clips with each frame blended with 1 or 2 before it.
+	fframe2: "site/home-fframe-v2.mp4",
+	fframe3: "site/home-fframe-v3.mp4",
+	flayout2: "site/home-flayout-v2.mp4",
+	flayout3: "site/home-flayout-v3.mp4",
 };
 
 export async function GET(request: Request) {

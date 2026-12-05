@@ -21,8 +21,10 @@ const still = (name: HomeClip) => `/landing/${name}-poster.webp`;
 const CLIP_REV: Partial<Record<HomeClip, number>> = { after: 4, zoom: 2 };
 const WITHOUT_WRITING: Partial<Record<HomeClip, HomeClip>> = { fframe: "frame", flayout: "fside" }; // TEMPORARY ?fx=write (lib/home-fx.ts)
 const clipSrc = (asked: HomeClip) => {
-	const name = (fxOff("write") && WITHOUT_WRITING[asked]) || asked;
-	return `/api/home-video?name=${name}${CLIP_REV[name] ? `&v=${CLIP_REV[name]}` : ""}`;
+	const writing = asked === "fframe" || asked === "flayout";
+	const blended = writing && fxOff("smooth3") ? `${asked}3` : writing && fxOff("smooth2") ? `${asked}2` : null;
+	const name = blended ?? ((fxOff("write") && WITHOUT_WRITING[asked]) || asked);
+	return `/api/home-video?name=${name}${CLIP_REV[name as HomeClip] ? `&v=${CLIP_REV[name as HomeClip]}` : ""}`;
 };
 
 const WHOLE = 0.9; // share of a clip that must be on the screen for it to play
