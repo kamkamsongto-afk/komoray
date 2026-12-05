@@ -197,7 +197,7 @@
 .f-wordtext .f-ch { transform: translateY(calc((1 - var(--p, 1)) * var(--dy, 0%))) rotate(calc((1 - var(--p, 1)) * var(--rot, 0deg))); }
 
 /* Mouse only: the page's column lines glow under the cursor, and a teal ring follows it */
-.f-mouse::before { content: ""; position: fixed; inset: 0; z-index: 40; pointer-events: none; background: linear-gradient(to right, rgba(10,186,181,.7) 1px, transparent 1px) -1px 0 / calc(100% / 12) 100%; -webkit-mask-image: radial-gradient(200px circle at var(--cx, -999px) var(--cy, -999px), #000, transparent); mask-image: radial-gradient(200px circle at var(--cx, -999px) var(--cy, -999px), #000, transparent); }
+.f-glow { position: fixed; inset: 0; z-index: 40; pointer-events: none; background: linear-gradient(to right, rgba(10,186,181,.7) 1px, transparent 1px) -1px 0 / calc(100% / 12) 100%; -webkit-mask-image: radial-gradient(200px circle at var(--cx, -999px) var(--cy, -999px), #000, transparent); mask-image: radial-gradient(200px circle at var(--cx, -999px) var(--cy, -999px), #000, transparent); }
 .f-cursor { position: fixed; left: 0; top: 0; z-index: 60; width: 0; height: 0; pointer-events: none; }
 .f-cursor::after { content: ""; position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border: 1.5px solid var(--sea); border-radius: 50%; transition: transform .3s cubic-bezier(.2,.8,.2,1), background .3s ease; }
 .f-cursor-hot::after { transform: scale(1.9); background: rgba(10,186,181,.14); }

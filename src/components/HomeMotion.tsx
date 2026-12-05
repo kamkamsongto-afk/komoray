@@ -116,39 +116,64 @@ export function HomeMotion() {
 			ring.setAttribute("aria-hidden", "true");
 			root.appendChild(ring);
 		}
+		// The column lines' glow: a layer of its own that alone gets the cursor's place.
+		const glow = mouse ? document.createElement("div") : null;
+		if (glow) {
+			glow.className = "f-glow";
+			glow.setAttribute("aria-hidden", "true");
+			root.appendChild(glow);
+		}
 		const bigLetters = [...root.querySelectorAll<HTMLElement>(".f-big .f-ch")];
 		const magnets = [...root.querySelectorAll<HTMLElement>(".k-pill, .k-cta")];
 		const hero = root.querySelector<HTMLElement>(".f-hero");
 
+		// WHY SO CAREFUL (coach 5 Dec: the page stuttered, worst where clips play). Measured with the mouse moving: the cursor's
+		// place set on the whole page (.k-root) every frame made the browser work out every element's style again, 565 ms of
+		// each second (26 without the mouse, 93 on the page before). Now each value goes only to the element that uses it
+		// (the glow, the hero), and only when it changed; and all places are read before anything is written, as a read after
+		// a write makes the browser work the styles out again, once per letter.
+		const written = new WeakMap<HTMLElement, Record<string, string>>();
+		const put = (el: HTMLElement, name: string, value: string) => {
+			const was = written.get(el) ?? {};
+			if (was[name] === value) return;
+			written.set(el, { ...was, [name]: value });
+			if (name === "transform") el.style.transform = value;
+			else el.style.setProperty(name, value);
+		};
 		const follow = () => {
 			cx += (tx - cx) * 0.2;
 			cy += (ty - cy) * 0.2;
-			root.style.setProperty("--cx", `${cx.toFixed(1)}px`);
-			root.style.setProperty("--cy", `${cy.toFixed(1)}px`);
-			root.style.setProperty("--mx", ((tx / window.innerWidth) * 2 - 1).toFixed(3));
-			root.style.setProperty("--my", ((ty / window.innerHeight) * 2 - 1).toFixed(3));
+			const heroBox = hero?.getBoundingClientRect();
+			const letterBoxes = bigLetters.map((el) => el.getBoundingClientRect());
+			const magnetBoxes = magnets.map((el) => el.getBoundingClientRect());
+			if (glow) {
+				put(glow, "--cx", `${cx.toFixed(1)}px`);
+				put(glow, "--cy", `${cy.toFixed(1)}px`);
+			}
 			if (ring) {
 				ring.style.transform = `translate(${cx}px, ${cy}px)`;
 				ring.classList.toggle("f-cursor-hot", hot);
 			}
-			if (hero) {
-				const r = hero.getBoundingClientRect();
-				hero.style.setProperty("--sx", `${(tx - r.left).toFixed(0)}px`);
-				hero.style.setProperty("--sy", `${(ty - r.top).toFixed(0)}px`);
+			// The hero's clips, spark and light follow the mouse while it is on the screen.
+			if (hero && heroBox && heroBox.bottom > 0) {
+				put(hero, "--mx", ((tx / window.innerWidth) * 2 - 1).toFixed(3));
+				put(hero, "--my", ((ty / window.innerHeight) * 2 - 1).toFixed(3));
+				put(hero, "--sx", `${(tx - heroBox.left).toFixed(0)}px`);
+				put(hero, "--sy", `${(ty - heroBox.top).toFixed(0)}px`);
 			}
-			for (const el of bigLetters) {
-				const r = el.getBoundingClientRect();
+			bigLetters.forEach((el, i) => {
+				const r = letterBoxes[i];
 				const d = Math.hypot(tx - (r.left + r.width / 2), ty - (r.top + r.height / 2));
-				el.style.setProperty("--near", clamp(1 - d / 220).toFixed(3));
-			}
-			for (const el of magnets) {
-				const r = el.getBoundingClientRect();
+				put(el, "--near", clamp(1 - d / 220).toFixed(2));
+			});
+			magnets.forEach((el, i) => {
+				const r = magnetBoxes[i];
 				const dx = tx - (r.left + r.width / 2);
 				const dy = ty - (r.top + r.height / 2);
 				const reach = Math.max(r.width, r.height) / 2 + 70;
 				const pull = clamp(1 - Math.hypot(dx, dy) / reach);
-				el.style.transform = pull ? `translate(${(dx * pull * 0.25).toFixed(1)}px, ${(dy * pull * 0.25).toFixed(1)}px)` : "";
-			}
+				put(el, "transform", pull ? `translate(${(dx * pull * 0.25).toFixed(1)}px, ${(dy * pull * 0.25).toFixed(1)}px)` : "");
+			});
 			return Math.abs(tx - cx) + Math.abs(ty - cy) > 0.5;
 		};
 
@@ -200,6 +225,7 @@ export function HomeMotion() {
 			window.removeEventListener("resize", onResize);
 			window.removeEventListener("pointermove", onMove);
 			ring?.remove();
+			glow?.remove();
 			root.classList.remove("f-ready", "f-mouse");
 		};
 	}, []);
