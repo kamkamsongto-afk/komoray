@@ -20,22 +20,37 @@ const still = (name: HomeClip) => `/landing/${name}-poster.webp`;
 const CLIP_REV: Partial<Record<HomeClip, number>> = { after: 4, zoom: 2 };
 const clipSrc = (name: HomeClip) => `/api/home-video?name=${name}${CLIP_REV[name] ? `&v=${CLIP_REV[name]}` : ""}`;
 
-// Plays while on screen. play: what to do once it is on screen (the After clip starts with sound).
+const WHOLE = 0.9; // share of a clip that must be on the screen for it to play
+// Plays while whole on screen. play: what to do once it is on screen (the After clip starts with sound).
 function useOnScreen(ref: React.RefObject<HTMLVideoElement | null>, name: HomeClip, play: (v: HTMLVideoElement) => void) {
 	useEffect(() => {
 		const v = ref.current;
 		if (!v || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-		const seen = new IntersectionObserver(
+		// Loaded once it comes near the screen, so it is ready; played only once it is (nearly) whole on the screen, and
+		// paused as soon as part of it leaves (coach 5 Dec: the page lagged, every clip at the screen's edges playing at once).
+		// A clip taller than the screen counts as whole when it fills most of the screen's height.
+		const near = new IntersectionObserver(
 			([entry]) => {
-				if (entry.isIntersecting) {
+				if (entry.isIntersecting && !v.src) v.src = clipSrc(name);
+			},
+			{ rootMargin: "300px" },
+		);
+		const whole = new IntersectionObserver(
+			([entry]) => {
+				const screen = entry.rootBounds?.height ?? window.innerHeight;
+				if (entry.intersectionRatio >= WHOLE || entry.intersectionRect.height >= WHOLE * screen) {
 					if (!v.src) v.src = clipSrc(name);
 					play(v);
 				} else v.pause();
 			},
-			{ rootMargin: "200px" },
+			{ threshold: [0, 0.25, 0.5, 0.75, WHOLE, 1] },
 		);
-		seen.observe(v);
-		return () => seen.disconnect();
+		near.observe(v);
+		whole.observe(v);
+		return () => {
+			near.disconnect();
+			whole.disconnect();
+		};
 	}, [ref, name, play]);
 }
 
